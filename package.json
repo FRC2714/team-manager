@@ -1,0 +1,10 @@
+{
+  "name": "team-2714-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Team management for FRC Team 2714 on Google Workspace (Apps Script)",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "engines": { "node": ">=20" }
+}

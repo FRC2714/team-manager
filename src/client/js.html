@@ -1,0 +1,91 @@
+<script>
+  // Client shell: Google sign-in, session handling, hash routing.
+  // The session id lives in sessionStorage (cleared when the tab closes) and is sent with every call.
+  var state = { sessionId: sessionStorage.getItem('sid') || '', me: null };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  // Calls a server endpoint: call('api_me').then(...). Session id is passed first.
+  function call(name) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok === false && (res.error === 'SESSION_EXPIRED' || res.error === 'NOT_ON_ROSTER')) return handleAuthError(res.error);
+          resolve(res);
+        })
+        .withFailureHandler(reject)[name].apply(null, [state.sessionId].concat(args));
+    });
+  }
+
+  function handleAuthError(err) {
+    if (err === 'NOT_ON_ROSTER') return showNotOnRoster();
+    state.sessionId = ''; sessionStorage.removeItem('sid');
+    showSignIn('Your sign-in expired. Please sign in again.');
+  }
+
+  function showSignIn(msg) {
+    $('nav').hidden = true; $('who').textContent = '';
+    $('view').innerHTML = '<section class="card"><h1>Sign in</h1><p>Students use your team2714.com account. Parents use the Google account on your family’s registration.</p><div id="gis-button"></div><p id="signin-error" class="error"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</p></section>';
+    renderButton();
+  }
+
+  function renderButton() {
+    if (!window.google || !google.accounts || !google.accounts.id) return setTimeout(renderButton, 200);
+    if (!APP.clientId) { $('signin-error').hidden = false; $('signin-error').textContent = 'Sign-in is not set up yet (GIS_CLIENT_ID missing).'; return; }
+    google.accounts.id.initialize({ client_id: APP.clientId, callback: onCredential, auto_select: true });
+    google.accounts.id.renderButton($('gis-button'), { theme: 'outline', size: 'large', text: 'signin_with' });
+  }
+
+  function onCredential(resp) {
+    google.script.run.withSuccessHandler(function (res) {
+      if (!res.ok) { $('signin-error').hidden = false; $('signin-error').textContent = 'Sign-in failed. Try again.'; return; }
+      state.sessionId = res.sessionId; sessionStorage.setItem('sid', res.sessionId);
+      state.me = res.me;
+      if (!res.me.known) return showNotOnRoster();
+      start();
+    }).api_signIn(resp.credential);
+  }
+
+  function showNotOnRoster() {
+    $('nav').hidden = true;
+    $('view').innerHTML = '<section class="card"><h1>You are not on the roster</h1><p>This account is not linked to a team member or family. If you think that is a mistake, email <a href="mailto:' + esc(APP.contactEmail) + '">' + esc(APP.contactEmail) + '</a> and tell us which Google account you used.</p><p><button onclick="signOut()">Use a different account</button></p></section>';
+  }
+
+  function signOut() {
+    google.script.run.api_signOut(state.sessionId);
+    state.sessionId = ''; sessionStorage.removeItem('sid');
+    if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
+    showSignIn();
+  }
+
+  function start() {
+    var me = state.me;
+    $('who').innerHTML = esc(me.email) + ' · <a href="#" onclick="signOut();return false">Sign out</a>';
+    document.querySelectorAll('#nav a[data-roles]').forEach(function (a) {
+      a.hidden = !a.dataset.roles.split(',').some(function (r) { return me.roles.indexOf(r) >= 0; });
+    });
+    $('nav').hidden = false;
+    route();
+  }
+
+  var VIEWS = {
+    home: function () { return '<section class="card"><h1>Welcome</h1><p class="muted">Signed in as ' + esc(state.me.roles.join(', ')) + '.</p>' + (state.me.mentorViewOnly ? '<p class="error">Your Youth Protection screening has expired, so your access is view-only. Renew it on the FIRST dashboard.</p>' : '') + '</section>'; }
+  };
+
+  function route() {
+    var name = (location.hash || '#home').slice(1);
+    document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + name); });
+    var view = VIEWS[name] || function () { return '<section class="card"><h1>Coming soon</h1></section>'; };
+    $('view').innerHTML = view();
+  }
+  window.addEventListener('hashchange', function () { if (state.me) route(); });
+
+  // On load: reuse a live session or show sign-in.
+  if (state.sessionId) {
+    call('api_me').then(function (res) { if (res && res.ok) { state.me = res.data; start(); } });
+  } else {
+    showSignIn();
+  }
+</script>

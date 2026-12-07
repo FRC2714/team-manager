@@ -1,0 +1,57 @@
+// Scheduled job runner. Every job: script lock if it writes, a Jobs row, admin email on failure,
+// stop before the time budget and save a cursor so the next trigger resumes.
+
+var JOB_BUDGET_MS = 5 * 60 * 1000 - 20000; // stop before 5 minutes, with margin
+
+// fn(ctx) does the work. ctx: {cursor, timeLeft(), done(n), setCursor(c)}.
+// Return value is ignored; set ctx.setCursor('') when the job finished all its work.
+function job_run(name, fn, opts) {
+  opts = opts || {};
+  var started = new Date();
+  var props = PropertiesService.getScriptProperties();
+  var cursorKey = 'cursor_' + name;
+  var ctx = {
+    cursor: props.getProperty(cursorKey) || '',
+    processed: 0,
+    timeLeft: function () { return JOB_BUDGET_MS - (Date.now() - started.getTime()); },
+    done: function (n) { ctx.processed += (n || 1); },
+    setCursor: function (c) {
+      ctx.cursor = c || '';
+      if (ctx.cursor) props.setProperty(cursorKey, ctx.cursor); else props.deleteProperty(cursorKey);
+    }
+  };
+  var status = 'ok', error = '';
+  try {
+    if (opts.lock === false) fn(ctx);
+    else db_withLock(function () { fn(ctx); });
+  } catch (e) {
+    status = 'failed';
+    error = String(e && e.message || e).slice(0, 500);
+    job_alertAdmins_(name, error);
+  }
+  try {
+    db_withLock(function () {
+      db_insert('Jobs', {
+        job: name, started: started, finished: new Date(), rows_processed: ctx.processed,
+        cursor: ctx.cursor, status: ctx.cursor && status === 'ok' ? 'partial' : status, error: error
+      }, 'system:' + name);
+    });
+  } catch (e2) {
+    console.error('Could not write Jobs row for ' + name + ': ' + e2.message);
+  }
+  if (status === 'failed' && opts.rethrow) throw new Error(error);
+}
+
+function job_alertAdmins_(name, error) {
+  try {
+    var to = cfg_adminEmails();
+    if (!to.length) return;
+    MailApp.sendEmail({
+      to: to.join(','),
+      subject: '[Team Manager] Job failed: ' + name,
+      body: 'The scheduled job "' + name + '" failed.\n\nError: ' + error + '\n\nSee the Jobs tab for history.'
+    });
+  } catch (e) {
+    console.error('Could not email admins: ' + e.message);
+  }
+}

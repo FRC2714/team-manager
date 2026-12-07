@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <?!= include_('client/css'); ?>
+</head>
+<body>
+  <header class="top">
+    <strong>2714 Team Manager</strong>
+    <nav id="nav" hidden>
+      <a href="#home">Home</a>
+      <a href="#calendar">Calendar</a>
+      <a href="#profile">My profile</a>
+      <a href="#roster" data-roles="mentor,manager,admin">Roster</a>
+      <a href="#readiness" data-roles="mentor,manager,admin">Readiness</a>
+    </nav>
+    <span id="who"></span>
+  </header>
+
+  <main id="view">
+    <section id="signin" class="card">
+      <h1>Sign in</h1>
+      <p>Students use your team2714.com account. Parents use the Google account on your family's registration.</p>
+      <div id="gis-button"></div>
+      <p id="signin-error" class="error" hidden></p>
+    </section>
+  </main>
+
+  <script>
+    window.APP = { clientId: <?= clientId ?>, contactEmail: <?= contactEmail ?> };
+  </script>
+  <?!= include_('client/js'); ?>
+</body>
+</html>

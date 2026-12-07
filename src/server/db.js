@@ -1,0 +1,168 @@
+// Table access by header name, ID generation and audit logging.
+// Reads and writes are bulk (getValues/setValues). Headers are mapped once per execution.
+// Callers that read-modify-write must hold db_withLock.
+
+var DB_ = { tables: {} };
+
+function db_sheet_(tab) {
+  var t = SCHEMA_TABLES[tab];
+  if (!t) throw new Error('Unknown table: ' + tab);
+  var ss = t.restricted ? cfg_restrictedSheet() : cfg_masterSheet();
+  var sh = ss.getSheetByName(tab);
+  if (!sh) throw new Error('Tab missing: ' + tab + '. Run setupSheets.');
+  return sh;
+}
+
+// Loads the tab once per execution: {sheet, headers, index, rows (objects with _row)}.
+function db_load_(tab, fresh) {
+  if (DB_.tables[tab] && !fresh) return DB_.tables[tab];
+  var sh = db_sheet_(tab);
+  var values = sh.getDataRange().getValues();
+  var headers = values[0].map(function (h) { return String(h).trim(); });
+  var index = {};
+  headers.forEach(function (h, i) { if (h) index[h] = i; });
+  var rows = [];
+  for (var r = 1; r < values.length; r++) {
+    if (values[r].every(function (v) { return v === ''; })) continue;
+    var o = { _row: r + 1 };
+    headers.forEach(function (h, i) { if (h) o[h] = values[r][i]; });
+    rows.push(o);
+  }
+  DB_.tables[tab] = { sheet: sh, headers: headers, index: index, rows: rows };
+  return DB_.tables[tab];
+}
+
+function db_idField_(tab) { return SCHEMA_TABLES[tab].cols[0]; }
+
+function db_all(tab) { return db_load_(tab).rows.slice(); }
+
+function db_where(tab, fn) { return db_load_(tab).rows.filter(fn); }
+
+function db_get(tab, id) {
+  var f = db_idField_(tab);
+  var key = String(id);
+  for (var i = 0, rows = db_load_(tab).rows; i < rows.length; i++) if (String(rows[i][f]) === key) return rows[i];
+  return null;
+}
+
+function db_now_() { return new Date(); }
+
+// Runs fn while holding the script lock. Re-reads tables afterwards so later reads are fresh.
+// Reentrant: nested calls in the same execution reuse the held lock.
+function db_withLock(fn) {
+  if (DB_.lockDepth) {
+    DB_.lockDepth++;
+    try { return fn(); } finally { DB_.lockDepth--; }
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  DB_.lockDepth = 1;
+  try {
+    DB_.tables = {};
+    return fn();
+  } finally {
+    DB_.lockDepth = 0;
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
+}
+
+// Next ID for a table with a prefix. The counter lives in Script Properties so deleted rows are never reused.
+// Must be called under db_withLock.
+function db_nextId(tab) {
+  var prefix = SCHEMA_TABLES[tab].idPrefix;
+  if (!prefix) throw new Error(tab + ' has no generated IDs');
+  var props = PropertiesService.getScriptProperties();
+  var key = 'seq_' + prefix;
+  var n = parseInt(props.getProperty(key) || '0', 10);
+  var f = db_idField_(tab);
+  var inSheet = maxIdNumber(prefix, db_load_(tab).rows.map(function (r) { return r[f]; }));
+  n = Math.max(n, inSheet) + 1;
+  props.setProperty(key, String(n));
+  return formatId(prefix, n);
+}
+
+function db_rowArray_(t, obj) {
+  return t.headers.map(function (h) {
+    if (!h) return '';
+    var v = obj[h];
+    if (v === undefined || v === null) return '';
+    if (typeof v === 'object' && !(v instanceof Date)) return JSON.stringify(v);
+    return v;
+  });
+}
+
+// Inserts rows. Assigns IDs where the table has a prefix and the row has none. Returns the inserted objects.
+// actor: email of the user or 'system:<job>'. Must be called under db_withLock.
+function db_insertMany(tab, objs, actor) {
+  if (!objs.length) return [];
+  var t = db_load_(tab);
+  var schema = SCHEMA_TABLES[tab];
+  var idf = db_idField_(tab);
+  var now = db_now_();
+  var out = objs.map(function (o) {
+    var row = Object.assign({}, o);
+    if (schema.idPrefix && !row[idf]) row[idf] = db_nextId(tab);
+    if (!schema.log) { row.created_at = now; row.updated_at = now; row.updated_by = actor; }
+    return row;
+  });
+  var start = t.sheet.getLastRow() + 1;
+  t.sheet.getRange(start, 1, out.length, t.headers.length).setValues(out.map(function (o) { return db_rowArray_(t, o); }));
+  out.forEach(function (o, i) { o._row = start + i; t.rows.push(o); });
+  if (!schema.log) db_audit_(actor, tab, out.map(function (o) { return [o[idf], '(row)', '', 'created']; }));
+  return out;
+}
+
+function db_insert(tab, obj, actor) { return db_insertMany(tab, [obj], actor)[0]; }
+
+// Applies a patch to one row. Writes only if something changed. Audits each changed field.
+// Must be called under db_withLock.
+function db_update(tab, id, patch, actor) {
+  var t = db_load_(tab);
+  var row = db_get(tab, id);
+  if (!row) throw new Error(tab + ' row not found: ' + id);
+  var changes = [];
+  Object.keys(patch).forEach(function (k) {
+    if (k.charAt(0) === '_' || !(k in t.index)) return;
+    var nv = patch[k];
+    if (nv !== null && typeof nv === 'object' && !(nv instanceof Date)) nv = JSON.stringify(nv);
+    if (nv === undefined || nv === null) nv = '';
+    if (db_same_(row[k], nv)) return;
+    changes.push([id, k, row[k], nv]);
+    row[k] = nv;
+  });
+  if (!changes.length) return row;
+  if (!SCHEMA_TABLES[tab].log) { row.updated_at = db_now_(); row.updated_by = actor; }
+  t.sheet.getRange(row._row, 1, 1, t.headers.length).setValues([db_rowArray_(t, row)]);
+  db_audit_(actor, tab, changes);
+  return row;
+}
+
+function db_same_(a, b) {
+  if (a instanceof Date || b instanceof Date) {
+    var ta = a instanceof Date ? a.getTime() : new Date(a).getTime();
+    var tb = b instanceof Date ? b.getTime() : new Date(b).getTime();
+    return ta === tb;
+  }
+  return String(a) === String(b);
+}
+
+// Audit rows: [rowId, field, old, new]. Restricted tabs never record values.
+function db_audit_(actor, tab, entries) {
+  if (tab === 'Audit' || !entries.length) return;
+  var restricted = !!SCHEMA_TABLES[tab].restricted;
+  var now = db_now_();
+  var rows = entries.map(function (e) {
+    var oldV = restricted && e[1] !== '(row)' ? '[restricted]' : db_auditValue_(e[2]);
+    var newV = restricted && e[1] !== '(row)' ? '[restricted]' : db_auditValue_(e[3]);
+    return [now, actor, tab, e[0], e[1], oldV, newV];
+  });
+  var sh = cfg_masterSheet().getSheetByName('Audit');
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, 7).setValues(rows);
+}
+
+function db_auditValue_(v) {
+  if (v instanceof Date) return v.toISOString();
+  var s = String(v === undefined || v === null ? '' : v);
+  return s.length > 500 ? s.slice(0, 500) + '...' : s;
+}

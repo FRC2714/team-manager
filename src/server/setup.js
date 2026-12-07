@@ -1,0 +1,108 @@
+// One-time and repeatable setup (CLAUDE.md section 5, step 7).
+// Run setupSheets() from the Apps Script editor as manager@. Safe to run again:
+// it creates only what is missing, appends missing columns, and never reorders or overwrites data.
+
+var SETUP_DRIVE_NAME = 'Team Manager';
+var SETUP_FOLDERS = ['Uploads', 'Receipts', 'Fab files', 'Backups', 'Trip packets', 'Runbooks'];
+var SPREADSHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+var FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+function setupSheets() {
+  var props = PropertiesService.getScriptProperties();
+  var driveId = setup_sharedDriveId_(props);
+
+  SETUP_FOLDERS.forEach(function (name) { setup_folder_(driveId, name, props); });
+
+  var masterId = setup_spreadsheet_(props, 'MASTER_SHEET_ID', 'Team Manager Master', driveId);
+  var restrictedId = setup_spreadsheet_(props, 'RESTRICTED_SHEET_ID', 'Team Manager Restricted', driveId);
+
+  setup_tabs_(SpreadsheetApp.openById(masterId), schemaTabs(false));
+  setup_tabs_(SpreadsheetApp.openById(restrictedId), schemaTabs(true));
+
+  // Viewers and commenters cannot download, print or copy the Restricted Sheet.
+  Drive.Files.update({ copyRequiresWriterPermission: true }, restrictedId, null, { supportsAllDrives: true });
+
+  setup_seedConfig_(SpreadsheetApp.openById(masterId));
+  setup_seedProjects_();
+
+  console.log('Setup done. Master and Restricted sheet IDs are saved in Script Properties.');
+}
+
+function setup_sharedDriveId_(props) {
+  var id = props.getProperty('SHARED_DRIVE_ID');
+  if (id) return id;
+  var res = Drive.Drives.list({ q: "name = '" + SETUP_DRIVE_NAME + "'", pageSize: 10 });
+  var drives = (res.drives || []);
+  if (drives.length !== 1) {
+    throw new Error('Expected exactly one Shared Drive named "' + SETUP_DRIVE_NAME + '" visible to this account, found ' + drives.length + '.');
+  }
+  props.setProperty('SHARED_DRIVE_ID', drives[0].id);
+  return drives[0].id;
+}
+
+function setup_findInDrive_(driveId, name, mime) {
+  var q = "name = '" + name.replace(/'/g, "\\'") + "' and mimeType = '" + mime + "' and '" + driveId + "' in parents and trashed = false";
+  var res = Drive.Files.list({ q: q, corpora: 'drive', driveId: driveId, includeItemsFromAllDrives: true, supportsAllDrives: true, fields: 'files(id,name)' });
+  return (res.files || [])[0] || null;
+}
+
+function setup_folder_(driveId, name, props) {
+  var key = 'FOLDER_' + name.toUpperCase().replace(/\s+/g, '_');
+  if (props.getProperty(key)) return props.getProperty(key);
+  var f = setup_findInDrive_(driveId, name, FOLDER_MIME) ||
+    Drive.Files.create({ name: name, mimeType: FOLDER_MIME, parents: [driveId] }, null, { supportsAllDrives: true });
+  props.setProperty(key, f.id);
+  return f.id;
+}
+
+function setup_spreadsheet_(props, key, name, driveId) {
+  var id = props.getProperty(key);
+  if (id) return id;
+  var f = setup_findInDrive_(driveId, name, SPREADSHEET_MIME) ||
+    Drive.Files.create({ name: name, mimeType: SPREADSHEET_MIME, parents: [driveId] }, null, { supportsAllDrives: true });
+  props.setProperty(key, f.id);
+  return f.id;
+}
+
+function setup_tabs_(ss, tabs) {
+  tabs.forEach(function (tab) {
+    var sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
+    var lastCol = sh.getLastColumn();
+    var existing = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0].filter(function (h) { return h !== ''; }) : [];
+    var missing = existing.length ? schemaMissingColumns(tab, existing) : schemaHeaders(tab);
+    if (missing.length) {
+      sh.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]);
+    }
+    var width = existing.length + missing.length;
+    sh.getRange(1, 1, 1, width).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    if (SCHEMA_TABLES[tab].hidden) sh.hideSheet();
+    if (!sh.getProtections(SpreadsheetApp.ProtectionType.RANGE).some(function (p) { return p.getDescription() === 'header'; })) {
+      sh.getRange(1, 1, 1, Math.max(width, 1)).protect().setDescription('header').setWarningOnly(true);
+    }
+  });
+  // Drop the default empty first sheet once our tabs exist.
+  var def = ss.getSheetByName('Sheet1');
+  if (def && tabs.indexOf('Sheet1') < 0 && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
+}
+
+function setup_seedConfig_(ss) {
+  var sh = ss.getSheetByName('_config');
+  var values = sh.getDataRange().getValues();
+  var have = {};
+  for (var i = 1; i < values.length; i++) have[String(values[i][0]).trim()] = true;
+  var headers = values[0];
+  var now = new Date();
+  var rows = CFG_DEFAULTS.filter(function (kv) { return !have[kv[0]]; }).map(function (kv) {
+    var o = { key: kv[0], value: kv[1], created_at: now, updated_at: now, updated_by: 'system:setup' };
+    return headers.map(function (h) { return o[h] === undefined ? '' : o[h]; });
+  });
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, headers.length).setValues(rows);
+}
+
+function setup_seedProjects_() {
+  db_withLock(function () {
+    var hasMisc = db_all('Projects').some(function (p) { return p.name === 'Miscellaneous'; });
+    if (!hasMisc) db_insert('Projects', { name: 'Miscellaneous', archived: false }, 'system:setup');
+  });
+}

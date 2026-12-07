@@ -1,0 +1,73 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const D = require('./loadDomain')();
+
+const NOW = new Date('2027-01-10T12:00:00Z');
+const nowSec = NOW.getTime() / 1000;
+const CID = 'client-123.apps.googleusercontent.com';
+const good = { aud: CID, iss: 'https://accounts.google.com', email_verified: 'true', exp: String(nowSec + 600), email: 'Pat@Example.com' };
+
+test('token claims: valid token yields lowercased email', () => {
+  const r = D.checkTokenClaims(good, CID, nowSec);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.email, 'pat@example.com');
+});
+
+test('token claims: rejects wrong audience, issuer, unverified, expired', () => {
+  assert.strictEqual(D.checkTokenClaims({ ...good, aud: 'other' }, CID, nowSec).reason, 'wrong_audience');
+  assert.strictEqual(D.checkTokenClaims({ ...good, iss: 'evil.com' }, CID, nowSec).reason, 'wrong_issuer');
+  assert.strictEqual(D.checkTokenClaims({ ...good, email_verified: 'false' }, CID, nowSec).reason, 'email_not_verified');
+  assert.strictEqual(D.checkTokenClaims({ ...good, exp: String(nowSec - 1) }, CID, nowSec).reason, 'expired');
+  assert.strictEqual(D.checkTokenClaims(good, '', nowSec).reason, 'wrong_audience');
+});
+
+const people = [
+  { person_id: 'P-0001', type: 'student', status: 'active', team_email: 'sam@team2714.com' },
+  { person_id: 'P-0002', type: 'mentor', status: 'active', personal_email: 'mo@example.com', screening_expires: '2027-06-01' },
+  { person_id: 'P-0003', type: 'mentor', status: 'active', personal_email: 'old@example.com', screening_expires: '2026-12-01' },
+  { person_id: 'P-0004', type: 'student', status: 'alumni', team_email: 'gone@team2714.com' },
+];
+const households = [{ household_id: 'H-0001', signin_emails: 'parent1@gmail.com, parent2@gmail.com' }];
+const rolesRows = [
+  { email: 'mo@example.com', person_id: 'P-0002', roles: 'mentor', chaperone_from: '2027-01-09', chaperone_to: '2027-01-11' },
+  { email: 'old@example.com', person_id: 'P-0003', roles: 'mentor' },
+  { email: 'boss@team2714.com', person_id: '', roles: 'manager, admin' },
+];
+const access = (email) => D.resolveAccess({ email, rolesRows, people, households, now: NOW });
+
+test('student signs in with team account without a Roles row', () => {
+  const a = access('sam@team2714.com');
+  assert.deepStrictEqual(Array.from(a.roles), ['student']);
+  assert.strictEqual(a.person_id, 'P-0001');
+});
+
+test('guardian with a listed personal account gets parent', () => {
+  assert.deepStrictEqual(Array.from(access('PARENT2@gmail.com').roles), ['parent']);
+});
+
+test('unknown email is not on the roster', () => {
+  assert.strictEqual(access('stranger@gmail.com').known, false);
+});
+
+test('mentor with current screening; chaperone window applies', () => {
+  const a = access('mo@example.com');
+  assert.strictEqual(a.mentorViewOnly, false);
+  assert.strictEqual(a.chaperoneActive, true);
+  assert.strictEqual(D.canViewEmergencyCard(a), true);
+});
+
+test('mentor with lapsed screening is view-only and cannot chaperone', () => {
+  const a = access('old@example.com');
+  assert.strictEqual(a.mentorViewOnly, true);
+  assert.strictEqual(D.canViewEmergencyCard(a), false);
+});
+
+test('alumni student loses student access', () => {
+  assert.strictEqual(access('gone@team2714.com').known, false);
+});
+
+test('manager sees emergency cards always', () => {
+  const a = access('boss@team2714.com');
+  assert.ok(D.isManager(a));
+  assert.ok(D.canViewEmergencyCard(a));
+});

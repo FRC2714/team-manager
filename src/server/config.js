@@ -1,0 +1,79 @@
+// Settings: non-secret values from the hidden _config tab, secrets and sheet IDs from Script Properties.
+// Never log or return secret values. Error messages name the key only.
+
+var CFG_ = { values: null };
+
+function cfg_props_() { return PropertiesService.getScriptProperties(); }
+
+// Secret or setup value from Script Properties. Throws if missing (message names the key, never a value).
+function cfg_secret(key) {
+  var v = cfg_props_().getProperty(key);
+  if (!v) throw new Error('Script Property ' + key + ' is not set. An admin must add it in Project Settings.');
+  return v;
+}
+
+function cfg_secretOptional(key) { return cfg_props_().getProperty(key) || ''; }
+
+function cfg_masterSheet() { return SpreadsheetApp.openById(cfg_secret('MASTER_SHEET_ID')); }
+function cfg_restrictedSheet() { return SpreadsheetApp.openById(cfg_secret('RESTRICTED_SHEET_ID')); }
+
+// All _config rows as {key: value}, read once per execution.
+function cfg_all() {
+  if (CFG_.values) return CFG_.values;
+  var sheet = cfg_masterSheet().getSheetByName('_config');
+  var values = sheet.getDataRange().getValues();
+  var out = {};
+  for (var i = 1; i < values.length; i++) {
+    var k = String(values[i][0] || '').trim();
+    if (k) out[k] = values[i][1];
+  }
+  CFG_.values = out;
+  return out;
+}
+
+function cfg_get(key, fallback) {
+  var v = cfg_all()[key];
+  if (v === undefined || v === '') {
+    if (fallback !== undefined) return fallback;
+    throw new Error('Missing _config value: ' + key);
+  }
+  return v;
+}
+
+function cfg_tz() { return cfg_get('timezone', 'America/Chicago'); }
+
+// Admin emails for failure alerts: everyone with the admin role on the Roles tab.
+function cfg_adminEmails() {
+  return db_all('Roles').filter(function (r) {
+    return String(r.roles).split(',').map(function (s) { return s.trim(); }).indexOf('admin') >= 0;
+  }).map(function (r) { return r.email; });
+}
+
+// Default _config rows (CLAUDE.md section 12). Setup seeds any that are missing; it never overwrites.
+var CFG_DEFAULTS = [
+  ['season', '2027'],
+  ['timezone', 'America/Chicago'],
+  ['discord_guild_id', '(guild id)'],
+  ['discord_app_id', '(app id)'],
+  ['discord_channel_announcements', '(announcements channel id)'],
+  ['discord_channel_mentors', '(mentors channel id)'],
+  ['discord_channel_attendance_report', '(attendance-report channel id)'],
+  ['discord_channel_compliance_alerts', '(compliance-alerts channel id)'],
+  ['discord_channel_fab', ''],
+  ['discord_role_ids', ''],
+  ['github_org', ''],
+  ['checkin_hourly_hours_before', '4'],
+  ['checkin_all_day_time', '16:00'],
+  ['checkin_multi_day_days_before', '2'],
+  ['cutoff_late_event_time', '10:00'],
+  ['all_day_hours', ''],
+  ['no_response_threshold', '3'],
+  ['weekly_summary_time', 'SUN 12:00'],
+  ['mentor_summary_time', 'SUN 12:00'],
+  ['no_response_alert_time', 'MON 09:00'],
+  ['travel_attendance_threshold', ''],
+  ['lettering_rules', ''],
+  ['laser_approved_materials', 'Plywood, acrylic, MDF, cardboard, paper'],
+  ['purchase_vendors', 'REV, AndyMark, WCP, McMaster-Carr, DigiKey, Amazon, Other'],
+  ['budget_lines', 'Robot, Spares, Tools, Outreach, Travel, Shop']
+];
