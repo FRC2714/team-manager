@@ -20,6 +20,8 @@ function api_wrap_(fn) {
   } catch (e) {
     var msg = String(e && e.message || e);
     var known = ['SESSION_EXPIRED', 'NOT_ON_ROSTER', 'FORBIDDEN'];
+    // Errors thrown as 'USER: ...' are written for the person using the app and shown as-is.
+    if (msg.indexOf('USER: ') === 0) return { ok: false, error: msg.slice(6) };
     if (known.indexOf(msg) < 0) { console.error(msg); msg = 'Something went wrong. Try again, or tell a manager.'; }
     return { ok: false, error: msg };
   }

@@ -1,0 +1,332 @@
+// Members: family invites, registration, uploads, profile and readiness board (CLAUDE.md section 9).
+// Rules live in src/domain (registrationRules, readinessRules, accessRules); this file loads rows,
+// checks access, applies the planned writes and sends emails. Never log submitted values.
+
+var MEM_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+var MEM_UPLOAD_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
+
+function mem_season_() { return String(cfg_get('season')); }
+
+function mem_appUrl_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
+}
+
+function mem_name_(p) {
+  return (String(p.preferred_name || '').trim() || p.first || '') + ' ' + (p.last || '');
+}
+
+// ---------- Loading ----------
+
+// Everything regPlan/regPrefill need for one household. Restricted data comes back as presence flags
+// and this season's Consent rows (used only for upsert matching, never returned to the client).
+function mem_loadHousehold_(householdId) {
+  var season = mem_season_();
+  var household = householdId ? db_get('Households', householdId) : null;
+  var people = household ? db_where('People', function (p) { return p.household_id === householdId; }) : [];
+  var ids = {};
+  people.forEach(function (p) { ids[p.person_id] = true; });
+  var mine = function (r) { return ids[r.person_id]; };
+  var restricted = {};
+  people.forEach(function (p) { restricted[p.person_id] = { emergency: false, insurance: false }; });
+  db_where('Emergency', mine).forEach(function (r) { restricted[r.person_id].emergency = true; });
+  db_where('Insurance', mine).forEach(function (r) { restricted[r.person_id].insurance = true; });
+  return {
+    household: household,
+    people: people,
+    accounts: db_where('Accounts', mine),
+    forms: db_where('Forms', function (r) { return mine(r) && String(r.season) === season; }),
+    dues: db_where('Dues', function (r) { return mine(r) && String(r.season) === season; }),
+    provisioning: db_where('Provisioning', mine),
+    consent: db_where('Consent', function (r) { return mine(r) && String(r.season) === season; }),
+    restricted: restricted
+  };
+}
+
+function mem_regContext_(actorEmail) {
+  return {
+    season: mem_season_(),
+    now: new Date(),
+    actorEmail: actorEmail,
+    duesAmount: Number(cfg_get('dues_amount', 0)),
+    versions: {
+      registration: String(cfg_get('registration_version', '')),
+      handbook: String(cfg_get('handbook_version', '')),
+      code_of_conduct: String(cfg_get('code_of_conduct_version', '')),
+      media_release: String(cfg_get('media_release_version', ''))
+    },
+    groups: { students: String(cfg_get('group_students', '')), parents: String(cfg_get('group_parents', '')) }
+  };
+}
+
+// ---------- Invites (managers) ----------
+
+function api_inviteFamily(sessionId, email) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, ['manager', 'admin']);
+    email = String(email || '').trim().toLowerCase();
+    if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email)) throw new Error('USER: Enter a valid Google account email.');
+    var hh = db_withLock(function () {
+      var taken = db_all('Households').some(function (h) { return parseList(h.signin_emails).indexOf(email) >= 0; });
+      if (taken) throw new Error('USER: That email is already on a family record.');
+      return db_insert('Households', { signin_emails: email }, access.email);
+    });
+    var url = mem_appUrl_();
+    MailApp.sendEmail({
+      to: email,
+      subject: 'BBQ Robotics (FRC 2714): please register your family',
+      body: 'Welcome to FRC Team 2714!\n\nPlease sign in with this Google account (' + email + ') and fill in the family registration' +
+        (url ? ':\n' + url + '#register' : '. A team manager will send you the link.') +
+        '\n\nIt takes about 15 minutes. Have your insurance card handy.\n\nQuestions? Reply to contact@team2714.com.'
+    });
+    return { household_id: hh.household_id };
+  });
+}
+
+// Households that were invited but have not registered anyone yet.
+function api_pendingInvites(sessionId) {
+  return api_wrap_(function () {
+    auth_require(sessionId, ['manager', 'admin']);
+    var withPeople = {};
+    db_all('People').forEach(function (p) { if (p.household_id) withPeople[p.household_id] = true; });
+    return db_all('Households').filter(function (h) { return !withPeople[h.household_id]; })
+      .map(function (h) { return { household_id: h.household_id, signin_emails: h.signin_emails, invited_at: h.created_at ? new Date(h.created_at).toISOString() : '' }; });
+  });
+}
+
+// ---------- Registration ----------
+
+function api_registrationGet(sessionId, householdId) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    var hid = householdId || access.householdIds[0] || access.ownHouseholdId || '';
+    if (!canRegisterHousehold(access, hid)) throw new Error('FORBIDDEN');
+    var existing = mem_loadHousehold_(hid);
+    if (hid && !existing.household) throw new Error('USER: That family record was not found.');
+    var prefill = existing.household ? regPrefill(existing) : null;
+    if (prefill && !prefill.guardians.length && !isManager(access)) {
+      // Invited family registering for the first time: start with the signed-in guardian's email.
+      prefill.guardians = [{ first: '', last: '', personal_email: access.email, phone: '', can_drive: false }];
+    }
+    return {
+      prefill: prefill,
+      season: mem_season_(),
+      duesAmount: Number(cfg_get('dues_amount', 0)),
+      subteams: parseConfigList_(cfg_get('subteams', '')),
+      shirtSizes: REG_SHIRT_SIZES,
+      handbookUrl: String(cfg_get('handbook_url', '')),
+      codeOfConductUrl: String(cfg_get('code_of_conduct_url', '')),
+      registrationDue: String(cfg_get('registration_due', ''))
+    };
+  });
+}
+
+function parseConfigList_(s) {
+  return String(s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+}
+
+// Saves one file for a household's registration. Returns {link}.
+// kind: photo | insurance_front | insurance_back. Insurance cards go in their own folder.
+function api_uploadRegistrationFile(sessionId, householdId, kind, dataUrl) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    if (!canRegisterHousehold(access, householdId)) throw new Error('FORBIDDEN');
+    var m = /^data:([a-z]+\/[a-z0-9.+-]+);base64,(.+)$/i.exec(String(dataUrl || ''));
+    if (!m || !MEM_UPLOAD_TYPES[m[1].toLowerCase()]) throw new Error('USER: Upload a JPG, PNG or PDF.');
+    var bytes = Utilities.base64Decode(m[2]);
+    if (bytes.length > MEM_UPLOAD_MAX_BYTES) throw new Error('USER: That file is too large (5 MB max).');
+    var folderKey = kind === 'photo' ? 'FOLDER_UPLOADS' : (kind === 'insurance_front' || kind === 'insurance_back') ? 'FOLDER_INSURANCE_CARDS' : '';
+    if (!folderKey) throw new Error('USER: Unknown upload type.');
+    var name = (householdId || 'new') + '-' + kind + '-' + Utilities.formatDate(new Date(), 'America/Chicago', 'yyyyMMdd-HHmmss') + '.' + MEM_UPLOAD_TYPES[m[1].toLowerCase()];
+    var file = DriveApp.getFolderById(cfg_secret(folderKey)).createFile(Utilities.newBlob(bytes, m[1].toLowerCase(), name));
+    return { link: file.getUrl() };
+  });
+}
+
+function api_registrationSubmit(sessionId, payload) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    var hid = payload && payload.household && payload.household.household_id || '';
+    if (!canRegisterHousehold(access, hid)) throw new Error('FORBIDDEN');
+    var ctx = mem_regContext_(access.email);
+    var errors = regValidate(payload, ctx);
+    if (errors.length) return { saved: false, errors: errors };
+
+    var result = db_withLock(function () {
+      var existing = mem_loadHousehold_(hid);
+      if (hid && !existing.household) throw new Error('USER: That family record was not found.');
+      var plan;
+      try { plan = regPlan(payload, existing, ctx); }
+      catch (e) { if (/^UNKNOWN_PERSON/.test(e.message)) throw new Error('USER: This form is out of date. Reload the page and try again.'); throw e; }
+      var refs = mem_applyOps_(plan.ops, access.email);
+      return {
+        householdId: regResolveRefs(plan.householdId, refs),
+        studentIds: regResolveRefs(plan.studentIds, refs),
+        guardianIds: regResolveRefs(plan.guardianIds, refs)
+      };
+    });
+
+    try { mem_sendConfirmation_(result); } catch (e) { console.error('Confirmation email failed: ' + e.message); }
+    return { saved: true, householdId: result.householdId, studentIds: result.studentIds };
+  });
+}
+
+// Applies planned ops in order, mapping refs ($S0) to the IDs that inserts assign.
+function mem_applyOps_(ops, actor) {
+  var refs = {};
+  ops.forEach(function (op0) {
+    var op = regResolveRefs({ tab: op0.tab, op: op0.op, row: op0.row, match: op0.match, patch: op0.patch }, refs);
+    if (op.op === 'insert') {
+      var row = db_insert(op.tab, op.row, actor);
+      if (op0.ref) refs[op0.ref] = row[SCHEMA_TABLES[op.tab].cols[0]];
+    } else {
+      db_updateWhere(op.tab, op.match, op.patch, actor);
+    }
+  });
+  return refs;
+}
+
+function mem_sendConfirmation_(result) {
+  var hh = db_get('Households', result.householdId);
+  var to = parseList(hh && hh.signin_emails);
+  if (!to.length) return;
+  var lines = result.studentIds.map(function (sid) {
+    var p = db_get('People', sid);
+    var items = mem_readinessFor_(p, mem_readinessData_([sid]));
+    var gaps = items.filter(function (i) { return !i.ok; }).map(function (i) { return '  - ' + i.label + (i.detail ? ' (' + i.detail + ')' : ''); });
+    return mem_name_(p) + (gaps.length ? ':\n' + gaps.join('\n') : ': all done!');
+  });
+  var url = mem_appUrl_();
+  MailApp.sendEmail({
+    to: to.join(','),
+    subject: 'BBQ Robotics (FRC 2714): registration received',
+    body: 'Thanks! We received your registration for the ' + mem_season_() + ' season.\n\nStill to do:\n\n' + lines.join('\n\n') +
+      '\n\nNew team accounts are set up by a manager within a few days.' +
+      (url ? '\n\nSee your checklist any time: ' + url + '#profile' : '') + '\n\nQuestions? Email contact@team2714.com.'
+  });
+}
+
+// ---------- Readiness ----------
+
+// Loads what studentReadiness needs for a set of people, in bulk. Restricted rows become flags.
+function mem_readinessData_(personIds) {
+  var season = mem_season_();
+  var want = {};
+  personIds.forEach(function (id) { want[id] = true; });
+  var mine = function (r) { return want[r.person_id]; };
+  var group = function (rows) {
+    var out = {};
+    rows.forEach(function (r) { (out[r.person_id] = out[r.person_id] || []).push(r); });
+    return out;
+  };
+  var flags = function (tab) {
+    var out = {};
+    db_where(tab, mine).forEach(function (r) { out[r.person_id] = true; });
+    return out;
+  };
+  var consent = {};
+  db_where('Consent', function (r) { return mine(r) && String(r.season) === season; }).forEach(function (r) {
+    consent[r.person_id] = { medical_authorization: r.medical_authorization, expires_on: r.expires_on };
+  });
+  var dues = {};
+  db_where('Dues', function (r) { return mine(r) && String(r.season) === season; }).forEach(function (r) { dues[r.person_id] = r; });
+  return {
+    season: season, now: new Date(),
+    forms: group(db_where('Forms', mine)), accounts: group(db_where('Accounts', mine)),
+    emergency: flags('Emergency'), insurance: flags('Insurance'), consent: consent, dues: dues
+  };
+}
+
+function mem_readinessFor_(person, data) {
+  var id = person.person_id;
+  return studentReadiness({
+    person: person, season: data.season, now: data.now,
+    forms: data.forms[id] || [], accounts: data.accounts[id] || [], dues: data.dues[id] || null,
+    hasEmergency: !!data.emergency[id], hasInsurance: !!data.insurance[id], consent: data.consent[id] || null
+  });
+}
+
+function api_readiness(sessionId, filter) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    if (!canViewReadiness(access)) throw new Error('FORBIDDEN');
+    var students = db_where('People', function (p) { return p.type === 'student' && p.status === 'active'; });
+    var data = mem_readinessData_(students.map(function (p) { return p.person_id; }));
+    var rows = students.map(function (p) {
+      return { person_id: p.person_id, name: mem_name_(p), grad_year: p.grad_year, subteam: p.subteam, items: mem_readinessFor_(p, data) };
+    });
+    rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    return { items: READINESS_ITEMS, rows: readinessFilter(rows, filter || 'all'), total: rows.length };
+  });
+}
+
+// ---------- Profile ----------
+
+function api_profile(sessionId, personId) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    var id = personId || access.person_id;
+    var p = id ? db_get('People', id) : null;
+    if (!p) {
+      // An invited guardian with no person record yet: send them to registration.
+      return { needsRegistration: canRegisterHousehold(access, access.householdIds[0] || ''), people: [] };
+    }
+    if (!canViewPerson(access, p)) throw new Error('FORBIDDEN');
+    var contact = canSeeContact(access, p);
+    var out = {
+      person: {
+        person_id: p.person_id, name: mem_name_(p), first: p.first, last: p.last, preferred_name: p.preferred_name,
+        pronouns: p.pronouns, type: p.type, status: p.status, grad_year: p.grad_year, school: p.school,
+        subteam: p.subteam, team_email: p.team_email, photo_url: p.photo_url,
+        phone: contact ? p.phone : '', personal_email: contact ? p.personal_email : ''
+      },
+      canEdit: canEditPerson(access, p),
+      canEmergencyCard: p.type === 'student' && canViewEmergencyCard(access),
+      canRegister: !!p.household_id && canRegisterHousehold(access, p.household_id),
+      household_id: p.household_id || ''
+    };
+
+    out.accounts = db_where('Accounts', function (a) { return a.person_id === p.person_id; })
+      .map(function (a) { return { service: a.service, handle: a.handle, status: a.status }; });
+
+    if (p.type === 'student') {
+      out.checklist = mem_readinessFor_(p, mem_readinessData_([p.person_id]));
+      out.registrationDue = String(cfg_get('registration_due', ''));
+    }
+
+    // Guardians, and for a parent, their own children (so they can switch between them).
+    if (p.household_id && contact) {
+      var hh = db_get('Households', p.household_id) || {};
+      var members = db_where('People', function (x) { return x.household_id === p.household_id && x.person_id !== p.person_id && x.status !== 'inactive'; });
+      out.address = hh.address || '';
+      out.family = members.map(function (x) {
+        return { person_id: x.person_id, name: mem_name_(x), type: x.type, phone: x.type === 'parent' ? x.phone : '', email: x.type === 'parent' ? x.personal_email : '' };
+      });
+    }
+
+    out.attendance = mem_attendanceSummary_(p.person_id);
+    out.requests = mem_requests_(p.person_id);
+    return out;
+  });
+}
+
+function mem_attendanceSummary_(personId) {
+  var b = seasonBounds(mem_season_());
+  var start = atTime(b.start, '00:00', cfg_tz()).getTime();
+  var end = atTime(b.end, '00:00', cfg_tz()).getTime();
+  var inSeason = {};
+  db_where('Events', function (e) { var t = new Date(e.start).getTime(); return t >= start && t < end; })
+    .forEach(function (e) { inSeason[e.event_id] = true; });
+  var rows = db_where('Attendance', function (a) { return a.person_id === personId && inSeason[a.event_id]; });
+  var attended = rows.filter(function (a) { return a.checked_in_at || Number(a.hours_credited) > 0; }).length;
+  var hours = rows.reduce(function (s, a) { return s + (Number(a.hours_credited) || 0); }, 0);
+  return { tracked: rows.length, attended: attended, hours: Math.round(hours * 4) / 4 };
+}
+
+function mem_requests_(personId) {
+  var open = function (s) { return ['closed', 'rejected', 'cancelled', 'done'].indexOf(String(s)) < 0; };
+  var purchases = db_where('Purchases', function (r) { return r.requester_id === personId && open(r.status); })
+    .map(function (r) { return { id: r.req_id, kind: 'Purchase', title: r.item, status: r.status }; });
+  var fab = db_where('FabJobs', function (r) { return r.requester_id === personId && open(r.status); })
+    .map(function (r) { return { id: r.job_id, kind: 'Fab job', title: r.name, status: r.status }; });
+  return purchases.concat(fab).slice(0, 20);
+}

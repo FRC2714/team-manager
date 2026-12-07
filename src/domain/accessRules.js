@@ -45,8 +45,9 @@ function resolveAccess(input) {
   var roles = rolesRow ? parseList(rolesRow.roles).filter(function (r) { return ROLE_NAMES.indexOf(r) >= 0; }) : [];
 
   // Guardians sign in with a personal Google account listed on their household.
-  var isGuardian = (input.households || []).some(function (h) { return parseList(h.signin_emails).indexOf(email) >= 0; });
-  if (isGuardian && roles.indexOf('parent') < 0) roles.push('parent');
+  var householdIds = (input.households || []).filter(function (h) { return parseList(h.signin_emails).indexOf(email) >= 0; })
+    .map(function (h) { return h.household_id; });
+  if (householdIds.length && roles.indexOf('parent') < 0) roles.push('parent');
 
   // Active students signing in with their team account.
   if (!rolesRow && person && person.type === 'student' && person.status === 'active' &&
@@ -68,6 +69,8 @@ function resolveAccess(input) {
     known: roles.length > 0,
     person_id: person ? person.person_id : (rolesRow ? rolesRow.person_id : ''),
     roles: roles,
+    householdIds: householdIds,
+    ownHouseholdId: person ? String(person.household_id || '') : '',
     mentorViewOnly: mentorViewOnly,
     chaperoneActive: chaperoneActive
   };
@@ -80,4 +83,33 @@ function isManager(access) { return hasRole(access, 'manager') || hasRole(access
 // Emergency cards: managers always; chaperones only inside their window.
 function canViewEmergencyCard(access) { return isManager(access) || access.chaperoneActive; }
 
-if (typeof module !== 'undefined') module.exports = { ROLE_NAMES, checkTokenClaims, parseList, screeningCurrent, resolveAccess, hasRole, isManager, canViewEmergencyCard };
+function isGuardianOf_(access, person) {
+  return hasRole(access, 'parent') && !!person && !!person.household_id && access.householdIds.indexOf(person.household_id) >= 0;
+}
+
+// Mentors and managers see all non-restricted member data; others see themselves and their own children.
+function canViewPerson(access, person) {
+  if (!person) return false;
+  if (isManager(access) || hasRole(access, 'mentor')) return true;
+  return person.person_id === access.person_id || isGuardianOf_(access, person);
+}
+
+// Contact info (phone, address) and payment status follow the same rule as viewing the record.
+function canSeeContact(access, person) { return canViewPerson(access, person); }
+
+// Families edit their own records; managers edit anyone. Mentors view only.
+function canEditPerson(access, person) {
+  if (!person) return false;
+  if (isManager(access)) return true;
+  return person.person_id === access.person_id || isGuardianOf_(access, person);
+}
+
+// Registration for a household: its guardians, or a manager. A brand-new household (no id) is manager-only.
+function canRegisterHousehold(access, householdId) {
+  if (isManager(access)) return true;
+  return !!householdId && hasRole(access, 'parent') && access.householdIds.indexOf(householdId) >= 0;
+}
+
+function canViewReadiness(access) { return isManager(access) || hasRole(access, 'mentor'); }
+
+if (typeof module !== 'undefined') module.exports = { ROLE_NAMES, checkTokenClaims, parseList, screeningCurrent, resolveAccess, hasRole, isManager, canViewEmergencyCard, canViewPerson, canSeeContact, canEditPerson, canRegisterHousehold, canViewReadiness };

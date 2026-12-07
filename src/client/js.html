@@ -1,21 +1,25 @@
 <script>
-  // Client shell: Google sign-in, session handling, hash routing.
+  // Client shell: Google sign-in, session handling, hash routing (#view or #view/arg).
   // The session id lives in sessionStorage (cleared when the tab closes) and is sent with every call.
   var state = { sessionId: sessionStorage.getItem('sid') || '', me: null };
+  var VIEWS = {}; // name -> {render(arg) -> string | Promise<string>, mount(arg)?, roles?}
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function hasAnyRole(roles) { return roles.some(function (r) { return state.me.roles.indexOf(r) >= 0; }); }
+  function isManagerUser() { return hasAnyRole(['manager', 'admin']); }
 
-  // Calls a server endpoint: call('api_me').then(...). Session id is passed first.
-  function call(name) {
+  // Calls a server endpoint with the session id first. Resolves with res.data, rejects with a readable message.
+  function api(name) {
     var args = Array.prototype.slice.call(arguments, 1);
     return new Promise(function (resolve, reject) {
       google.script.run
         .withSuccessHandler(function (res) {
-          if (res && res.ok === false && (res.error === 'SESSION_EXPIRED' || res.error === 'NOT_ON_ROSTER')) return handleAuthError(res.error);
-          resolve(res);
+          if (!res || res.ok !== false) return resolve(res && res.data);
+          if (res.error === 'SESSION_EXPIRED' || res.error === 'NOT_ON_ROSTER') { handleAuthError(res.error); return reject(new Error(res.error)); }
+          reject(new Error(res.error === 'FORBIDDEN' ? 'You do not have access to that.' : res.error));
         })
-        .withFailureHandler(reject)[name].apply(null, [state.sessionId].concat(args));
+        .withFailureHandler(function (e) { reject(new Error('Could not reach the server. Check your connection and try again.')); })[name].apply(null, [state.sessionId].concat(args));
     });
   }
 
@@ -63,29 +67,69 @@
   function start() {
     var me = state.me;
     $('who').innerHTML = esc(me.email) + ' · <a href="#" onclick="signOut();return false">Sign out</a>';
-    document.querySelectorAll('#nav a[data-roles]').forEach(function (a) {
-      a.hidden = !a.dataset.roles.split(',').some(function (r) { return me.roles.indexOf(r) >= 0; });
-    });
+    document.querySelectorAll('#nav a[data-roles]').forEach(function (a) { a.hidden = !hasAnyRole(a.dataset.roles.split(',')); });
     $('nav').hidden = false;
     route();
   }
 
-  var VIEWS = {
-    home: function () { return '<section class="card"><h1>Welcome</h1><p class="muted">Signed in as ' + esc(state.me.roles.join(', ')) + '.</p>' + (state.me.mentorViewOnly ? '<p class="error">Your Youth Protection screening has expired, so your access is view-only. Renew it on the FIRST dashboard.</p>' : '') + '</section>'; }
+  VIEWS.home = {
+    render: function () {
+      return '<section class="card"><h1>Welcome</h1><p class="muted">Signed in as ' + esc(state.me.roles.join(', ')) + '.</p>' +
+        (state.me.mentorViewOnly ? '<p class="error">Your Youth Protection screening has expired, so your access is view-only. Renew it on the FIRST dashboard.</p>' : '') +
+        '<p><a class="btn" href="#profile">My profile and checklist</a></p></section>';
+    }
   };
 
+  var routeSeq = 0;
   function route() {
-    var name = (location.hash || '#home').slice(1);
+    var parts = (location.hash || '#home').slice(1).split('/');
+    var name = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + name); });
-    var view = VIEWS[name] || function () { return '<section class="card"><h1>Coming soon</h1></section>'; };
-    $('view').innerHTML = view();
+    var view = VIEWS[name];
+    if (!view) { $('view').innerHTML = '<section class="card"><h1>Page not found</h1></section>'; return; }
+    var seq = ++routeSeq;
+    $('view').innerHTML = '<p class="muted">Loading…</p>';
+    Promise.resolve().then(function () { return view.render(arg); }).then(function (html) {
+      if (seq !== routeSeq) return; // user moved on
+      $('view').innerHTML = html;
+      if (view.mount) view.mount(arg);
+    }).catch(function (e) {
+      if (seq !== routeSeq) return;
+      $('view').innerHTML = '<section class="card"><p class="error">' + esc(e.message) + '</p></section>';
+    });
   }
   window.addEventListener('hashchange', function () { if (state.me) route(); });
 
-  // On load: reuse a live session or show sign-in.
-  if (state.sessionId) {
-    call('api_me').then(function (res) { if (res && res.ok) { state.me = res.data; start(); } });
-  } else {
-    showSignIn();
+  // Dotted-path helpers for forms: get(obj, 'students.0.first'), set(...)
+  function getPath(obj, path) { return path.split('.').reduce(function (o, k) { return o == null ? undefined : o[k]; }, obj); }
+  function setPath(obj, path, value) {
+    var keys = path.split('.'), o = obj;
+    for (var i = 0; i < keys.length - 1; i++) {
+      if (o[keys[i]] == null) o[keys[i]] = /^\d+$/.test(keys[i + 1]) ? [] : {};
+      o = o[keys[i]];
+    }
+    o[keys[keys.length - 1]] = value;
+  }
+
+  // Shrinks an image to max 1600px JPEG before upload; PDFs pass through.
+  function readUpload(file) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onerror = function () { reject(new Error('Could not read that file.')); };
+      r.onload = function () {
+        if (file.type === 'application/pdf') return resolve(r.result);
+        var img = new Image();
+        img.onerror = function () { reject(new Error('That image type is not supported. Use JPG, PNG or PDF.')); };
+        img.onload = function () {
+          var scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+          var c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.85));
+        };
+        img.src = r.result;
+      };
+      r.readAsDataURL(file);
+    });
   }
 </script>

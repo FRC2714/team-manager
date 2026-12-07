@@ -1,0 +1,218 @@
+<script>
+  // Registration: one form per household per season. #register (own family), #register/H-0003 or #register/new (managers).
+  var REG = null; // {cfg, form, householdId, errors}
+
+  function regBlankStudent() {
+    return { first: '', last: '', preferred_name: '', pronouns: '', grad_year: '', school: '', subteam: '', shirt_size: '',
+      handles: { discord: '', github: '', onshape_email: '' }, emergency: {}, insurance: {} };
+  }
+
+  VIEWS.register = {
+    render: function (arg) {
+      var hid = arg === 'new' ? '' : (arg || '');
+      return api('api_registrationGet', hid).then(function (cfg) {
+        var pre = cfg.prefill;
+        var form = pre ? JSON.parse(JSON.stringify(pre)) : { household: { household_id: '', address: '', preferred_language: 'English' }, guardians: [], payment_contact_index: 0, students: [] };
+        if (!form.guardians.length) form.guardians.push({ first: '', last: '', personal_email: '', phone: '', can_drive: false });
+        if (!form.students.length) form.students.push(regBlankStudent());
+        form.students.forEach(function (s) {
+          s.handles = s.handles || {}; s.emergency = s.emergency || {}; s.insurance = s.insurance || {};
+          s.emergency_unchanged = !!s.has_emergency_on_file; s.insurance_unchanged = !!s.has_insurance_on_file;
+        });
+        form.media_release = null; form.handbook_ack = false; form.code_of_conduct_ack = false;
+        form.medical_authorization = false; form.travel_consent = false; form.signature = ''; form.scholarship_request = false;
+        REG = { cfg: cfg, form: form, householdId: form.household.household_id || '', errors: [] };
+        return regHtml();
+      });
+    },
+    mount: regMount
+  };
+
+  function regVal(path) { var v = getPath(REG.form, path); return v == null ? '' : v; }
+  function regInput(path, label, opts) {
+    opts = opts || {};
+    return '<label class="field' + (opts.wide ? ' wide' : '') + '"><span>' + esc(label) + (opts.optional ? ' <em class="muted">(optional)</em>' : '') + '</span>' +
+      '<input data-path="' + path + '" type="' + (opts.type || 'text') + '" value="' + esc(regVal(path)) + '"' + (opts.placeholder ? ' placeholder="' + esc(opts.placeholder) + '"' : '') + '></label>';
+  }
+  function regSelect(path, label, options) {
+    var cur = String(regVal(path));
+    return '<label class="field"><span>' + esc(label) + '</span><select data-path="' + path + '"><option value="">Choose…</option>' +
+      options.map(function (o) { return '<option' + (String(o) === cur ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>';
+  }
+  function regCheck(path, label, rerender) {
+    return '<label class="check"><input type="checkbox" data-path="' + path + '"' + (regVal(path) === true ? ' checked' : '') + (rerender ? ' data-rerender' : '') + '> ' + label + '</label>';
+  }
+  function regUpload(path, kind, label) {
+    var done = !!regVal(path);
+    return '<label class="field"><span>' + esc(label) + '</span><input type="file" accept="image/*,application/pdf" data-upload="' + path + '" data-kind="' + kind + '">' +
+      '<small class="upload-status muted">' + (done ? 'Uploaded ✓' : '') + '</small></label>';
+  }
+
+  function regHtml() {
+    var f = REG.form, cfg = REG.cfg;
+    var h = [];
+    h.push('<section class="card"><h1>Family registration, ' + esc(cfg.season) + ' season</h1>');
+    h.push('<p class="muted">One form for your whole family. ' + (cfg.registrationDue ? 'Please finish by ' + esc(cfg.registrationDue) + '. ' : '') +
+      'Medical and insurance details are kept in a separate file only team managers can open.</p>');
+    if (REG.errors.length) {
+      h.push('<div class="errors"><strong>Please fix these:</strong><ul>' + REG.errors.map(function (e) { return '<li>' + esc(e.message) + '</li>'; }).join('') + '</ul></div>');
+    }
+    h.push('</section>');
+
+    // Family
+    h.push('<section class="card"><h2>Family</h2><div class="grid">' + regInput('household.address', 'Home address', { wide: true }) +
+      regInput('household.preferred_language', 'Preferred language') + '</div></section>');
+
+    // Guardians
+    h.push('<section class="card"><h2>Parents and guardians</h2><p class="muted">Each guardian signs in with the Google account entered here.</p>');
+    f.guardians.forEach(function (g, i) {
+      var p = 'guardians.' + i + '.';
+      h.push('<fieldset><legend>Guardian ' + (i + 1) + (i === 0 ? ' (primary)' : '') + '</legend><div class="grid">' +
+        regInput(p + 'first', 'First name') + regInput(p + 'last', 'Last name') +
+        regInput(p + 'personal_email', 'Google account email', { type: 'email' }) + regInput(p + 'phone', 'Phone', { type: 'tel' }) + '</div>' +
+        regCheck(p + 'can_drive', 'Can drive students (license and insurance)') +
+        '<label class="check"><input type="radio" name="paycontact" data-path="payment_contact_index" data-num value="' + i + '"' + (Number(f.payment_contact_index) === i ? ' checked' : '') + '> Handles dues</label>' +
+        (i === 1 ? ' <button type="button" class="link" data-action="remove-guardian">Remove</button>' : '') + '</fieldset>');
+    });
+    if (f.guardians.length < 2) h.push('<button type="button" data-action="add-guardian">Add a second guardian</button>');
+    h.push('</section>');
+
+    // Students
+    f.students.forEach(function (s, i) {
+      var p = 'students.' + i + '.';
+      h.push('<section class="card"><h2>Student ' + (i + 1) + (s.first ? ': ' + esc(s.first) : '') + '</h2>');
+      h.push('<div class="grid">' + regInput(p + 'first', 'First name') + regInput(p + 'last', 'Last name') +
+        regInput(p + 'preferred_name', 'Preferred name', { optional: true }) + regInput(p + 'pronouns', 'Pronouns', { optional: true }) +
+        regInput(p + 'grad_year', 'Graduation year', { type: 'number' }) + regInput(p + 'school', 'School') +
+        (cfg.subteams.length ? regSelect(p + 'subteam', 'Subteam', cfg.subteams) : regInput(p + 'subteam', 'Subteam')) +
+        regSelect(p + 'shirt_size', 'Shirt size', cfg.shirtSizes) + regUpload(p + 'photo_url', 'photo', 'Photo (optional)') + '</div>');
+
+      h.push('<h3>Accounts</h3><p class="muted">We use these to add your student to the team’s Discord, GitHub and Onshape.</p><div class="grid">' +
+        regInput(p + 'handles.discord', 'Discord username', { optional: true }) + regInput(p + 'handles.github', 'GitHub username', { optional: true }) +
+        regInput(p + 'handles.onshape_email', 'Onshape email', { optional: true, type: 'email' }) + '</div>');
+
+      h.push('<h3>Emergency and medical</h3>');
+      if (s.has_emergency_on_file) h.push(regCheck(p + 'emergency_unchanged', 'Use what we have on file from last season (no changes)', true));
+      if (!s.emergency_unchanged) {
+        var e = p + 'emergency.';
+        if (i > 0) h.push('<p><button type="button" data-action="copy-emergency" data-index="' + i + '">Copy contacts and doctor from student 1</button></p>');
+        h.push('<div class="grid">' + regInput(e + 'contact1_name', 'Emergency contact 1 name') + regInput(e + 'contact1_relation', 'Relation') + regInput(e + 'contact1_phone', 'Phone', { type: 'tel' }) +
+          regInput(e + 'contact2_name', 'Emergency contact 2 name', { optional: true }) + regInput(e + 'contact2_relation', 'Relation', { optional: true }) + regInput(e + 'contact2_phone', 'Phone', { type: 'tel', optional: true }) +
+          regInput(e + 'allergies', 'Allergies', { optional: true, wide: true }) + regInput(e + 'medications', 'Medications', { optional: true, wide: true }) +
+          regInput(e + 'conditions', 'Medical conditions', { optional: true, wide: true }) + regInput(e + 'physician', 'Doctor name and phone', { optional: true }) +
+          regInput(e + 'preferred_hospital', 'Preferred hospital', { optional: true }) + '</div>');
+      }
+
+      h.push('<h3>Insurance</h3>');
+      if (s.has_insurance_on_file) h.push(regCheck(p + 'insurance_unchanged', 'Use what we have on file from last season (no changes)', true));
+      if (!s.insurance_unchanged) {
+        var n = p + 'insurance.';
+        if (i > 0) h.push('<p><button type="button" data-action="copy-insurance" data-index="' + i + '">Copy insurance from student 1</button></p>');
+        h.push('<div class="grid">' + regInput(n + 'carrier', 'Insurance company') + regInput(n + 'policy_holder', 'Policy holder') +
+          regInput(n + 'member_id', 'Member ID') + regInput(n + 'group_number', 'Group number', { optional: true }) +
+          regUpload(n + 'card_front_link', 'insurance_front', 'Card photo, front') + regUpload(n + 'card_back_link', 'insurance_back', 'Card photo, back (optional)') + '</div>');
+      }
+      if (i > 0) h.push('<p><button type="button" class="link" data-action="remove-student" data-index="' + i + '">Remove this student</button></p>');
+      h.push('</section>');
+    });
+    h.push('<p><button type="button" data-action="add-student">Add another student</button></p>');
+
+    // Agreements
+    var link = function (url, text) { return url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(text) + '</a>' : esc(text); };
+    h.push('<section class="card"><h2>Agreements</h2>' +
+      '<p><strong>Media release.</strong> May the team use photos and video that include your student(s) on our website and social media?</p>' +
+      '<label class="check"><input type="radio" name="media" data-path="media_release" data-bool value="true"' + (f.media_release === true ? ' checked' : '') + '> Yes</label> ' +
+      '<label class="check"><input type="radio" name="media" data-path="media_release" data-bool value="false"' + (f.media_release === false ? ' checked' : '') + '> No</label>' +
+      '<div class="stack">' +
+      regCheck('handbook_ack', 'We have read the ' + link(cfg.handbookUrl, 'team handbook') + '.') +
+      regCheck('code_of_conduct_ack', 'We agree to the ' + link(cfg.codeOfConductUrl, 'code of conduct') + ', including: adults and students talk in team channels, not one-on-one direct messages.') +
+      regCheck('medical_authorization', 'In an emergency, team adults may seek medical treatment for my student(s) if I cannot be reached.') +
+      regCheck('travel_consent', 'My student(s) may travel with the team to competitions and events.') + '</div></section>');
+
+    // Dues
+    h.push('<section class="card"><h2>Dues</h2><p>Dues are $' + esc(cfg.duesAmount) + ' per student this season, paid by Zelle to the team bank account.</p>' + regCheck('scholarship_request', 'We would like to ask about a scholarship. A manager will contact you privately.') + '</section>');
+
+    // Sign and submit
+    h.push('<section class="card"><h2>Sign</h2><div class="grid">' + regInput('signature', 'Type your full name to sign') + '</div>' +
+      '<p><button type="button" class="primary" data-action="submit">Submit registration</button> <span id="reg-status" class="muted"></span></p></section>');
+    return '<form id="reg-form" onsubmit="return false">' + h.join('') + '</form>';
+  }
+
+  function regRerender() {
+    var y = window.scrollY;
+    $('view').innerHTML = regHtml();
+    regMount();
+    window.scrollTo(0, y);
+  }
+
+  function regMount() {
+    var form = $('reg-form');
+    if (!form) return;
+    REG.errors.forEach(function (e) {
+      form.querySelectorAll('[data-path="' + e.field + '"], [data-upload="' + e.field + '"]').forEach(function (el) { el.classList.add('invalid'); });
+    });
+    var onChange = function (ev) {
+      var el = ev.target;
+      if (!el.dataset || !el.dataset.path) return;
+      var v = el.type === 'checkbox' ? el.checked : ('bool' in el.dataset) ? el.value === 'true' : ('num' in el.dataset) ? Number(el.value) : el.value;
+      setPath(REG.form, el.dataset.path, v);
+      el.classList.remove('invalid');
+      if ('rerender' in el.dataset) regRerender();
+    };
+    form.addEventListener('input', onChange);
+    form.addEventListener('change', function (ev) {
+      if (ev.target.dataset && ev.target.dataset.upload) return regDoUpload(ev.target);
+      onChange(ev);
+    });
+    form.addEventListener('click', function (ev) {
+      var a = ev.target.dataset && ev.target.dataset.action;
+      if (!a) return;
+      var f = REG.form, i = Number(ev.target.dataset.index);
+      if (a === 'add-guardian') f.guardians.push({ first: '', last: '', personal_email: '', phone: '', can_drive: false });
+      else if (a === 'remove-guardian') { f.guardians.splice(1, 1); f.payment_contact_index = 0; }
+      else if (a === 'add-student') { var s = regBlankStudent(); s.last = f.students[0].last || ''; f.students.push(s); }
+      else if (a === 'remove-student') f.students.splice(i, 1);
+      else if (a === 'copy-emergency') {
+        var src = f.students[0].emergency || {};
+        ['contact1_name', 'contact1_relation', 'contact1_phone', 'contact2_name', 'contact2_relation', 'contact2_phone', 'physician', 'preferred_hospital']
+          .forEach(function (k) { f.students[i].emergency[k] = src[k] || ''; });
+      } else if (a === 'copy-insurance') f.students[i].insurance = JSON.parse(JSON.stringify(f.students[0].insurance || {}));
+      else if (a === 'submit') return regSubmit(ev.target);
+      regRerender();
+    });
+  }
+
+  function regDoUpload(input) {
+    var file = input.files && input.files[0];
+    var status = input.parentNode.querySelector('.upload-status');
+    if (!file) return;
+    status.textContent = 'Uploading…';
+    readUpload(file).then(function (dataUrl) {
+      return api('api_uploadRegistrationFile', REG.householdId, input.dataset.kind, dataUrl);
+    }).then(function (res) {
+      setPath(REG.form, input.dataset.upload, res.link);
+      input.classList.remove('invalid');
+      status.textContent = 'Uploaded ✓';
+    }).catch(function (e) { status.textContent = e.message; });
+  }
+
+  function regSubmit(btn) {
+    btn.disabled = true;
+    $('reg-status').textContent = 'Saving… this can take up to a minute.';
+    api('api_registrationSubmit', REG.form).then(function (res) {
+      if (!res.saved) {
+        REG.errors = res.errors;
+        regRerender();
+        window.scrollTo(0, 0);
+        return;
+      }
+      $('view').innerHTML = '<section class="card"><h1>Thank you!</h1><p>Your registration is saved. We emailed a confirmation with anything still left to do.</p>' +
+        '<p>New team accounts are set up by a manager within a few days.</p><p><a class="btn" href="#profile">See your checklist</a></p></section>';
+      window.scrollTo(0, 0);
+      return api('api_me').then(function (me) { state.me = me; });
+    }).catch(function (e) {
+      btn.disabled = false;
+      $('reg-status').textContent = e.message;
+    });
+  }
+</script>

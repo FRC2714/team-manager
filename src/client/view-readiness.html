@@ -1,0 +1,24 @@
+<script>
+  // Readiness board: active students x required items. #readiness/gaps, #readiness/ready, #readiness (all).
+  VIEWS.readiness = {
+    render: function (arg) {
+      var filter = ['gaps', 'ready'].indexOf(arg) >= 0 ? arg : 'all';
+      return api('api_readiness', filter).then(function (d) {
+        var tabs = [['all', 'All'], ['gaps', 'Has gaps'], ['ready', 'Ready']].map(function (t) {
+          return '<a class="btn' + (t[0] === filter ? ' primary' : '') + '" href="#readiness' + (t[0] === 'all' ? '' : '/' + t[0]) + '">' + t[1] + '</a>';
+        }).join(' ');
+        var head = '<tr><th>Student</th>' + d.items.map(function (i) { return '<th class="rot"><span>' + esc(i.label) + '</span></th>'; }).join('') + '<th>Gaps</th></tr>';
+        var body = d.rows.map(function (r) {
+          var gaps = r.items.filter(function (i) { return !i.ok; }).length;
+          return '<tr><td><a href="#profile/' + encodeURIComponent(r.person_id) + '">' + esc(r.name) + '</a> <span class="muted">' + esc(r.subteam || '') + '</span></td>' +
+            r.items.map(function (i) {
+              return '<td class="cell ' + (i.ok ? 'ok' : 'bad') + '" title="' + esc(i.label + (i.detail ? ': ' + i.detail : '')) + '">' + (i.ok ? '✓' : '✗') + '</td>';
+            }).join('') + '<td>' + gaps + '</td></tr>';
+        }).join('');
+        return '<section class="card"><h1>Readiness</h1><p class="muted">' + d.rows.length + ' of ' + d.total + ' active students shown. Hover a cell for details.</p>' +
+          '<p>' + tabs + '</p><div class="scroll"><table class="board">' + head + body + '</table></div>' +
+          (d.rows.length ? '' : '<p class="muted">No students match.</p>') + '</section>';
+      });
+    }
+  };
+</script>

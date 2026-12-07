@@ -3,7 +3,7 @@
 // it creates only what is missing, appends missing columns, and never reorders or overwrites data.
 
 var SETUP_DRIVE_NAME = 'Team Manager';
-var SETUP_FOLDERS = ['Uploads', 'Receipts', 'Fab files', 'Backups', 'Trip packets', 'Runbooks'];
+var SETUP_FOLDERS = ['Uploads', 'Insurance cards', 'Receipts', 'Fab files', 'Backups', 'Trip packets', 'Runbooks'];
 var SPREADSHEET_MIME = 'application/vnd.google-apps.spreadsheet';
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 

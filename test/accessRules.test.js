@@ -71,3 +71,21 @@ test('manager sees emergency cards always', () => {
   assert.ok(D.isManager(a));
   assert.ok(D.canViewEmergencyCard(a));
 });
+
+test('guardian sees and edits own children only; mentors view all, edit none', () => {
+  const ppl = people.concat([{ person_id: 'P-0010', type: 'student', status: 'active', household_id: 'H-0001' }, { person_id: 'P-0011', type: 'student', status: 'active', household_id: 'H-0002' }]);
+  const parent = D.resolveAccess({ email: 'parent1@gmail.com', rolesRows, people: ppl, households, now: NOW });
+  assert.deepStrictEqual(Array.from(parent.householdIds), ['H-0001']);
+  assert.ok(D.canViewPerson(parent, ppl[4]) && D.canEditPerson(parent, ppl[4]));
+  assert.ok(!D.canViewPerson(parent, ppl[5]) && !D.canSeeContact(parent, ppl[5]));
+  assert.ok(D.canRegisterHousehold(parent, 'H-0001'));
+  assert.ok(!D.canRegisterHousehold(parent, 'H-0002') && !D.canRegisterHousehold(parent, ''));
+
+  const mentor = access('mo@example.com');
+  assert.ok(D.canViewPerson(mentor, ppl[5]) && !D.canEditPerson(mentor, ppl[5]));
+  assert.ok(D.canViewReadiness(mentor) && !D.canViewReadiness(parent));
+
+  const student = access('sam@team2714.com');
+  assert.ok(D.canViewPerson(student, ppl[0]) && !D.canViewPerson(student, ppl[4]));
+  assert.ok(D.canRegisterHousehold(access('boss@team2714.com'), ''));
+});

@@ -75,5 +75,17 @@ var CFG_DEFAULTS = [
   ['lettering_rules', ''],
   ['laser_approved_materials', 'Plywood, acrylic, MDF, cardboard, paper'],
   ['purchase_vendors', 'REV, AndyMark, WCP, McMaster-Carr, DigiKey, Amazon, Other'],
-  ['budget_lines', 'Robot, Spares, Tools, Outreach, Travel, Shop']
+  ['budget_lines', 'Robot, Spares, Tools, Outreach, Travel, Shop'],
+  // Registration
+  ['dues_amount', '750'],
+  ['registration_due', ''],
+  ['subteams', ''],
+  ['registration_version', '2027.1'],
+  ['handbook_version', ''],
+  ['handbook_url', ''],
+  ['code_of_conduct_version', ''],
+  ['code_of_conduct_url', ''],
+  ['media_release_version', ''],
+  ['group_students', 'students@team2714.com'],
+  ['group_parents', 'parents@team2714.com']
 ];

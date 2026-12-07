@@ -1,0 +1,28 @@
+<script>
+  // Managers: invite a family by a guardian's Google account email, and see who has not registered yet.
+  VIEWS.invite = {
+    render: function () {
+      return api('api_pendingInvites').then(function (rows) {
+        return '<section class="card"><h1>Invite a family</h1>' +
+          '<p>Enter a parent or guardian’s Google account email. They get an email with the registration link and can sign in right away.</p>' +
+          '<p><input id="inv-email" type="email" placeholder="parent@gmail.com" size="32"> <button id="inv-send" class="primary">Send invite</button> ' +
+          '<span id="inv-status" class="muted"></span></p>' +
+          '<p><a href="#register/new">Or fill in registration for a new family yourself</a></p></section>' +
+          '<section class="card"><h2>Invited, not registered yet (' + rows.length + ')</h2>' + (rows.length ? '<table><tr><th>Family</th><th>Email</th><th>Invited</th><th></th></tr>' +
+            rows.map(function (r) {
+              return '<tr><td>' + esc(r.household_id) + '</td><td>' + esc(r.signin_emails) + '</td><td>' + esc((r.invited_at || '').slice(0, 10)) + '</td>' +
+                '<td><a href="#register/' + encodeURIComponent(r.household_id) + '">Fill in for them</a></td></tr>';
+            }).join('') + '</table>' : '<p class="muted">None.</p>') + '</section>';
+      });
+    },
+    mount: function () {
+      $('inv-send').onclick = function () {
+        var btn = this;
+        btn.disabled = true;
+        $('inv-status').textContent = 'Sending…';
+        api('api_inviteFamily', $('inv-email').value).then(function () { route(); })
+          .catch(function (e) { btn.disabled = false; $('inv-status').textContent = e.message; });
+      };
+    }
+  };
+</script>

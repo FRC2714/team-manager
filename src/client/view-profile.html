@@ -1,0 +1,50 @@
+<script>
+  // Profile: #profile (me) or #profile/P-0002. Checklist, accounts, attendance, requests, family.
+  VIEWS.profile = {
+    render: function (arg) {
+      return api('api_profile', arg || '').then(function (d) {
+        if (!d.person) {
+          return '<section class="card"><h1>Welcome</h1>' + (d.needsRegistration
+            ? '<p>Your family is not registered for this season yet.</p><p><a class="btn primary" href="#register">Start registration</a></p>'
+            : '<p>We could not find a team record for you. Contact a manager.</p>') + '</section>';
+        }
+        var p = d.person, h = [];
+        h.push('<section class="card profile-head">' + (p.photo_url ? '<span class="muted">Photo on file</span>' : '') +
+          '<h1>' + esc(p.name) + '</h1><p class="muted">' + esc([p.type, p.subteam, p.grad_year ? 'Class of ' + p.grad_year : '', p.school, p.pronouns].filter(Boolean).join(' · ')) + '</p>' +
+          '<p>' + [p.team_email, p.personal_email, p.phone].filter(Boolean).map(esc).join(' · ') + '</p>' +
+          '<p>' + (d.canRegister ? '<a class="btn" href="#register/' + encodeURIComponent(d.household_id) + '">Update family registration</a> ' : '') +
+          (d.canEmergencyCard ? '<span class="muted">Emergency card: coming soon</span>' : '') + '</p></section>');
+
+        if (d.checklist) {
+          var gaps = d.checklist.filter(function (i) { return !i.ok; }).length;
+          h.push('<section class="card"><h2>Checklist ' + (gaps ? '<span class="pill bad">' + gaps + ' to do</span>' : '<span class="pill ok">All done</span>') + '</h2>' +
+            (gaps && d.registrationDue ? '<p class="muted">Due ' + esc(d.registrationDue) + '</p>' : '') + '<ul class="checklist">' +
+            d.checklist.map(function (i) {
+              return '<li class="' + (i.ok ? 'ok' : 'bad') + '">' + (i.ok ? '✓' : '✗') + ' ' + esc(i.label) + (i.detail ? ' <span class="muted">' + esc(i.detail) + '</span>' : '') + '</li>';
+            }).join('') + '</ul></section>');
+        }
+
+        h.push('<section class="card"><h2>Accounts</h2>' + (d.accounts.length ? '<table><tr><th>Service</th><th>Handle</th><th>Status</th></tr>' +
+          d.accounts.map(function (a) { return '<tr><td>' + esc(a.service) + '</td><td>' + esc(a.handle) + '</td><td>' + esc(a.status) + '</td></tr>'; }).join('') + '</table>'
+          : '<p class="muted">None yet.</p>') + '</section>');
+
+        var at = d.attendance;
+        h.push('<section class="card"><h2>Attendance this season</h2><p>' + at.attended + ' of ' + at.tracked + ' tracked meetings · ' + at.hours + ' hours</p></section>');
+
+        if (d.requests.length) {
+          h.push('<section class="card"><h2>Open requests</h2><ul>' + d.requests.map(function (r) {
+            return '<li>' + esc(r.kind) + ' ' + esc(r.id) + ': ' + esc(r.title) + ' <span class="muted">(' + esc(r.status) + ')</span></li>';
+          }).join('') + '</ul></section>');
+        }
+
+        if (d.family) {
+          h.push('<section class="card"><h2>Family</h2>' + (d.address ? '<p>' + esc(d.address) + '</p>' : '') + '<ul>' + d.family.map(function (m) {
+            var name = m.type === 'student' ? '<a href="#profile/' + encodeURIComponent(m.person_id) + '">' + esc(m.name) + '</a>' : esc(m.name);
+            return '<li>' + name + ' <span class="muted">' + esc(m.type) + '</span> ' + [m.phone, m.email].filter(Boolean).map(esc).join(' · ') + '</li>';
+          }).join('') + '</ul></section>');
+        }
+        return h.join('');
+      });
+    }
+  };
+</script>

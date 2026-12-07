@@ -118,9 +118,22 @@ function db_insert(tab, obj, actor) { return db_insertMany(tab, [obj], actor)[0]
 // Applies a patch to one row. Writes only if something changed. Audits each changed field.
 // Must be called under db_withLock.
 function db_update(tab, id, patch, actor) {
-  var t = db_load_(tab);
   var row = db_get(tab, id);
   if (!row) throw new Error(tab + ' row not found: ' + id);
+  return db_updateRow_(tab, row, patch, actor);
+}
+
+// Update the single row whose fields equal every value in match (for composite keys like person + season).
+function db_updateWhere(tab, match, patch, actor) {
+  var keys = Object.keys(match);
+  var hits = db_where(tab, function (r) { return keys.every(function (k) { return String(r[k]) === String(match[k]); }); });
+  if (hits.length !== 1) throw new Error(tab + ': expected one row for ' + keys.join('+') + ', found ' + hits.length);
+  return db_updateRow_(tab, hits[0], patch, actor);
+}
+
+function db_updateRow_(tab, row, patch, actor) {
+  var t = db_load_(tab);
+  var id = row[db_idField_(tab)];
   var changes = [];
   Object.keys(patch).forEach(function (k) {
     if (k.charAt(0) === '_' || !(k in t.index)) return;
