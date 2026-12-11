@@ -36,6 +36,10 @@ Google sign-in only works from origins listed on the OAuth client. Apps Script s
 ## Web app deployment
 
 Deploy > New deployment > Web app. Execute as: Me (manager@). Who has access: Anyone with a Google account.
+The manifest sets both, so `clasp create-deployment` gives the same result.
+
+Live deployment (version 1, 2026-12-11): https://script.google.com/macros/s/AKfycbxBZjCCT5_VzbywosSNUY7vXAwqPmQ4wORRWaGGrv1ur5ZGam4i5ralrn3RfdA4U2vn/exec
+To ship a new version to the same URL: push to GitHub, `clasp push`, then `clasp update-deployment AKfycbxBZjCCT5_VzbywosSNUY7vXAwqPmQ4wORRWaGGrv1ur5ZGam4i5ralrn3RfdA4U2vn`.
 
 ## clasp notes
 
