@@ -4,7 +4,7 @@ Do these in order. Mark each done with the date and who did it. The full spec is
 
 | # | Who | Step | Done |
 | --- | --- | --- | --- |
-| 1 | Greg | Create the private GitHub repo under the team org (`gh repo create <org>/team-manager --private`), then `git remote add origin ...` and push. | |
+| 1 | Greg | Create the private GitHub repo under the team org (`gh repo create <org>/team-manager --private`), then `git remote add origin ...` and push. | 2026-12-11: https://github.com/FRC2714/team-manager (private) |
 | 2 | Greg (super admin) | Google Admin: custom admin role "Team Manager Automation" (Users: read, create, update, rename; Groups: all). Assign to manager@. Turn on 2-Step Verification for manager@ and store backup codes where the 4 managers can reach them. | |
 | 3 | manager@ | Turn on the Apps Script API at https://script.google.com/home/usersettings | 2026-12-07 |
 | 4 | manager@ | Create the Shared Drive "Team Manager". Add the 4 managers as Managers. | Drive found by setupSheets 2026-12-07. Confirm the 4 managers are members. |
