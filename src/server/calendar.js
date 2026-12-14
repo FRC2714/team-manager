@@ -114,6 +114,65 @@ function calendarResync() {
   calendarSync();
 }
 
+// ---------- New events from the web app (managers and admins) ----------
+
+// Which audiences have a calendar picked on the Settings page.
+function cal_audiences_() {
+  var set = {};
+  db_all('Calendars').forEach(function (c) { if (c.calendar_id) set[c.role] = c; });
+  return EVENT_AUDIENCES.filter(function (a) { return set[a.role]; }).map(function (a) { return { key: a.key, label: a.label }; });
+}
+
+// Adds the event to the audience's Google Calendar, syncs that calendar so the event shows right away,
+// and, if asked, announces it in that calendar's Discord channel. Check-in posts and attendance follow as usual.
+function api_eventCreate(sessionId, input) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, ['manager', 'admin']);
+    input = input || {};
+    var plan = buildCalendarEvent(input, ymdOf(new Date(), TEAM_TZ), TEAM_TZ);
+    if (plan.errors) return { errors: plan.errors };
+    var calRow = db_where('Calendars', function (c) { return c.role === plan.role && c.calendar_id; })[0];
+    if (!calRow) throw new Error('USER: No calendar is picked for that audience yet. Choose one on the Settings page.');
+    plan.resource.extendedProperties = { private: { team_manager_created_by: access.email } };
+    var created;
+    try {
+      created = Calendar.Events.insert(plan.resource, calRow.calendar_id);
+    } catch (e) {
+      console.error('event insert: ' + e.message);
+      throw new Error(/403|forbidden|writer|insufficient/i.test(String(e.message))
+        ? 'USER: manager@ cannot add events to that calendar. Give it "Make changes to events" in the calendar\'s sharing settings.'
+        : 'USER: Google Calendar did not take the event. Try again in a minute.');
+    }
+    db_audit_(access.email, 'Events', [[created.id, 'created', '', plan.resource.summary + ' (' + plan.audience.label + ')']]);
+
+    // Pull it in now instead of waiting up to 15 minutes. If this fails, the next sync gets it.
+    var started = Date.now();
+    try {
+      cal_syncOne_(calRow, { timeLeft: function () { return 240000 - (Date.now() - started); }, setCursor: function () {}, done: function () {} });
+    } catch (e) { console.warn('sync after create: ' + e.message); }
+
+    var out = { link: created.htmlLink || '', posted: false, warning: '' };
+    if (input.announce === true) {
+      try {
+        if (!cfg_secretOptional('DISCORD_BOT_TOKEN')) throw new Error('no bot token');
+        var channel = calRow.discord_channel_id || cfg_get(plan.role === 'mentor' ? 'discord_channel_mentors' : 'discord_channel_announcements');
+        if (!channel) throw new Error('no channel');
+        var snap = eventSnapshot(created);
+        discord_post(channel, eventAnnouncement({
+          title: parseTitleTags(created.summary).title, when: formatWhen(eventTiming({ last_synced_snapshot: snap }, TEAM_TZ), TEAM_TZ),
+          location: snap.location, description: String(input.description || '').trim(), link: created.htmlLink, appUrl: mem_appUrl_(),
+          role: plan.role, required: isRequired(plan.role, created.summary), mention: input.mention === true
+        }));
+        out.posted = true;
+      } catch (e) {
+        console.warn('event announce: ' + e.message);
+        out.warning = 'The event is on the calendar, but the Discord announcement did not go out.';
+      }
+    }
+    return out;
+  });
+}
+
 // ---------- Web calendar, RSVP, meal signups ----------
 
 // Events from 7 days ago to 60 days ahead that the caller can see, with RSVP state for the people
@@ -190,7 +249,8 @@ function api_calendar(sessionId) {
         .sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); }).map(shape);
       return o;
     }).sort(function (a, b) { return a.start.localeCompare(b.start); });
-    return { events: out, canRsvp: targets.length > 0, isFamily: (access.householdIds || []).length > 0, canAddSlots: viewer.staff, driverUntil: viewer.driverUntil, canConfirm: viewer.manager };
+    return { events: out, canRsvp: targets.length > 0, isFamily: (access.householdIds || []).length > 0, canAddSlots: viewer.staff, driverUntil: viewer.driverUntil, canConfirm: viewer.manager,
+      audiences: isManager(access) ? cal_audiences_() : [] };
   });
 }
 

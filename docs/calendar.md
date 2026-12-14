@@ -9,6 +9,14 @@
 - Edits mark the row `edited`; deletions mark it `cancelled`. Rows are never deleted.
 - To force a full reload of every calendar, run `calendarResync` in the editor.
 
+**New event (managers and admins, Calendar page):** pick who it is for, fill in the title, date and time (or All day, with an optional Last day for events spanning several days), and save.
+- Audience picks the calendar: Whole team (attendance is taken) goes on Team Meetings, Whole team for information goes on Informational, Mentors only goes on Mentor-only. Only audiences with a calendar picked on the Settings page are offered.
+- "Attendance is optional" and "Families bring a meal" add the `[OPTIONAL]` and `[MEALS]` tags; they only apply to whole-team events.
+- The event is written to Google Calendar as manager@, then that calendar is synced right away so it shows on the page. Who made it is kept in the Audit tab and in the event's hidden properties, not in the description.
+- "Announce it in Discord now" posts an embed to that calendar's channel (#announcements, or #mentors for mentor events). "Ping @everyone" is off by default. This is a manual post, so it goes out even when `discord_posting` is off. Team events still get the usual check-in post before they start.
+- manager@ needs "Make changes to events" on each calendar. If it only has view access, saving says so.
+- To edit or cancel an event, change it in Google Calendar; the sync picks it up and updates any Discord posts as usual.
+
 **Hours:** timed events credit their length (to the quarter hour). All-day and multi-day days credit `all_day_hours` from `_config`.
 
 **Calendar page (everyone):** the next 60 days plus a collapsed past week. Mentor-only events show only to mentors and managers.

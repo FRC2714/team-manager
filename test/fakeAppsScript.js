@@ -59,7 +59,7 @@ module.exports = function fakeAppsScript(now) {
     PropertiesService: { getScriptProperties: () => propStore }, CacheService: { getScriptCache: () => cacheStore },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     MailApp: { sendEmail: (m) => mail.push(m) },
-    Utilities: { getUuid: () => 'u' + (++uuid), newBlob: blob, sleep() {}, base64Encode: (b) => String(b), gzip: (b) => b, base64Decode: (s) => s, ungzip: (b) => b },
+    Utilities: { formatDate: (d, tz, f) => f === 'YYYY-ww' ? 'week' : new Date(d).toISOString(), getUuid: () => 'u' + (++uuid), newBlob: blob, sleep() {}, base64Encode: (b) => String(b), gzip: (b) => b, base64Decode: (s) => s, ungzip: (b) => b },
     ScriptApp: { getService: () => ({ getUrl: () => 'https://app.example/exec' }), getProjectTriggers: () => [] },
     DriveApp: { getFolderById: () => ({ createFile: (b) => { const id = 'file' + (++drive.files); drive.last = b; return { getId: () => id, getUrl: () => 'https://drive.example/' + id }; } }) },
     Drive: {
