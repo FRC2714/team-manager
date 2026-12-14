@@ -58,7 +58,7 @@ function job_alertAdmins_(name, error) {
 
 // Installs every scheduled trigger (run once from the editor as manager@; safe to rerun).
 var JOB_TRIGGERS_ = [
-  ['calendarSync', 15], ['checkinPosts', 15], ['lateNudge', 10], ['attendanceCutoff', 60], ['weeklySummaries', 60], ['noResponseAlert', 60],
+  ['calendarSync', 15], ['checkinPosts', 15], ['lateNudge', 10], ['attendanceCutoff', 60], ['weeklySummaries', 60], ['noResponseAlert', 60], ['fabNotifications', 15],
   ['purchaseFollowUp', 'daily', 8]
 ];
 function setupTriggers() {

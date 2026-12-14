@@ -67,6 +67,13 @@
   tr.warn td { background: #fff8e1; } tr.over td { background: #fdecea; }
   .bamt { width: 100px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; }
   details > summary { cursor: pointer; }
+  .fboard { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; }
+  .fcol { background: #f3f3f0; border-radius: 6px; padding: 8px; min-height: 120px; } .fcol h3 { margin: 4px 0 8px; }
+  .fcard { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; font-size: 13px; }
+  .fcard.mine { border-left: 4px solid #1565c0; } .fcard p { margin: 6px 0 0; }
+  .station { border: 2px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 10px 0; }
+  .big { font-size: 20px; } button.big { font-size: 20px; padding: 12px 28px; }
+  textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
   @media print {
     #nav, header.top, .noprint, #who { display: none !important; }
     body, main { background: #fff; margin: 0; max-width: none; }
