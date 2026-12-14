@@ -12,8 +12,11 @@ Do these in order. Mark each done with the date and who did it. The full spec is
 | 6 | Claude | `clasp create --type standalone --title "2714 Team Manager" --rootDir src`, then `clasp push`. Move the script file into the Shared Drive. Commit `.clasp.json`. | Created and pushed 2026-12-07. Moving into the Shared Drive still to do. |
 | 7 | manager@ | In the Apps Script editor, run `setupSheets` once and approve the permissions. It finds the Shared Drive, creates the folders, the Master and Restricted Sheets with every tab, and seeds `_config`. Safe to run again. | 2026-12-07 (ran in about 2.5 min). Re-run 2026-12-11. |
 | 8 | Greg or manager@ | Paste secrets in Project Settings > Script Properties (see below). Claude never sees the values. | `GIS_CLIENT_ID` set 2026-12-13 (not a secret). Discord and GitHub still to do. |
-| 9 | Claude | Create or adopt the three calendars (ask first) and record IDs on the Calendars tab. | |
-| 10 | Claude | Discord smoke test: post "Team Manager is connected" to #attendance-report, then delete it. | |
+| 9 | Greg, then Settings page | Decided 2026-12-13: adopt the existing team calendars. Share each with manager@team2714.com ("Make changes to events"), then pick them on the web app Settings page (Team Meetings, Informational, Mentor-only). The next calendarSync run (every 15 min) loads them. | Waiting on sharing |
+| 10 | Claude | Discord smoke test: run `discordSmokeTest` in the editor. It posts "Team Manager is connected" to #attendance-report, deletes it, and logs the role ids for `discord_role_ids`. | Waiting on `DISCORD_BOT_TOKEN` |
+| 11 | manager@ | Run `setupTriggers` in the editor once (installs calendarSync, checkinPosts, lateNudge, attendanceCutoff, weeklySummaries). Safe to rerun. | 2026-12-13 |
+| 12 | Greg | Discord developer portal > OAuth2 > Redirects: add the web app `/exec` URL (see below) so "Connect Discord" works. Then paste `DISCORD_CLIENT_SECRET`. | |
+| 13 | Managers | When ready to retire ChronicleBot: set `discord_posting` to `on` on the Settings page. Until then no check-ins, reports or summaries are posted. | |
 
 ## Script Properties
 

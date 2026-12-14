@@ -1,0 +1,23 @@
+# Discord check-ins and attendance runbook
+
+Nothing here posts to Discord until both are true: `DISCORD_BOT_TOKEN` is in Script Properties and `discord_posting` is `on` (Settings page). Turn it on the day ChronicleBot is switched off, so the server does not get two check-ins.
+
+**Check-in posts (`checkinPosts`, every 15 minutes):** Team Meetings events only.
+- Timed events post `checkin_hourly_hours_before` hours before the start. All-day events post at `checkin_all_day_time` the day before. Each day of a multi-day event posts at `checkin_all_day_time`, `checkin_multi_day_days_before` days before the first day.
+- The post goes to the Team Meetings channel (Settings page; default #announcements) with @everyone, the details, a link to the calendar event, the legend, and a link to the web app for parents. The bot adds 👍 🕐 ❌.
+- If the event is edited the post is rewritten with ✏️ and a thread reply says what changed. Reactions stay. If it is cancelled the details are struck through and the post is marked cancelled (no cutoff, no hours).
+
+**Reactions (`lateNudge`, every 10 minutes):** reads reactions on open posts into Attendance. 👍 = attending (even with other reactions); anything else without 👍 = not attending; nothing = no response. A person's Discord answer only replaces a web answer when their reactions changed, so the latest answer wins. Anyone with a clock reaction and no 👍 gets one DM: "Coming late? Add 👍 too so you are counted."
+
+**Cutoff (`attendanceCutoff`, hourly):** after the cutoff it reads reactions a last time, turns thread replies into notes, gives every active student and mentor a row (no response if nothing), credits hours to those attending, edits the post to "Attendance closed", and posts the report to #attendance-report (top line plus a table in the thread).
+- If Discord fails, or someone who reacted is not linked to anyone on the roster, the post is marked **failed**, managers get a DM (or an email if none are linked), and nothing is finalized.
+- Fix it on the **Attendance** page: link the person (see below) and click **Rerun**, or click **Close anyway** to finalize with the unknown reactors listed in the report.
+
+**Linking Discord accounts:** each student and mentor clicks **Connect Discord** on their profile (Discord OAuth, identify only). Managers can also click **Link Discord accounts by username** on the Attendance page, which matches Discord members to the usernames families typed at registration. People not linked show as "(not linked)" in reports and their reactions cannot count.
+
+**Weekly summaries (`weeklySummaries`, hourly, acts when due):**
+- Team: `weekly_summary_time` (Sunday noon) to #announcements, covering the next 7 days. Informational events go in a thread reply. During the week the post is edited in place: changed events are struck through with the new line below "(updated: ...)", cancelled ones are marked, new ones are added with **New**. The same summary is emailed to `group_parents` when it is first posted.
+- Mentor: `mentor_summary_time` to #mentors, 14 days, all three calendars. Not edited.
+- A missed run catches up on the next hourly run that week.
+
+**Setup check:** run `discordSmokeTest` in the editor after pasting the token.
