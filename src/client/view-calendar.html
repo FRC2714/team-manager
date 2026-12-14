@@ -1,66 +1,132 @@
 <script>
-  // Team calendar: next 60 days, RSVP for yourself or your students, meal signups.
+  // Team calendar: past week and next 60 days as a list or a month grid, RSVP for yourself or your students, meal signups.
   var CAL_LABELS = { team_meeting: 'Team', informational: 'Info', mentor: 'Mentors' };
+  var CAL_TZ = { timeZone: 'America/Chicago' };
+  var cal = { byId: {}, view: 'list', role: 'all', month: '', events: [] };
+  function calIndex(events) { events.forEach(function (e) { cal.byId[e.event_id] = e; calIndex(e.days || []); }); }
+  function calFmt(iso, o) { return new Date(iso).toLocaleString('en-US', Object.assign({}, CAL_TZ, o)); }
+  // All-day events end at midnight after the last day, so step back an hour to land on it.
+  function calLastDay(e) { return e.date ? new Date(new Date(e.end).getTime() - 3600000).toISOString() : e.end; }
+  function calTime(iso) { return calFmt(iso, { hour: 'numeric', minute: '2-digit' }).replace(':00', ''); }
   function calWhen(e) {
-    var tz = { timeZone: 'America/Chicago' };
-    var d = function (iso, o) { return new Date(iso).toLocaleString('en-US', Object.assign({}, tz, o)); };
-    if (e.date) {
-      var last = new Date(new Date(e.end).getTime() - 3600000);
-      var first = d(e.start, { weekday: 'short', month: 'short', day: 'numeric' });
-      var lastS = d(last.toISOString(), { weekday: 'short', month: 'short', day: 'numeric' });
-      return first === lastS ? first + ', all day' : first + ' to ' + lastS;
-    }
-    return d(e.start, { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + d(e.start, { hour: 'numeric', minute: '2-digit' }) + ' to ' + d(e.end, { hour: 'numeric', minute: '2-digit' });
+    var day = { weekday: 'short', month: 'short', day: 'numeric' }, first = calFmt(e.start, day);
+    if (!e.date) return first + ', ' + calTime(e.start) + ' to ' + calTime(e.end);
+    var last = calFmt(calLastDay(e), day);
+    return first === last ? first + ', all day' : first + ' to ' + last;
   }
-  function calRsvpHtml(e) {
-    if (!e.takes_attendance || !e.rsvps.length) return '';
-    return '<div class="rsvps">' + e.rsvps.map(function (r) {
-      var btn = function (val, label) {
-        return '<button class="' + (r.rsvp === val ? 'primary' : '') + '"' + (e.rsvp_open ? '' : ' disabled') +
+
+  function calRsvpRows(e) {
+    return e.rsvps.map(function (r) {
+      var btn = function (val, label, cls) {
+        var on = r.rsvp === val;
+        return '<button type="button" class="' + (on ? cls : '') + '" aria-pressed="' + on + '"' + (e.rsvp_open && !r.saving ? '' : ' disabled') +
           ' onclick="calRsvp(\'' + esc(e.event_id) + '\',\'' + esc(r.person_id) + '\',\'' + val + '\')">' + label + '</button>';
       };
-      return '<div class="rsvp"><span>' + esc(r.name) + '</span> ' + btn('attending', 'Coming') + ' ' + btn('not_attending', 'Not coming') +
-        (r.rsvp === 'no_response' ? ' <span class="muted">No answer yet</span>' : '') + '</div>';
-    }).join('') + (e.rsvp_open ? '' : '<p class="muted">RSVP closed.</p>') + '</div>';
+      return '<div class="rsvp">' + (e.rsvps.length > 1 || r.person_id !== state.me.person_id ? '<span>' + esc(r.name) + '</span>' : '') + btn('attending', 'Going', 'yes') + btn('not_attending', 'Can’t make it', 'no') +
+        (r.rsvp === 'no_response' && e.rsvp_open ? '<small class="muted">No answer yet</small>' : '') + '</div>';
+    }).join('') + (e.rsvp_open ? '' : '<small class="muted">RSVP closed</small>');
   }
+  function calRsvpHtml(e) { return e.takes_attendance && e.rsvps.length ? '<div class="rsvps" data-rsvp="' + esc(e.event_id) + '">' + calRsvpRows(e) + '</div>' : ''; }
   function calMealHtml(e) {
-    var m = e.meal;
+    var m = e.meal, action = '';
     if (!m) return '';
-    var who = m.provider ? 'Provided by the ' + esc(m.provider) + '.' : '<strong>No one has signed up to provide this meal yet.</strong>';
-    var action = '';
-    if (state.calIsFamily && !m.provider) action = ' <button onclick="calMeal(\'' + esc(m.slot_id) + '\', true)">We will provide it</button>';
-    if (m.mine || (m.provider && isManagerUser())) action = ' <button onclick="calMeal(\'' + esc(m.slot_id) + '\', false)">Withdraw</button>';
-    return '<p class="meal">Team meal: ' + m.headcount + ' coming so far' + (m.note ? ' (' + esc(m.note) + ')' : '') + '. ' + who + action + '</p>';
+    if (state.calIsFamily && !m.provider) action = '<button type="button" class="primary" onclick="calMeal(\'' + esc(m.slot_id) + '\', true)">We will bring it</button>';
+    if (m.mine || (m.provider && isManagerUser())) action = '<button type="button" onclick="calMeal(\'' + esc(m.slot_id) + '\', false)">Withdraw</button>';
+    return '<div class="meal"><span><strong>Team meal</strong> ' + (m.provider ? 'from the ' + esc(m.provider) : 'still needs a family') +
+      '<small>' + m.headcount + ' coming so far' + (m.note ? ' (' + esc(m.note) + ')' : '') + '</small></span>' + action + '</div>';
+  }
+  function calEventBody(e) {
+    if (e.status === 'cancelled') return '';
+    return calRsvpHtml(e) + calMealHtml(e) + (e.days || []).map(function (c) { return '<div class="calday"><strong>' + esc(calWhen(c)) + '</strong>' + calRsvpHtml(c) + calMealHtml(c) + '</div>'; }).join('');
+  }
+  function calDetails(e) {
+    return (e.description ? '<p class="pre">' + esc(e.description) + '</p>' : '') + (e.link ? '<p><a href="' + esc(e.link) + '" target="_blank" rel="noopener">Open in Google Calendar</a></p>' : '');
+  }
+  function calTags(e) {
+    return (e.status === 'cancelled' ? uiPill('Cancelled', 'bad') : e.takes_attendance && e.required ? uiPill('Required', 'hot') : e.takes_attendance ? uiPill('Optional') : '') +
+      (e.calendar_role !== 'team_meeting' ? uiPill(CAL_LABELS[e.calendar_role] || '', e.calendar_role === 'mentor' ? 'plum' : '') : '');
   }
   function calEventHtml(e) {
-    var cancelled = e.status === 'cancelled';
-    var days = (e.days || []).map(function (c) {
-      return '<div class="calday"><strong>' + esc(calWhen(c)) + '</strong>' + calRsvpHtml(c) + calMealHtml(c) + '</div>';
-    }).join('');
-    return '<article class="calev cal-' + esc(e.calendar_role) + (cancelled ? ' cancelled' : '') + '">' +
-      '<div class="calhead"><span class="tag">' + esc(CAL_LABELS[e.calendar_role] || '') + '</span> <strong>' + esc(e.title) + '</strong>' +
-      (cancelled ? ' <span class="error">Cancelled</span>' : '') + (e.takes_attendance && !e.required ? ' <span class="muted">(optional)</span>' : '') + '</div>' +
-      '<div>' + esc(calWhen(e)) + (e.location ? ' · ' + esc(e.location) : '') + (e.link ? ' · <a href="' + esc(e.link) + '" target="_blank" rel="noopener">Google Calendar</a>' : '') + '</div>' +
-      (e.description ? '<details><summary>Details</summary><p class="pre">' + esc(e.description) + '</p></details>' : '') +
-      (cancelled ? '' : calRsvpHtml(e) + calMealHtml(e) + days) + '</article>';
+    var multi = e.date && ymdTeam(e.start) !== ymdTeam(calLastDay(e));
+    return '<article class="ev' + (e.status === 'cancelled' ? ' cancelled' : '') + (ymdTeam(e.start) === ymdTeam(Date.now()) ? ' today' : '') + '">' +
+      '<div class="ev-date"><span>' + calFmt(e.start, { weekday: 'short' }) + '</span><b>' + calFmt(e.start, { day: 'numeric' }) + '</b><span>' + calFmt(e.start, { month: 'short' }) + '</span></div>' +
+      '<div><div class="ev-title"><span>' + esc(e.title) + '</span>' + calTags(e) + '</div>' +
+      '<div class="ev-meta">' + esc(multi ? calWhen(e) : e.date ? 'All day' : calTime(e.start) + ' to ' + calTime(e.end)) + (e.location ? ' · ' + esc(e.location) : '') + '</div>' +
+      calEventBody(e) + (e.description || e.link ? '<details><summary>Details</summary>' + calDetails(e) + '</details>' : '') + '</div></article>';
   }
+
+  // Shows the answer right away, saves it, and puts the old answer back if the save fails.
   function calRsvp(eventId, personId, val) {
-    api('api_rsvp', eventId, personId, val).then(route).catch(function (e) { alert(e.message); });
+    var e = cal.byId[eventId], r = e.rsvps.filter(function (x) { return x.person_id === personId; })[0], old = r.rsvp;
+    if (old === val) return;
+    var paint = function () { document.querySelectorAll('[data-rsvp="' + eventId + '"]').forEach(function (el) { el.innerHTML = calRsvpRows(e); }); };
+    r.rsvp = val; r.saving = true; paint();
+    api('api_rsvp', eventId, personId, val).then(function () { toast(val === 'attending' ? 'You are marked as going' : 'Thanks for letting us know'); })
+      .catch(function (err) { r.rsvp = old; toastError(err); }).then(function () { r.saving = false; paint(); });
   }
   function calMeal(slotId, take) {
-    api('api_mealSignup', slotId, take).then(route).catch(function (e) { alert(e.message); });
+    document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
+    act(api('api_mealSignup', slotId, take), take ? 'Thank you! You are signed up for this meal' : 'Meal signup removed');
+  }
+
+  function calShown() { return cal.events.filter(function (e) { return cal.role === 'all' || e.calendar_role === cal.role; }); }
+  function calList() {
+    var now = Date.now(), past = [], groups = [];
+    // Weeks start on Monday; dates are handled as noon UTC so daylight saving never shifts them.
+    var monday = function (ymd) { var d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d; };
+    var thisWeek = monday(ymdTeam(now)).getTime();
+    calShown().forEach(function (e) {
+      if (new Date(e.end).getTime() < now) return past.push(e);
+      var start = Math.max(monday(ymdTeam(e.start)).getTime(), thisWeek), n = Math.round((start - thisWeek) / 604800000);
+      var label = n === 0 ? 'This week' : n === 1 ? 'Next week' : 'Week of ' + new Date(start).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' });
+      if (!groups.length || groups[groups.length - 1].label !== label) groups.push({ label: label, events: [] });
+      groups[groups.length - 1].events.push(e);
+    });
+    return '<section class="card flush">' + (groups.map(function (g) { return '<h2 class="week">' + g.label + '</h2><div class="evs">' + g.events.map(calEventHtml).join('') + '</div>'; }).join('') ||
+      uiEmpty('calendar', 'No upcoming events', 'Nothing is on this calendar for the next 60 days.')) + '</section>' +
+      (past.length ? '<details class="card"><summary>Past week (' + past.length + ')</summary><div class="evs">' + past.map(calEventHtml).join('') + '</div></details>' : '');
+  }
+  function calMonth() {
+    var today = ymdTeam(Date.now()), ym = cal.month || (cal.month = today.slice(0, 7));
+    var first = new Date(ym + '-01T12:00:00Z'), start = new Date(first); start.setUTCDate(1 - first.getUTCDay());
+    var days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate(), weeks = Math.ceil((first.getUTCDay() + days) / 7);
+    var list = calShown().map(function (e) { return { e: e, from: ymdTeam(e.start), to: ymdTeam(calLastDay(e)) }; });
+    var cells = '';
+    for (var i = 0; i < weeks * 7; i++) {
+      var d = new Date(start); d.setUTCDate(start.getUTCDate() + i);
+      var ymd = d.toISOString().slice(0, 10);
+      cells += '<div class="day' + (ymd.slice(0, 7) !== ym ? ' dim' : '') + (ymd === today ? ' today' : '') + '"><b>' + d.getUTCDate() + '</b>' + list.filter(function (x) { return x.from <= ymd && ymd <= x.to; }).map(function (x) {
+        return '<button type="button" class="chip ' + esc(x.e.calendar_role) + (x.e.status === 'cancelled' ? ' cancelled' : '') + '" title="' + esc(x.e.title) + '" onclick="calOpen(\'' + esc(x.e.event_id) + '\')">' + (x.e.date ? '' : esc(calTime(x.e.start).replace(' ', '').toLowerCase()) + ' ') + esc(x.e.title) + '</button>';
+      }).join('') + '</div>';
+    }
+    return '<section class="card flush"><div class="card-head"><h2>' + first.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }) + '</h2><div class="actions">' +
+      '<button type="button" class="icon-btn" aria-label="Previous month" onclick="calStep(-1)"' + (calCanStep(-1) ? '' : ' disabled') + '>' + icon('left') + '</button><button type="button" class="icon-btn" aria-label="Next month" onclick="calStep(1)"' + (calCanStep(1) ? '' : ' disabled') + '>' + icon('right') + '</button></div></div>' +
+      '<div class="month">' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (w) { return '<div class="dow">' + w + '</div>'; }).join('') + cells + '</div></section>';
+  }
+  function calMonthAt(n) { var d = new Date(cal.month + '-01T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); }
+  // Only months the server sent events for: 7 days back to 60 days ahead.
+  function calCanStep(n) { var m = calMonthAt(n), now = Date.now(); return m >= ymdTeam(now - 7 * 86400000).slice(0, 7) && m <= ymdTeam(now + 60 * 86400000).slice(0, 7); }
+  function calStep(n) { cal.month = calMonthAt(n); calDraw(); }
+  function calOpen(id) {
+    var e = cal.byId[id];
+    uiDialog({ title: e.title, wide: true, closeOnly: true, html: '<div>' + calTags(e) + '</div><p>' + esc(calWhen(e)) + (e.location ? '<br>' + esc(e.location) : '') + '</p>' + calEventBody(e) + calDetails(e) });
+  }
+  function calSetView(v) { cal.view = v; calDraw(); }
+  function calSetRole(v) { cal.role = v; calDraw(); }
+  function calDraw() {
+    var roles = Object.keys(CAL_LABELS).filter(function (r) { return cal.events.some(function (e) { return e.calendar_role === r; }); });
+    $('cal-tools').innerHTML = (roles.length > 1 ? uiTabs([['all', 'All']].concat(roles.map(function (r) { return [r, CAL_LABELS[r]]; })), cal.role, 'Calendar', 'calSetRole') : '') +
+      '<span class="month-only">' + uiTabs([['list', 'List'], ['month', 'Month']], cal.view, 'Layout', 'calSetView') + '</span>';
+    $('cal-body').innerHTML = cal.view === 'month' && window.innerWidth > 640 ? calMonth() : calList();
   }
   VIEWS.calendar = {
     render: function () {
       return api('api_calendar').then(function (d) {
         state.calIsFamily = d.isFamily;
-        var past = [], upcoming = [], now = Date.now();
-        d.events.forEach(function (e) { (new Date(e.end).getTime() < now ? past : upcoming).push(e); });
-        return '<section class="card"><h1>Calendar</h1>' +
-          '<p class="muted">The next 60 days. ' + (d.canRsvp ? 'Answer Coming or Not coming for each meeting. Discord reactions count too; the latest answer wins.' : '') + '</p>' +
-          (upcoming.length ? upcoming.map(calEventHtml).join('') : '<p>No upcoming events.</p>') +
-          (past.length ? '<details><summary>Past week (' + past.length + ')</summary>' + past.map(calEventHtml).join('') + '</details>' : '') + '</section>';
+        cal.events = d.events; calIndex(d.events);
+        return uiHead('Calendar', 'The next 60 days.' + (d.canRsvp ? ' Discord reactions count as answers too; the latest one wins.' : ''), '<div id="cal-tools" class="actions"></div>') + '<div id="cal-body" class="stack"></div>';
       });
-    }
+    },
+    mount: calDraw
   };
 </script>

@@ -4,7 +4,8 @@
   "private": true,
   "description": "Team management for FRC Team 2714 on Google Workspace (Apps Script)",
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\"",
+    "preview": "node scripts/preview.js"
   },
   "engines": { "node": ">=20" }
 }

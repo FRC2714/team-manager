@@ -1,24 +1,35 @@
 <script>
   // Readiness board: active students x required items. #readiness/gaps, #readiness/ready, #readiness (all).
+  var readiness = { d: null, at: 0, q: '' };
+  function readinessRows(filter) {
+    var q = readiness.q.trim().toLowerCase();
+    return readiness.d.rows.filter(function (r) {
+      var gaps = r.items.some(function (i) { return !i.ok; });
+      return (filter === 'all' || (filter === 'gaps') === gaps) && (!q || (r.name + ' ' + (r.subteam || '')).toLowerCase().indexOf(q) >= 0);
+    });
+  }
+  function readinessBody(filter) {
+    return readinessRows(filter).map(function (r) {
+      var done = r.items.filter(function (i) { return i.ok; }).length;
+      return '<tr><th scope="row"><a href="#profile/' + encodeURIComponent(r.person_id) + '">' + esc(r.name) + '</a><small>' + esc(r.subteam || 'No subteam') + '</small></th><td class="cell">' + uiPill(done + '/' + r.items.length, done === r.items.length ? 'ok' : done < r.items.length / 2 ? 'bad' : 'warn') + '</td>' +
+        r.items.map(function (i) { return '<td class="cell" title="' + esc(i.label + (i.ok ? ': done' : ': missing') + (i.detail ? '. ' + i.detail : '')) + '"><i class="tick ' + (i.ok ? '' : 'bad') + '" role="img" aria-label="' + (i.ok ? 'Done' : 'Missing') + '">' + icon(i.ok ? 'check' : 'x') + '</i></td>'; }).join('') + '</tr>';
+    }).join('') || '<tr><td colspan="' + (readiness.d.items.length + 2) + '" class="muted">No students match.</td></tr>';
+  }
   VIEWS.readiness = {
-    render: function (arg) {
-      var filter = ['gaps', 'ready'].indexOf(arg) >= 0 ? arg : 'all';
-      return api('api_readiness', filter).then(function (d) {
-        var tabs = [['all', 'All'], ['gaps', 'Has gaps'], ['ready', 'Ready']].map(function (t) {
-          return '<a class="btn' + (t[0] === filter ? ' primary' : '') + '" href="#readiness' + (t[0] === 'all' ? '' : '/' + t[0]) + '">' + t[1] + '</a>';
-        }).join(' ');
-        var head = '<tr><th>Student</th>' + d.items.map(function (i) { return '<th class="rot"><span>' + esc(i.label) + '</span></th>'; }).join('') + '<th>Gaps</th></tr>';
-        var body = d.rows.map(function (r) {
-          var gaps = r.items.filter(function (i) { return !i.ok; }).length;
-          return '<tr><td><a href="#profile/' + encodeURIComponent(r.person_id) + '">' + esc(r.name) + '</a> <span class="muted">' + esc(r.subteam || '') + '</span></td>' +
-            r.items.map(function (i) {
-              return '<td class="cell ' + (i.ok ? 'ok' : 'bad') + '" title="' + esc(i.label + (i.detail ? ': ' + i.detail : '')) + '">' + (i.ok ? '✓' : '✗') + '</td>';
-            }).join('') + '<td>' + gaps + '</td></tr>';
-        }).join('');
-        return '<section class="card"><h1>Readiness</h1><p class="muted">' + d.rows.length + ' of ' + d.total + ' active students shown. Hover a cell for details.</p>' +
-          '<p>' + tabs + '</p><div class="scroll"><table class="board">' + head + body + '</table></div>' +
-          (d.rows.length ? '' : '<p class="muted">No students match.</p>') + '</section>';
+    render: function (arg, fresh) {
+      var filter = VIEWS.readiness.filter = ['gaps', 'ready'].indexOf(arg) >= 0 ? arg : 'all';
+      // Switching between All, Has gaps and Ready reuses data loaded in the last minute.
+      var load = !fresh && readiness.d && Date.now() - readiness.at < 60000 ? Promise.resolve(readiness.d) : api('api_readiness', 'all').then(function (d) { readiness.at = Date.now(); return d; });
+      return load.then(function (d) {
+        readiness.d = d;
+        var ready = d.rows.filter(function (r) { return r.items.every(function (i) { return i.ok; }); }).length;
+        return uiHead('Readiness', 'Everything each student needs before kickoff and competition.') +
+          '<section class="card"><div class="stats">' + uiStat('Ready', ready, 'of ' + d.total) + uiStat('Still have gaps', d.total - ready) + '</div>' + uiBar(d.total ? ready / d.total * 100 : 0, 'ok') + '</section>' +
+          '<div class="actions">' + uiTabs([['all', 'All', '#readiness', d.total], ['gaps', 'Has gaps', '#readiness/gaps', d.total - ready], ['ready', 'Ready', '#readiness/ready', ready]], filter, 'Show students') +
+          '<label class="search">' + icon('search') + '<input id="rd-q" type="search" aria-label="Find a student or subteam" placeholder="Find a student or subteam" value="' + esc(readiness.q) + '"></label></div>' +
+          '<section class="card flush"><div class="roster-wrap"><table class="roster board"><thead><tr><th>Student</th><th>Done</th>' + d.items.map(function (i) { return '<th>' + esc(i.label) + '</th>'; }).join('') + '</tr></thead><tbody id="rd-body">' + readinessBody(filter) + '</tbody></table></div></section>';
       });
-    }
+    },
+    mount: function () { $('rd-q').oninput = function () { readiness.q = this.value; $('rd-body').innerHTML = readinessBody(VIEWS.readiness.filter); }; }
   };
 </script>

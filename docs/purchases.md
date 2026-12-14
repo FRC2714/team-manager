@@ -22,7 +22,7 @@ The requester gets an email when their request is approved, rejected or ordered.
 Job `purchaseFollowUp` runs daily at about 8:00 and emails managers when a request has waited more than 2 days for approval or was ordered more than 10 days ago and is not marked received. No email when there is nothing to report.
 
 ## Treasurer export
-"Email me the season CSV" (managers) emails the CSV to the manager who clicked it. It is never posted anywhere.
+"Email season CSV" (managers) emails the CSV to the manager who clicked it. It is never posted anywhere.
 
 ## If the app is down
 Work in the Purchases tab directly: add a row with the next R- number and status `submitted`; managers change `status`, `approver_id`, `order_number` and so on by hand.

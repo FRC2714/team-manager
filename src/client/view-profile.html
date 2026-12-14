@@ -1,75 +1,70 @@
 <script>
+  // Profile: #profile (me) or #profile/P-0002. Checklist, accounts, attendance, requests, family.
+  var PROF_SERVICES = { workspace: 'Google Workspace', discord: 'Discord', github: 'GitHub', onshape: 'Onshape', first_dashboard: 'FIRST dashboard' };
+  var PROF_TONES = { active: 'ok', invited: 'info', requested: 'warn', mentor_task: 'warn', removed: '' };
+
   function profHandlesHtml(d) {
     if (!d.canLinkDiscord) return '';
-    var acct = function (svc) { return (d.accounts.filter(function (a) { return a.service === svc && a.status !== 'removed'; })[0] || {}).handle || ''; };
-    return '<div class="handles">' +
-      (d.discordLinked ? '<p>Discord is linked. Check-in reactions count for attendance.</p>'
-        : '<p><button class="primary" onclick="profConnectDiscord(\'' + esc(d.person.person_id) + '\')">Connect Discord</button> <span class="muted">So your reactions on check-in posts count.</span></p>') +
-      '<p><label>GitHub username <input id="h-github" value="' + esc(acct('github')) + '"></label> ' +
-      '<label>Onshape email <input id="h-onshape" type="email" value="' + esc(acct('onshape')) + '"></label> ' +
-      '<button onclick="profSaveHandles(\'' + esc(d.person.person_id) + '\')">Save</button></p></div>';
+    var id = esc(d.person.person_id);
+    return (d.discordLinked ? '<p class="note ok">Discord is linked. Check-in reactions count for attendance.</p>'
+      : '<div class="note warn"><p>Link Discord so your reactions on check-in posts count.</p><p style="margin-top:8px"><button type="button" class="primary" onclick="profConnectDiscord(\'' + id + '\')">Connect Discord</button></p></div>') +
+      '<button type="button" onclick="profEditHandles(\'' + id + '\')">Edit GitHub and Onshape</button>';
   }
   function profConnectDiscord(personId) {
-    api('api_discordConnectUrl', personId).then(function (url) { window.open(url, '_top'); }).catch(function (e) { alert(e.message); });
+    api('api_discordConnectUrl', personId).then(function (url) { window.open(url, '_top'); }).catch(toastError);
   }
-  function profSaveHandles(personId) {
-    api('api_updateHandles', personId, { github: $('h-github').value, onshape_email: $('h-onshape').value }).then(route).catch(function (e) { alert(e.message); });
+  function profEditHandles(personId) {
+    var acct = function (svc) { return (VIEWS.profile.data.accounts.filter(function (a) { return a.service === svc && a.status !== 'removed'; })[0] || {}).handle || ''; };
+    uiDialog({ title: 'GitHub and Onshape', fields: [{ name: 'github', label: 'GitHub username', value: acct('github') }, { name: 'onshape_email', label: 'Onshape email', type: 'email', value: acct('onshape') }] })
+      .then(function (v) { if (v) act(api('api_updateHandles', personId, v), 'Accounts saved'); });
   }
 
-  // Profile: #profile (me) or #profile/P-0002. Checklist, accounts, attendance, requests, family.
   VIEWS.profile = {
     render: function (arg) {
       return api('api_profile', arg || '').then(function (d) {
+        VIEWS.profile.data = d;
         if (!d.person) {
-          return '<section class="card"><h1>Welcome</h1>' + (d.needsRegistration
-            ? '<p>Your family is not registered for this season yet.</p><p><a class="btn primary" href="#register">Start registration</a></p>'
-            : '<p>We could not find a team record for you. Contact a manager.</p>') + '</section>';
+          return d.needsRegistration
+            ? '<section class="card"><h1>Welcome</h1><p>Your family is not registered for this season yet.</p><p><a class="btn primary" href="#register">Start registration</a></p></section>'
+            : uiEmpty('user', 'No team record yet', 'We could not find a team record for you. Contact a manager.');
         }
-        var p = d.person, h = [];
-        h.push('<section class="card profile-head">' + (p.photo_url ? '<span class="muted">Photo on file</span>' : '') +
-          '<h1>' + esc(p.name) + '</h1><p class="muted">' + esc([p.type, p.subteam, p.grade !== '' && p.grade != null ? 'Grade ' + p.grade : '', p.grad_year ? 'Class of ' + p.grad_year : '',
-            p.years_on_team ? (p.years_on_team === 1 ? 'First season' : 'Season ' + p.years_on_team + ' on the team') : '',
-            p.school, p.school_district, p.pronouns].filter(Boolean).join(' · ')) + '</p>' +
-          '<p>' + [p.team_email, p.personal_email, p.phone].filter(Boolean).map(esc).join(' · ') + '</p>' +
-          '<p>' + (d.canRegister ? '<a class="btn" href="#register/' + encodeURIComponent(d.household_id) + '">Update family registration</a> ' : '') +
-          (d.canEmergencyCard ? '<a class="btn" href="#emergency/' + encodeURIComponent(p.person_id) + '">Emergency card</a>' : '') + '</p></section>');
-
-        var ap = d.application;
-        if (ap && (ap.subteam_interest || ap.leadership_interest || ap.prior_robotics)) {
-          h.push('<section class="card"><h2>From the team application</h2><table>' +
-            [['Subteam interest', ap.subteam_interest], ['Leadership interest', ap.leadership_interest], ['Prior robotics', ap.prior_robotics]]
-              .filter(function (r) { return r[1]; }).map(function (r) { return '<tr><th>' + r[0] + '</th><td>' + esc(r[1]) + '</td></tr>'; }).join('') + '</table></section>');
-        }
+        var p = d.person, left = [], right = [];
+        var about = [words(p.type), p.subteam, p.grade !== '' && p.grade != null ? 'Grade ' + p.grade : '', p.grad_year ? 'Class of ' + p.grad_year : '',
+          p.years_on_team ? (p.years_on_team === 1 ? 'First season' : 'Season ' + p.years_on_team + ' on the team') : '', p.school, p.school_district, p.pronouns].filter(Boolean).join(' · ');
+        var head = '<header class="profile-head">' + uiAvatar(p.name, true) + '<div><h1>' + esc(p.name) + '</h1><p>' + esc(about) + '</p><p>' + esc([p.team_email, p.personal_email, p.phone].filter(Boolean).join(' · ')) + '</p></div><div class="actions">' +
+          (d.canRegister ? '<a class="btn" href="#register/' + encodeURIComponent(d.household_id) + '">Update family info</a>' : '') +
+          (d.canEmergencyCard ? '<a class="btn danger" href="#emergency/' + encodeURIComponent(p.person_id) + '">' + icon('medical') + 'Emergency card</a>' : '') + '</div></header>';
 
         if (d.checklist) {
           var gaps = d.checklist.filter(function (i) { return !i.ok; }).length;
-          h.push('<section class="card"><h2>Checklist ' + (gaps ? '<span class="pill bad">' + gaps + ' to do</span>' : '<span class="pill ok">All done</span>') + '</h2>' +
-            (gaps && d.registrationDue ? '<p class="muted">Due ' + esc(d.registrationDue) + '</p>' : '') + '<ul class="checklist">' +
-            d.checklist.map(function (i) {
-              return '<li class="' + (i.ok ? 'ok' : 'bad') + '">' + (i.ok ? '✓' : '✗') + ' ' + esc(i.label) + (i.detail ? ' <span class="muted">' + esc(i.detail) + '</span>' : '') + '</li>';
+          left.push('<section class="card"><div class="card-head"><h2>Season checklist</h2>' + (gaps ? uiPill(gaps + ' to do' + (d.registrationDue ? ', due ' + niceDate(d.registrationDue) : ''), 'bad') : uiPill('All done', 'ok')) + '</div>' +
+            uiBar((d.checklist.length - gaps) / d.checklist.length * 100, gaps ? '' : 'ok') + '<ul class="checklist">' +
+            d.checklist.slice().sort(function (a, b) { return a.ok - b.ok; }).map(function (i) {
+              return '<li><i class="tick ' + (i.ok ? '' : 'bad') + '">' + icon(i.ok ? 'check' : 'x') + '</i><span>' + esc(i.label) + (i.ok ? '' : ' <small>' + esc(i.detail || 'Not done yet') + '</small>') + '</span></li>';
             }).join('') + '</ul></section>');
         }
-
-        h.push('<section class="card"><h2>Accounts</h2>' + (d.accounts.length ? '<table><tr><th>Service</th><th>Handle</th><th>Status</th></tr>' +
-          d.accounts.map(function (a) { return '<tr><td>' + esc(a.service) + '</td><td>' + esc(a.handle) + '</td><td>' + esc(a.status) + '</td></tr>'; }).join('') + '</table>'
-          : '<p class="muted">None yet.</p>') + profHandlesHtml(d) + '</section>');
+        if (d.family) {
+          left.push('<section class="card"><h2>Family</h2>' + (d.address ? '<p class="muted">' + esc(d.address) + '</p>' : '') + '<div class="rows">' + d.family.map(function (m) {
+            return '<div class="row">' + uiAvatar(m.name) + '<span class="grow">' + (m.type === 'student' ? '<a href="#profile/' + encodeURIComponent(m.person_id) + '">' + esc(m.name) + '</a>' : '<strong>' + esc(m.name) + '</strong>') +
+              '<small>' + ([m.phone ? '<a href="tel:' + esc(String(m.phone).replace(/[^\d+]/g, '')) + '" target="_top">' + esc(m.phone) + '</a>' : '', m.email ? '<a href="mailto:' + esc(m.email) + '" target="_top">' + esc(m.email) + '</a>' : ''].filter(Boolean).join(' · ') || esc(words(m.type))) + '</small></span></div>';
+          }).join('') + '</div></section>');
+        }
 
         var at = d.attendance;
-        h.push('<section class="card"><h2>Attendance this season</h2><p>' + at.attended + ' of ' + at.tracked + ' tracked meetings · ' + at.hours + ' hours</p></section>');
-
-        if (d.requests.length) {
-          h.push('<section class="card"><h2>Open requests</h2><ul>' + d.requests.map(function (r) {
-            return '<li>' + esc(r.kind) + ' ' + esc(r.id) + ': ' + esc(r.title) + ' <span class="muted">(' + esc(r.status) + ')</span></li>';
-          }).join('') + '</ul></section>');
+        right.push('<section class="card"><h2>Attendance this season</h2>' + (at.tracked ? '<div class="stats">' + uiStat('Meetings attended', at.attended, 'of ' + at.tracked) + uiStat('Hours', at.hours) + '</div>' + uiBar(at.attended / at.tracked * 100)
+          : '<p class="muted">No tracked meetings yet.</p>') + '</section>');
+        right.push('<section class="card"><h2>Accounts</h2>' + (d.accounts.length ? '<div class="rows">' + d.accounts.map(function (a) {
+          return '<div class="row"><span class="grow"><strong>' + esc(PROF_SERVICES[a.service] || words(a.service)) + '</strong><small>' + esc(a.handle || 'No handle yet') + '</small></span>' + uiPill(words(a.status), PROF_TONES[a.status]) + '</div>';
+        }).join('') + '</div>' : '<p class="muted">None yet.</p>') + profHandlesHtml(d) + '</section>');
+        if (d.requests.length) right.push('<section class="card"><h2>Open requests</h2><div class="rows">' + d.requests.map(function (r) {
+          return '<a class="row" href="' + (r.kind === 'Purchase' ? '#purchases' : '#fab') + '"><span class="grow">' + esc(r.title) + '<small>' + esc(r.kind + ' ' + r.id) + '</small></span>' + uiPill(words(r.status), 'info') + '</a>';
+        }).join('') + '</div></section>');
+        var ap = d.application;
+        if (ap && (ap.subteam_interest || ap.leadership_interest || ap.prior_robotics)) {
+          right.push('<section class="card"><h2>From the team application</h2><dl class="kv">' + [['Subteam interest', ap.subteam_interest], ['Leadership interest', ap.leadership_interest], ['Prior robotics', ap.prior_robotics]]
+            .filter(function (r) { return r[1]; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl></section>');
         }
-
-        if (d.family) {
-          h.push('<section class="card"><h2>Family</h2>' + (d.address ? '<p>' + esc(d.address) + '</p>' : '') + '<ul>' + d.family.map(function (m) {
-            var name = m.type === 'student' ? '<a href="#profile/' + encodeURIComponent(m.person_id) + '">' + esc(m.name) + '</a>' : esc(m.name);
-            return '<li>' + name + ' <span class="muted">' + esc(m.type) + '</span> ' + [m.phone, m.email].filter(Boolean).map(esc).join(' · ') + '</li>';
-          }).join('') + '</ul></section>');
-        }
-        return h.join('');
+        return head + (left.length ? '<div class="split even"><div class="stack">' + left.join('') + '</div><div class="stack">' + right.join('') + '</div></div>' : '<div class="split even">' + right.join('') + '</div>');
       });
     }
   };

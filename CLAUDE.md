@@ -106,6 +106,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   │   ├── import.js          roster import from the application form (Import roster page)
 │   │   ├── compliance.js
 │   │   ├── jobs.js            trigger entry points, chunking, Jobs log
+│   │   ├── home.js            home page: one call that gathers each module's summary
 │   │   └── webapp.js          doGet, server endpoints called via google.script.run
 │   ├── domain/                PURE functions only: no Apps Script services, no I/O
 │   │   ├── attendanceRules.js reaction -> status, hours, cutoff time, nudge rule
@@ -115,10 +116,11 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   │   ├── provisioningRules.js desired vs actual access diff
 │   │   ├── fabRules.js        release checks, queue ordering, status transitions
 │   │   ├── rosterImport.js    application form rows -> People, Households, Accounts, Emergency
-│   │   └── rosterView.js      roster table rows and shirt size counts
-│   └── client/                HtmlService templates: index.html, css.html, js.html, per-view partials
+│   │   ├── rosterView.js      roster table rows and shirt size counts
+│   │   └── homeView.js        home page to-dos, readiness summary, next events
+│   └── client/                HtmlService templates: index.html, css.html, js.html, ui.html (shared parts), per-view partials
 ├── test/                      node:test tests for src/domain (run with `npm test`)
-├── scripts/                   one-off setup helpers (create tabs, seed config)
+├── scripts/                   local page preview with made-up data (npm run preview)
 └── docs/                      runbooks: one per module + "if the web app is down"
 ```
 

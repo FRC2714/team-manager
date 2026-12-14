@@ -1,36 +1,37 @@
 <script>
   // Shop tablet check-in. A mentor or manager signs in on the tablet; people tap their own name to check in or out.
-  var kiosk = { eventId: '', people: [], filter: '' };
+  var kiosk = { eventId: '', people: [], filter: '', saving: {} };
   function kioskList() {
-    var f = kiosk.filter.toLowerCase();
+    if (!$('kiosk-grid')) return; // left the page while a tap was saving
+    var f = kiosk.filter.trim().toLowerCase();
     var list = kiosk.people.filter(function (p) { return !f || p.name.toLowerCase().indexOf(f) >= 0; });
+    $('kiosk-count').innerHTML = kiosk.people.filter(function (p) { return p.state === 'in'; }).length + '<small>in the shop</small>';
     $('kiosk-grid').innerHTML = list.map(function (p) {
-      return '<button class="ktile ' + p.state + '" onclick="kioskTap(\'' + esc(p.person_id) + '\')">' + esc(p.name) +
-        '<small>' + (p.state === 'in' ? 'In since ' + esc(p.at) : p.state === 'out' ? 'Left ' + esc(p.at) : (p.type === 'mentor' ? 'Mentor' : '')) + '</small></button>';
+      return '<button type="button" class="ktile ' + p.state + '"' + (kiosk.saving[p.person_id] ? ' disabled' : '') + ' onclick="kioskTap(\'' + esc(p.person_id) + '\')">' + uiAvatar(p.name) + '<span>' + esc(p.name) +
+        '<small>' + (kiosk.saving[p.person_id] ? 'Saving…' : p.state === 'in' ? 'In since ' + esc(p.at) : p.state === 'out' ? 'Left ' + esc(p.at) : p.type === 'mentor' ? 'Mentor' : 'Tap to check in') + '</small></span></button>';
     }).join('') || '<p class="muted">No one matches.</p>';
   }
   function kioskTap(personId) {
+    kiosk.saving[personId] = true;
+    kiosk.filter = ''; $('kiosk-search').value = '';
+    kioskList();
     api('api_kioskTap', kiosk.eventId, personId).then(function (r) {
-      $('kiosk-msg').textContent = r.name + (r.action === 'in' ? ' checked in at ' : ' checked out at ') + r.at + '.';
-      kiosk.filter = ''; $('kiosk-search').value = '';
+      if ($('kiosk-msg')) $('kiosk-msg').textContent = r.name + (r.action === 'in' ? ' checked in at ' : ' checked out at ') + r.at + '.';
       return api('api_kiosk', kiosk.eventId);
-    }).then(function (d) { kiosk.people = d.people; kioskList(); })
-      .catch(function (e) { $('kiosk-msg').textContent = e.message; });
+    }).then(function (d) { kiosk.people = d.people; }).catch(toastError).then(function () { delete kiosk.saving[personId]; kioskList(); });
   }
   VIEWS.kiosk = {
     render: function (arg) {
       return api('api_kiosk', arg || '').then(function (d) {
-        kiosk.eventId = d.event_id; kiosk.people = d.people; kiosk.filter = '';
-        if (!d.events.length) return '<section class="card"><h1>Shop check-in</h1><p>No team meeting right now. Check-in opens 2 hours before a meeting on the Team Meetings calendar and closes 2 hours after it ends.</p></section>';
-        var picker = d.events.length > 1 ? '<p>' + d.events.map(function (e) {
-          return '<a class="btn' + (e.event_id === d.event_id ? ' primary' : '') + '" href="#kiosk/' + encodeURIComponent(e.event_id) + '">' + esc(e.title) + '</a>';
-        }).join(' ') + '</p>' : '';
+        kiosk.eventId = d.event_id; kiosk.people = d.people; kiosk.filter = ''; kiosk.saving = {};
+        if (!d.events.length) return uiEmpty('tablet', 'No team meeting right now', 'Check-in opens 2 hours before a meeting on the Team Meetings calendar and closes 2 hours after it ends.');
         var ev = d.events.filter(function (e) { return e.event_id === d.event_id; })[0];
-        return '<section class="card wide"><h1>Shop check-in: ' + esc(ev.title) + '</h1><p class="muted">' + esc(ev.when) + '. Tap your name when you arrive and again when you leave.</p>' + picker +
-          '<p><input id="kiosk-search" class="ksearch" placeholder="Type your name" oninput="kiosk.filter=this.value;kioskList()"></p>' +
-          '<p id="kiosk-msg" class="kmsg" aria-live="polite"></p><div id="kiosk-grid" class="kgrid"></div></section>';
+        return '<header class="khead"><div><h1>' + esc(ev.title) + '</h1><p class="muted">' + esc(ev.when) + '</p></div><div id="kiosk-count" class="kcount"></div></header>' +
+          (d.events.length > 1 ? uiTabs(d.events.map(function (e) { return [e.event_id, e.title, '#kiosk/' + encodeURIComponent(e.event_id)]; }), d.event_id, 'Meeting') : '') +
+          '<div class="ktools"><label class="search">' + icon('search') + '<input id="kiosk-search" type="search" autocomplete="off" aria-label="Type your name" placeholder="Type your name" oninput="kiosk.filter=this.value;kioskList()"></label><span class="muted">Tap your name when you arrive and again when you leave.</span></div>' +
+          '<p id="kiosk-msg" class="kmsg" aria-live="polite"></p><div id="kiosk-grid" class="kgrid"></div>';
       });
     },
-    mount: function () { if ($('kiosk-grid')) kioskList(); }
+    mount: kioskList
   };
 </script>
