@@ -110,10 +110,11 @@
   var STAFF = 'mentor,manager,admin', BUILDERS = 'student,student_lead,mentor,manager,admin', MANAGERS = 'manager,admin';
   var NAV = [
     ['', [['home', 'Home', 'home'], ['calendar', 'Calendar', 'calendar'], ['profile', 'My profile', 'user'], ['register', 'Registration', 'form', 'parent,manager,admin']]],
-    ['Build', [['fab', 'Fab queue', 'wrench', BUILDERS], ['purchases', 'Purchases', 'cart', BUILDERS]]],
-    ['Team', [['roster', 'Roster', 'users', STAFF], ['readiness', 'Readiness', 'checks', STAFF], ['kiosk', 'Shop check-in', 'tablet', STAFF],
-      ['attendance', 'Attendance', 'clock', MANAGERS], ['emergency', 'Emergency cards', 'medical', MANAGERS, 'chaperone']]],
+    ['Build', [['fab', 'Fab queue', 'wrench', BUILDERS], ['purchases', 'Purchases', 'cart', BUILDERS], ['inventory', 'Inventory', 'box', BUILDERS], ['pit', 'Pit', 'battery', BUILDERS]]],
+    ['Team', [['roster', 'Roster', 'users', STAFF], ['readiness', 'Readiness', 'checks', STAFF], ['records', 'Records', 'form', STAFF], ['trips', 'Travel', 'bus', STAFF], ['kiosk', 'Shop check-in', 'tablet', STAFF],
+      ['attendance', 'Attendance', 'clock', MANAGERS], ['emergency', 'Emergency cards', 'medical', MANAGERS, 'chaperone'], ['partners', 'Sponsors and outreach', 'star', STAFF]]],
     ['Manage', [['invite', 'Invite family', 'mail', MANAGERS], ['access', 'Team access', 'key', MANAGERS], ['provisioning', 'Accounts queue', 'link', MANAGERS],
+      ['compliance', 'Youth protection', 'shield', MANAGERS], ['reports', 'Reports', 'chart', MANAGERS], ['season', 'Season', 'calendar', MANAGERS],
       ['import', 'Import roster', 'upload', MANAGERS], ['settings', 'Settings', 'settings', 'admin']]]
   ];
 

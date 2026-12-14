@@ -28,7 +28,7 @@
     render: function () {
       return api('api_home').then(function (d) {
         calIndex(d.events);
-        state.calIsFamily = d.isFamily;
+        calAllow(d);
         var me = d.me, staff = hasAnyRole(['mentor', 'manager', 'admin']);
         var hour = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' }));
         var hello = 'Good ' + (hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening') + (me && me.first ? ', ' + me.first : '');

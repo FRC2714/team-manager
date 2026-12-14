@@ -1,11 +1,13 @@
 // Home page summaries: what is waiting on this person, and how far along the team is.
 
-// parts: whichever module payloads the caller may see {purchases, fab, provisioning, posts}; missing ones are skipped.
+// parts: whichever module payloads the caller may see {purchases, fab, provisioning, posts, findings: count, chaperones: count}; missing ones are skipped.
 // Returns [{key, label, count, href, tone}] with a count above zero, most urgent first.
 function homeTodos(parts) {
   var out = [];
   var add = function (key, label, count, href, tone) { if (count > 0) out.push({ key: key, label: label, count: count, href: href, tone: tone }); };
   if (parts.posts) add('posts', 'Attendance posts that failed to close', parts.posts.posts.filter(function (p) { return p.status === 'failed'; }).length, '#attendance', 'bad');
+  add('findings', 'Youth protection findings to review', parts.findings || 0, '#compliance', 'bad');
+  add('chaperones', 'Chaperones to confirm', parts.chaperones || 0, '#calendar', 'warn');
   if (parts.purchases) {
     add('approve', 'Purchase requests to approve', parts.purchases.requests.filter(function (p) { return p.actions.indexOf('approve') >= 0; }).length, '#purchases', 'warn');
   }
