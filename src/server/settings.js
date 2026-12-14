@@ -38,6 +38,8 @@ function api_settingsSet(sessionId, key, value) {
     key = String(key || '').trim();
     if (!/^[a-z0-9_]+$/.test(key)) throw new Error('USER: Unknown setting.');
     return db_withLock(function () {
+      // Keep values as plain text so Sheets never turns "16:00" or "2027-01-10" into dates.
+      cfg_masterSheet().getSheetByName('_config').getRange('B:B').setNumberFormat('@');
       var hit = db_where('_config', function (r) { return String(r.key).trim() === key; })[0];
       if (hit) db_updateRow_('_config', hit, { value: String(value == null ? '' : value).trim() }, access.email);
       else db_insert('_config', { key: key, value: String(value == null ? '' : value).trim() }, access.email);

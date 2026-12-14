@@ -20,12 +20,19 @@ function cfg_restrictedSheet() { return SpreadsheetApp.openById(cfg_secret('REST
 // All _config rows as {key: value}, read once per execution.
 function cfg_all() {
   if (CFG_.values) return CFG_.values;
-  var sheet = cfg_masterSheet().getSheetByName('_config');
+  var ss = cfg_masterSheet();
+  var sheet = ss.getSheetByName('_config');
   var values = sheet.getDataRange().getValues();
+  var tz = ss.getSpreadsheetTimeZone();
   var out = {};
   for (var i = 1; i < values.length; i++) {
     var k = String(values[i][0] || '').trim();
-    if (k) out[k] = values[i][1];
+    if (!k) continue;
+    var v = values[i][1];
+    // Sheets turns "16:00" into a time value. Settings are text, so turn times back into HH:mm
+    // in the sheet's own time zone (the zone the cell was typed in).
+    if (v instanceof Date) v = v.getFullYear() < 1901 ? Utilities.formatDate(v, tz, 'HH:mm') : Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+    out[k] = v;
   }
   CFG_.values = out;
   return out;

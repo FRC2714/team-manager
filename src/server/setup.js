@@ -88,6 +88,7 @@ function setup_tabs_(ss, tabs) {
 
 function setup_seedConfig_(ss) {
   var sh = ss.getSheetByName('_config');
+  sh.getRange('B:B').setNumberFormat('@');
   var values = sh.getDataRange().getValues();
   var have = {};
   for (var i = 1; i < values.length; i++) have[String(values[i][0]).trim()] = true;
