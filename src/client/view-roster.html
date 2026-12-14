@@ -1,0 +1,36 @@
+<script>
+  // Roster table (mentors and managers): everything non-restricted about each active student.
+  VIEWS.roster = {
+    render: function () {
+      return api('api_roster').then(function (d) {
+        VIEWS.roster.rows = d.rows;
+        var shirts = d.shirts.map(function (s) { return esc(s.size) + ': ' + s.count; }).join(' · ');
+        return '<section class="card"><h1>Roster</h1><p class="muted">' + d.rows.length + ' active students, ' + esc(d.season) + ' season. ' +
+          'Medical and dietary details are not shown here.</p>' +
+          '<p><strong>Shirt sizes:</strong> ' + (shirts || 'none yet') + '</p>' +
+          '<p><input id="ros-filter" type="search" placeholder="Filter by name, school, subteam…" size="36"></p>' +
+          '<div class="scroll"><table class="roster"><thead><tr><th>Student</th><th>Grade</th><th>Years</th><th>School</th><th>District</th>' +
+          '<th>Subteam</th><th>Subteam interest</th><th>Leadership interest</th><th>Shirt</th><th>Team email</th><th>Discord</th>' +
+          '<th>Student contact</th><th>Guardians</th></tr></thead><tbody id="ros-body"></tbody></table></div></section>';
+      });
+    },
+    mount: function () {
+      function cell(v) { return '<td>' + esc(v == null ? '' : v) + '</td>'; }
+      function draw() {
+        var q = $('ros-filter').value.trim().toLowerCase();
+        $('ros-body').innerHTML = VIEWS.roster.rows.filter(function (r) {
+          return !q || [r.name, r.school, r.school_district, r.subteam, r.subteam_interest, r.leadership_interest, r.shirt_size, r.grade]
+            .join(' ').toLowerCase().indexOf(q) >= 0;
+        }).map(function (r) {
+          return '<tr><td><a href="#profile/' + encodeURIComponent(r.person_id) + '">' + esc(r.name) + '</a></td>' +
+            cell(r.grade) + cell(r.years_on_team || '?') + cell(r.school) + cell(r.school_district) + cell(r.subteam) +
+            cell(r.subteam_interest) + cell(r.leadership_interest) + cell(r.shirt_size) + cell(r.team_email) + cell(r.discord) +
+            '<td>' + [r.personal_email, r.phone].filter(Boolean).map(esc).join('<br>') + '</td>' +
+            '<td>' + r.guardians.map(function (g) { return esc(g.name) + '<br><span class="muted">' + [g.email, g.phone].filter(Boolean).map(esc).join(' · ') + '</span>'; }).join('<br>') + '</td></tr>';
+        }).join('');
+      }
+      $('ros-filter').oninput = draw;
+      draw();
+    }
+  };
+</script>

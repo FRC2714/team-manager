@@ -334,3 +334,15 @@ function mem_requests_(personId) {
     .map(function (r) { return { id: r.job_id, kind: 'Fab job', title: r.name, status: r.status }; });
   return purchases.concat(fab).slice(0, 20);
 }
+
+// ---------- Roster table ----------
+
+// Mentors and managers: every active student with grade, school, subteam, shirt size, handles and guardians.
+function api_roster(sessionId) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    if (!canViewReadiness(access)) throw new Error('FORBIDDEN');
+    var rows = rosterRows(db_all('People'), db_all('Accounts'), db_all('Households'), Number(mem_season_()));
+    return { rows: rows, shirts: shirtCounts(rows, REG_SHIRT_SIZES), season: mem_season_() };
+  });
+}

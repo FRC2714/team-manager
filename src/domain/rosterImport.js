@@ -109,6 +109,10 @@ function rosterSplitName(name) {
   var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return { first: '', last: '' };
   if (parts.length === 1) return { first: parts[0], last: '' };
+  // Keep suffixes with the last name: "Eric Miller II" -> Eric / Miller II.
+  if (parts.length > 2 && /^(jr|sr|ii|iii|iv|v)\.?$/i.test(parts[parts.length - 1])) {
+    return { first: parts.slice(0, -2).join(' '), last: parts.slice(-2).join(' ') };
+  }
   return { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1] };
 }
 

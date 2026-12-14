@@ -26,3 +26,7 @@ Known data quirk: if a guardian email is the student's own email, that guardian 
 ## Grade and years on the team
 
 People stores `grad_year` and `first_season` (the season the student joined). The app works out the grade (`12 - (grad_year - season)`) and years on the team (`season - first_season + 1`), so neither goes stale. Registration asks for both as plain choices ("10th grade (class of 2029)", "2nd season (joined 2026)"), plus school and school district. The application form has no years-on-team question, so imported students get it when their family completes registration.
+
+## Roster table
+
+**Roster** (mentors and managers) lists every active student: grade, years on the team, school, district, subteam, subteam and leadership interest, shirt size, team email, Discord, student contact and guardians. The top line counts shirt sizes for ordering. Medical, dietary and insurance details never appear here; they stay in the Restricted Sheet. Years shows "?" until the family completes registration.
