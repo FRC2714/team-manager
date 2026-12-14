@@ -69,6 +69,7 @@ var CFG_DEFAULTS = [
   ['discord_channel_fab', ''],
   ['discord_role_ids', ''],
   ['github_org', 'FRC2714'],
+  ['discord_posting', 'off'],
   ['checkin_hourly_hours_before', '4'],
   ['checkin_all_day_time', '16:00'],
   ['checkin_multi_day_days_before', '2'],

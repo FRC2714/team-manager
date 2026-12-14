@@ -55,3 +55,19 @@ function job_alertAdmins_(name, error) {
     console.error('Could not email admins: ' + e.message);
   }
 }
+
+// Installs every scheduled trigger (run once from the editor as manager@; safe to rerun).
+var JOB_TRIGGERS_ = [
+  ['calendarSync', 15], ['checkinPosts', 15], ['lateNudge', 10], ['attendanceCutoff', 60], ['weeklySummaries', 60]
+];
+function setupTriggers() {
+  var have = {};
+  ScriptApp.getProjectTriggers().forEach(function (t) { have[t.getHandlerFunction()] = true; });
+  JOB_TRIGGERS_.forEach(function (j) {
+    if (have[j[0]]) return;
+    var b = ScriptApp.newTrigger(j[0]).timeBased();
+    if (j[1] >= 60) b.everyHours(j[1] / 60); else b.everyMinutes(j[1]);
+    b.create();
+  });
+  console.log('Triggers: ' + ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }).join(', '));
+}

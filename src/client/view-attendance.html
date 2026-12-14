@@ -1,0 +1,36 @@
+<script>
+  // Managers: Discord check-in posts, their status, and reruns of failed cutoffs.
+  function attRerun(postId, force) {
+    if (force && !confirm('Close this post even though some people who reacted are not on the roster? They will be listed as unknown in the report.')) return;
+    api('api_rerunCutoff', postId, force).then(function (r) {
+      if (!r.ok) alert('Still failing: ' + (r.last_error || r.status));
+      route();
+    }).catch(function (e) { alert(e.message); });
+  }
+  function attMatch() {
+    var b = $('att-match'), out = $('att-match-out');
+    b.disabled = true; out.textContent = 'Matching...';
+    api('api_discordMatch').then(function (r) {
+      out.textContent = 'Checked ' + r.members + ' Discord members. Linked ' + r.linked.length + (r.linked.length ? ': ' + r.linked.join(', ') : '') +
+        '. ' + r.unlinked + ' active students and mentors are still not linked (they can use Connect Discord on their profile).';
+    }).catch(function (e) { out.textContent = e.message; }).then(function () { b.disabled = false; });
+  }
+  VIEWS.attendance = {
+    render: function () {
+      return api('api_checkinPosts').then(function (d) {
+        var state1 = !d.tokenSet ? '<p class="error">Discord is not connected yet: DISCORD_BOT_TOKEN is not in Script Properties.</p>'
+          : !d.discordOn ? '<p class="error">Discord posting is off. Set discord_posting to "on" on the Settings page when ChronicleBot is retired.</p>'
+          : '<p class="muted">Discord posting is on. Check-ins post automatically; attendance closes at each cutoff.</p>';
+        var rows = d.posts.map(function (p) {
+          var actions = p.status === 'failed' ? '<button onclick="attRerun(\'' + esc(p.post_id) + '\', false)">Rerun</button> ' +
+            '<button onclick="attRerun(\'' + esc(p.post_id) + '\', true)">Close anyway</button>' : '';
+          return '<tr><td>' + esc(p.title) + '</td><td>' + esc(p.when) + '</td><td>' + esc(p.status) + (p.last_error ? '<br><span class="error">' + esc(p.last_error) + '</span>' : '') +
+            '</td><td>' + esc(p.cutoff) + '</td><td>' + (p.link ? '<a href="' + esc(p.link) + '" target="_blank" rel="noopener">Post</a>' : '') + '</td><td>' + actions + '</td></tr>';
+        }).join('');
+        return '<section class="card wide"><h1>Attendance</h1>' + state1 +
+          (rows ? '<table><thead><tr><th>Event</th><th>When</th><th>Status</th><th>Closes</th><th>Discord</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p>No check-in posts yet.</p>') +
+          '<h2>Discord links</h2><p><button id="att-match" onclick="attMatch()">Link Discord accounts by username</button></p><p id="att-match-out" class="muted"></p></section>';
+      });
+    }
+  };
+</script>

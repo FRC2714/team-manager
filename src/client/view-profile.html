@@ -1,4 +1,21 @@
 <script>
+  function profHandlesHtml(d) {
+    if (!d.canLinkDiscord) return '';
+    var acct = function (svc) { return (d.accounts.filter(function (a) { return a.service === svc && a.status !== 'removed'; })[0] || {}).handle || ''; };
+    return '<div class="handles">' +
+      (d.discordLinked ? '<p>Discord is linked. Check-in reactions count for attendance.</p>'
+        : '<p><button class="primary" onclick="profConnectDiscord(\'' + esc(d.person.person_id) + '\')">Connect Discord</button> <span class="muted">So your reactions on check-in posts count.</span></p>') +
+      '<p><label>GitHub username <input id="h-github" value="' + esc(acct('github')) + '"></label> ' +
+      '<label>Onshape email <input id="h-onshape" type="email" value="' + esc(acct('onshape')) + '"></label> ' +
+      '<button onclick="profSaveHandles(\'' + esc(d.person.person_id) + '\')">Save</button></p></div>';
+  }
+  function profConnectDiscord(personId) {
+    api('api_discordConnectUrl', personId).then(function (url) { window.open(url, '_top'); }).catch(function (e) { alert(e.message); });
+  }
+  function profSaveHandles(personId) {
+    api('api_updateHandles', personId, { github: $('h-github').value, onshape_email: $('h-onshape').value }).then(route).catch(function (e) { alert(e.message); });
+  }
+
   // Profile: #profile (me) or #profile/P-0002. Checklist, accounts, attendance, requests, family.
   VIEWS.profile = {
     render: function (arg) {
@@ -35,7 +52,7 @@
 
         h.push('<section class="card"><h2>Accounts</h2>' + (d.accounts.length ? '<table><tr><th>Service</th><th>Handle</th><th>Status</th></tr>' +
           d.accounts.map(function (a) { return '<tr><td>' + esc(a.service) + '</td><td>' + esc(a.handle) + '</td><td>' + esc(a.status) + '</td></tr>'; }).join('') + '</table>'
-          : '<p class="muted">None yet.</p>') + '</section>');
+          : '<p class="muted">None yet.</p>') + profHandlesHtml(d) + '</section>');
 
         var at = d.attendance;
         h.push('<section class="card"><h2>Attendance this season</h2><p>' + at.attended + ' of ' + at.tracked + ' tracked meetings · ' + at.hours + ' hours</p></section>');

@@ -1,0 +1,231 @@
+// Calendar sync (CLAUDE.md section 8, job calendarSync every 15 minutes).
+// Incremental sync per calendar with the Calendar API sync token (Script Properties 'synctoken_<role>').
+// A 410 (token expired) or a missing token means a full resync from 14 days ago. A full resync also runs
+// once a week so far-future recurring instances that were skipped come in as they get closer.
+// Big pages are chunked: the page token is kept in 'syncpage_<role>' and the next run resumes.
+
+var CAL_HORIZON_DAYS_ = 400;   // instances further out than this are skipped until the weekly full resync
+var CAL_LOOKBACK_DAYS_ = 14;
+
+function calendarSync() {
+  job_run('calendarSync', function (ctx) {
+    var cals = db_all('Calendars').filter(function (c) { return c.calendar_id; });
+    cals.forEach(function (c) {
+      if (ctx.timeLeft() < 60000) return;
+      ctx.done(cal_syncOne_(c, ctx));
+    });
+    if (ctx.timeLeft() > 30000) db_withLock(function () { cal_ensureMealSlots_(); });
+  }, { lock: false });
+}
+
+function cal_syncOne_(cal, ctx) {
+  var props = PropertiesService.getScriptProperties();
+  var tokenKey = 'synctoken_' + cal.role, pageKey = 'syncpage_' + cal.role, fullKey = 'syncfull_' + cal.role;
+  var weekKey = 'syncweek_' + cal.role;
+  var week = Utilities.formatDate(new Date(), TEAM_TZ, 'YYYY-ww');
+  if (props.getProperty(weekKey) !== week) { props.deleteProperty(tokenKey); props.deleteProperty(pageKey); props.setProperty(weekKey, week); }
+
+  var token = props.getProperty(tokenKey);
+  var pageToken = props.getProperty(pageKey) || null;
+  var full = !token || props.getProperty(fullKey) === '1';
+  var processed = 0;
+  var horizon = Date.now() + CAL_HORIZON_DAYS_ * 86400000;
+  var allDayHours = Number(cfg_get('all_day_hours', 8));
+
+  while (true) {
+    var params = { singleEvents: true, showDeleted: true, maxResults: 250 };
+    if (pageToken) params.pageToken = pageToken;
+    if (full) params.timeMin = new Date(Date.now() - CAL_LOOKBACK_DAYS_ * 86400000).toISOString();
+    else params.syncToken = token;
+    var res;
+    try {
+      res = Calendar.Events.list(cal.calendar_id, params);
+    } catch (e) {
+      if (/410|fullSyncRequired|Sync token/i.test(String(e.message))) {
+        props.deleteProperty(tokenKey); props.deleteProperty(pageKey); props.setProperty(fullKey, '1');
+        token = null; pageToken = null; full = true;
+        continue;
+      }
+      throw e;
+    }
+    if (full) props.setProperty(fullKey, '1');
+    var items = (res.items || []).filter(function (it) {
+      if (it.status === 'cancelled') return true;
+      var s = it.start && (it.start.dateTime || it.start.date);
+      return !s || new Date(s).getTime() <= horizon;
+    });
+    db_withLock(function () { processed += cal_applyItems_(items, cal.role, allDayHours); });
+
+    if (res.nextPageToken) {
+      pageToken = res.nextPageToken;
+      props.setProperty(pageKey, pageToken);
+      if (ctx.timeLeft() < 60000) { ctx.setCursor('calendarSync paused in ' + cal.role); return processed; }
+      continue;
+    }
+    props.deleteProperty(pageKey);
+    props.deleteProperty(fullKey);
+    if (res.nextSyncToken) props.setProperty(tokenKey, res.nextSyncToken);
+    ctx.setCursor('');
+    return processed;
+  }
+}
+
+// Applies a page of Calendar items. Must be called under the lock.
+function cal_applyItems_(items, role, allDayHours) {
+  if (!items.length) return 0;
+  var events = db_all('Events');
+  var finalized = {};
+  db_where('CheckinPosts', function (p) { return p.status === 'closed'; }).forEach(function (p) { finalized[p.event_id] = true; });
+  var n = 0;
+  items.forEach(function (it) {
+    var existing = events.filter(function (r) {
+      var g = String(r.gcal_event_id);
+      return r.calendar_role === role && (g === it.id || g.indexOf(it.id + '#') === 0);
+    });
+    // A deleted event we never stored needs nothing.
+    if (it.status === 'cancelled' && !existing.length) return;
+    var plan = planEventSync(it, existing, role, { allDayHours: allDayHours, tz: TEAM_TZ, finalizedEventIds: finalized });
+    if (!plan.ops.length) return;
+    mem_applyOps_(plan.ops, 'system:calendarSync');
+    events = db_all('Events');
+    n++;
+  });
+  return n;
+}
+
+// One meal slot per team event day with [MEALS] (children for multi-day events, never the parent).
+function cal_ensureMealSlots_() {
+  var have = {};
+  db_where('Signups', function (s) { return s.slot_type === 'meal'; }).forEach(function (s) { have[s.event_id] = true; });
+  var want = db_where('Events', function (e) {
+    return e.calendar_role === 'team_meeting' && cal_bool_(e.meals) && e.status !== 'cancelled' && e.meeting_type !== 'multi_day' && !have[e.event_id];
+  });
+  if (want.length) db_insertMany('Signups', want.map(function (e) { return { event_id: e.event_id, slot_type: 'meal', label: 'Team meal', person_id: '', household_id: '', notes: '' }; }), 'system:calendarSync');
+}
+
+function cal_bool_(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
+
+// Manual full resync of every calendar (admins, from the editor or the Settings page).
+function calendarResync() {
+  var props = PropertiesService.getScriptProperties();
+  ['team_meeting', 'informational', 'mentor'].forEach(function (r) {
+    props.deleteProperty('synctoken_' + r); props.deleteProperty('syncpage_' + r); props.setProperty('syncfull_' + r, '1');
+  });
+  calendarSync();
+}
+
+// ---------- Web calendar, RSVP, meal signups ----------
+
+// Events from 7 days ago to 60 days ahead that the caller can see, with RSVP state for the people
+// they answer for, and the meal slot for [MEALS] events.
+function api_calendar(sessionId) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    var roles = visibleCalendarRoles(access);
+    var now = new Date(), from = now.getTime() - 7 * 86400000, to = now.getTime() + 60 * 86400000;
+    var late = cfg_get('cutoff_late_event_time', '10:00');
+    var rows = db_where('Events', function (e) {
+      if (roles.indexOf(e.calendar_role) < 0 || e.meeting_type === 'multi_day_child') return false;
+      var t = eventTiming(e, TEAM_TZ);
+      return t.end.getTime() >= from && t.start.getTime() <= to;
+    });
+    var children = {};
+    db_where('Events', function (e) { return e.meeting_type === 'multi_day_child'; }).forEach(function (c) {
+      (children[c.parent_event_id] = children[c.parent_event_id] || []).push(c);
+    });
+    var people = db_all('People');
+    var targets = rsvpTargets(access, people);
+    var targetIds = {};
+    targets.forEach(function (p) { targetIds[p.person_id] = true; });
+    var closed = {};
+    db_where('CheckinPosts', function (p) { return p.status === 'closed'; }).forEach(function (p) { closed[p.event_id] = true; });
+    var att = {};
+    db_all('Attendance').forEach(function (a) { (att[a.event_id] = att[a.event_id] || []).push(a); });
+    var meals = {};
+    db_where('Signups', function (s) { return s.slot_type === 'meal'; }).forEach(function (s) { meals[s.event_id] = s; });
+    var hhNames = {};
+    db_all('Households').forEach(function (h) {
+      var g = people.filter(function (p) { return p.person_id === h.primary_guardian_id; })[0];
+      hhNames[h.household_id] = g ? (g.last + ' family') : 'A family';
+    });
+    var dietary = null; // loaded once, only if a meal slot is shown
+    function mealInfo(e) {
+      var s = meals[e.event_id];
+      if (!s) return null;
+      if (!dietary) {
+        dietary = {};
+        db_where('Emergency', function (r) { return String(r.allergies || '').trim(); }).forEach(function (r) { dietary[r.person_id] = true; });
+      }
+      var attending = (att[e.event_id] || []).filter(function (a) { return a.rsvp === 'attending'; }).map(function (a) { return a.person_id; });
+      var m = mealSummary(attending, dietary);
+      return { slot_id: s.slot_id, headcount: m.headcount, note: m.note,
+        provider: s.household_id ? hhNames[s.household_id] || 'A family' : '', mine: !!s.household_id && (access.householdIds || []).indexOf(s.household_id) >= 0 };
+    }
+    function shape(e) {
+      var t = eventTiming(e, TEAM_TZ);
+      var open = rsvpOpen(e, now, late, !!closed[e.event_id], TEAM_TZ);
+      var mine = (att[e.event_id] || []).filter(function (a) { return targetIds[a.person_id]; });
+      return {
+        event_id: e.event_id, calendar_role: e.calendar_role, title: e.title, location: e.location, description: e.description,
+        link: e.gcal_link, type: e.meeting_type, status: e.status, start: t.start.toISOString(), end: t.end.toISOString(), date: t.date,
+        hours: e.hours, required: e.required === true || String(e.required).toUpperCase() === 'TRUE',
+        takes_attendance: takesAttendance(e), rsvp_open: open,
+        rsvps: takesAttendance(e) ? targets.map(function (p) {
+          var a = mine.filter(function (x) { return x.person_id === p.person_id; })[0];
+          return { person_id: p.person_id, name: mem_name_(p).trim(), rsvp: a ? a.rsvp : 'no_response' };
+        }) : [],
+        meal: mealInfo(e)
+      };
+    }
+    var out = rows.map(function (e) {
+      var o = shape(e);
+      if (e.meeting_type === 'multi_day') o.days = (children[e.event_id] || []).filter(function (c) { return c.status !== 'cancelled'; })
+        .sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); }).map(shape);
+      return o;
+    }).sort(function (a, b) { return a.start.localeCompare(b.start); });
+    return { events: out, canRsvp: targets.length > 0, isFamily: (access.householdIds || []).length > 0 };
+  });
+}
+
+function api_rsvp(sessionId, eventId, personId, rsvp) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    if (['attending', 'not_attending'].indexOf(rsvp) < 0) throw new Error('USER: Choose coming or not coming.');
+    var ev = db_get('Events', eventId);
+    if (!ev) throw new Error('USER: That event no longer exists.');
+    var allowed = rsvpTargets(access, db_all('People')).some(function (p) { return p.person_id === personId; });
+    if (!allowed) throw new Error('FORBIDDEN');
+    var closed = db_where('CheckinPosts', function (p) { return p.event_id === eventId && p.status === 'closed'; }).length > 0;
+    if (!rsvpOpen(ev, new Date(), cfg_get('cutoff_late_event_time', '10:00'), closed, TEAM_TZ)) throw new Error('USER: RSVP for this event is closed.');
+    db_withLock(function () {
+      var now = new Date();
+      var patch = { rsvp: rsvp, rsvp_source: 'web', rsvp_at: now };
+      var hit = db_where('Attendance', function (a) { return a.event_id === eventId && a.person_id === personId; })[0];
+      if (hit) db_updateWhere('Attendance', { attendance_id: hit.attendance_id }, patch, access.email);
+      else db_insert('Attendance', Object.assign({ event_id: eventId, person_id: personId }, patch), access.email);
+    });
+    return { ok: true };
+  });
+}
+
+// A family offers (or withdraws) to provide a team meal. Managers can clear any slot.
+function api_mealSignup(sessionId, slotId, take) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    if (access.mentorViewOnly) throw new Error('FORBIDDEN');
+    var hh = (access.householdIds || [])[0];
+    db_withLock(function () {
+      var s = db_get('Signups', slotId);
+      if (!s || s.slot_type !== 'meal') throw new Error('USER: That meal slot no longer exists.');
+      if (take) {
+        if (!hh) throw new Error('USER: Only families can sign up to provide a meal.');
+        if (s.household_id && s.household_id !== hh) throw new Error('USER: Another family already signed up for this meal.');
+        db_updateWhere('Signups', { slot_id: slotId }, { household_id: hh, person_id: access.person_id }, access.email);
+      } else {
+        if (s.household_id && (access.householdIds || []).indexOf(s.household_id) < 0 && !isManager(access)) throw new Error('FORBIDDEN');
+        db_updateWhere('Signups', { slot_id: slotId }, { household_id: '', person_id: '' }, access.email);
+      }
+    });
+    return { ok: true };
+  });
+}

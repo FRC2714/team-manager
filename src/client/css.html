@@ -49,6 +49,12 @@
   .ecard th { width: 160px; } .econtacts { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 32px; }
   .ecard a.tel { font-size: 20px; font-weight: 600; } .ewarn { background: #fff4e5; border-left: 4px solid #e65100; padding: 8px 8px 8px 28px; }
   ul.cols { columns: 3 200px; }
+  .calev { border-left: 4px solid #1565c0; padding: 8px 12px; margin: 10px 0; background: #fafafa; }
+  .calev.cal-informational { border-color: #9e9e9e; } .calev.cal-mentor { border-color: #6a1b9a; }
+  .calev.cancelled .calhead strong { text-decoration: line-through; }
+  .calev .tag { font-size: 12px; background: #e3f2fd; padding: 1px 6px; border-radius: 4px; }
+  .rsvps { margin-top: 6px; } .rsvp { margin: 4px 0; } .rsvp > span:first-child { display: inline-block; min-width: 140px; }
+  .calday { margin: 8px 0 0 12px; } .meal { margin: 6px 0 0; } .pre { white-space: pre-wrap; }
   @media print {
     #nav, header.top, .noprint, #who { display: none !important; }
     body, main { background: #fff; margin: 0; max-width: none; }

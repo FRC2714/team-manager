@@ -291,6 +291,8 @@ function api_profile(sessionId, personId) {
 
     out.accounts = db_where('Accounts', function (a) { return a.person_id === p.person_id; })
       .map(function (a) { return { service: a.service, handle: a.handle, status: a.status }; });
+    out.discordLinked = !!p.discord_user_id;
+    out.canLinkDiscord = out.canEdit && !access.mentorViewOnly && (p.type === 'student' || p.type === 'mentor');
 
     if (p.type === 'student') {
       out.checklist = mem_readinessFor_(p, mem_readinessData_([p.person_id]));

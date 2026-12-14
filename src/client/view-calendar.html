@@ -1,0 +1,66 @@
+<script>
+  // Team calendar: next 60 days, RSVP for yourself or your students, meal signups.
+  var CAL_LABELS = { team_meeting: 'Team', informational: 'Info', mentor: 'Mentors' };
+  function calWhen(e) {
+    var tz = { timeZone: 'America/Chicago' };
+    var d = function (iso, o) { return new Date(iso).toLocaleString('en-US', Object.assign({}, tz, o)); };
+    if (e.date) {
+      var last = new Date(new Date(e.end).getTime() - 3600000);
+      var first = d(e.start, { weekday: 'short', month: 'short', day: 'numeric' });
+      var lastS = d(last.toISOString(), { weekday: 'short', month: 'short', day: 'numeric' });
+      return first === lastS ? first + ', all day' : first + ' to ' + lastS;
+    }
+    return d(e.start, { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + d(e.start, { hour: 'numeric', minute: '2-digit' }) + ' to ' + d(e.end, { hour: 'numeric', minute: '2-digit' });
+  }
+  function calRsvpHtml(e) {
+    if (!e.takes_attendance || !e.rsvps.length) return '';
+    return '<div class="rsvps">' + e.rsvps.map(function (r) {
+      var btn = function (val, label) {
+        return '<button class="' + (r.rsvp === val ? 'primary' : '') + '"' + (e.rsvp_open ? '' : ' disabled') +
+          ' onclick="calRsvp(\'' + esc(e.event_id) + '\',\'' + esc(r.person_id) + '\',\'' + val + '\')">' + label + '</button>';
+      };
+      return '<div class="rsvp"><span>' + esc(r.name) + '</span> ' + btn('attending', 'Coming') + ' ' + btn('not_attending', 'Not coming') +
+        (r.rsvp === 'no_response' ? ' <span class="muted">No answer yet</span>' : '') + '</div>';
+    }).join('') + (e.rsvp_open ? '' : '<p class="muted">RSVP closed.</p>') + '</div>';
+  }
+  function calMealHtml(e) {
+    var m = e.meal;
+    if (!m) return '';
+    var who = m.provider ? 'Provided by the ' + esc(m.provider) + '.' : '<strong>No one has signed up to provide this meal yet.</strong>';
+    var action = '';
+    if (state.calIsFamily && !m.provider) action = ' <button onclick="calMeal(\'' + esc(m.slot_id) + '\', true)">We will provide it</button>';
+    if (m.mine || (m.provider && isManagerUser())) action = ' <button onclick="calMeal(\'' + esc(m.slot_id) + '\', false)">Withdraw</button>';
+    return '<p class="meal">Team meal: ' + m.headcount + ' coming so far' + (m.note ? ' (' + esc(m.note) + ')' : '') + '. ' + who + action + '</p>';
+  }
+  function calEventHtml(e) {
+    var cancelled = e.status === 'cancelled';
+    var days = (e.days || []).map(function (c) {
+      return '<div class="calday"><strong>' + esc(calWhen(c)) + '</strong>' + calRsvpHtml(c) + calMealHtml(c) + '</div>';
+    }).join('');
+    return '<article class="calev cal-' + esc(e.calendar_role) + (cancelled ? ' cancelled' : '') + '">' +
+      '<div class="calhead"><span class="tag">' + esc(CAL_LABELS[e.calendar_role] || '') + '</span> <strong>' + esc(e.title) + '</strong>' +
+      (cancelled ? ' <span class="error">Cancelled</span>' : '') + (e.takes_attendance && !e.required ? ' <span class="muted">(optional)</span>' : '') + '</div>' +
+      '<div>' + esc(calWhen(e)) + (e.location ? ' · ' + esc(e.location) : '') + (e.link ? ' · <a href="' + esc(e.link) + '" target="_blank" rel="noopener">Google Calendar</a>' : '') + '</div>' +
+      (e.description ? '<details><summary>Details</summary><p class="pre">' + esc(e.description) + '</p></details>' : '') +
+      (cancelled ? '' : calRsvpHtml(e) + calMealHtml(e) + days) + '</article>';
+  }
+  function calRsvp(eventId, personId, val) {
+    api('api_rsvp', eventId, personId, val).then(route).catch(function (e) { alert(e.message); });
+  }
+  function calMeal(slotId, take) {
+    api('api_mealSignup', slotId, take).then(route).catch(function (e) { alert(e.message); });
+  }
+  VIEWS.calendar = {
+    render: function () {
+      return api('api_calendar').then(function (d) {
+        state.calIsFamily = d.isFamily;
+        var past = [], upcoming = [], now = Date.now();
+        d.events.forEach(function (e) { (new Date(e.end).getTime() < now ? past : upcoming).push(e); });
+        return '<section class="card"><h1>Calendar</h1>' +
+          '<p class="muted">The next 60 days. ' + (d.canRsvp ? 'Answer Coming or Not coming for each meeting. Discord reactions count too; the latest answer wins.' : '') + '</p>' +
+          (upcoming.length ? upcoming.map(calEventHtml).join('') : '<p>No upcoming events.</p>') +
+          (past.length ? '<details><summary>Past week (' + past.length + ')</summary>' + past.map(calEventHtml).join('') + '</details>' : '') + '</section>';
+      });
+    }
+  };
+</script>

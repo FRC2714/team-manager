@@ -166,7 +166,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | Dues | Person x season | dues_id, person_id, season, amount_due, amount_paid, method (zelle, check, other), paid_date, scholarship, balance |
 | Calendars | Google Calendar | calendar_key, calendar_id, role (team_meeting, informational, mentor), discord_channel_id |
 | Events | Calendar event | event_id, calendar_role, gcal_event_id, gcal_link, title, description, location, start, end, meeting_type (hourly, all_day, multi_day, multi_day_child), parent_event_id, hours, required, meals, status (active, edited, cancelled), last_synced_snapshot (JSON) |
-| CheckinPosts | Event x Discord post | post_id, event_id, channel_id, message_id, posted_at, cutoff_at, status (open, closed, failed, cancelled), last_error |
+| CheckinPosts | Event x Discord post | post_id, event_id, channel_id, message_id, posted_at, cutoff_at, status (open, closed, failed, cancelled), last_error, shown_snapshot (JSON of the event as the post shows it) |
 | Attendance | Person x event | attendance_id, event_id, person_id, rsvp (attending, not_attending, no_response), rsvp_source (discord, web), rsvp_at, reactions (raw list), has_clock, note, checked_in_at, checked_out_at, hours_credited, nudged_at |
 | Signups | Slot | slot_id, event_id, slot_type (meal, ride, chaperone, volunteer, shop_supervision), label, person_id, household_id, notes |
 | WeeklySummaries | Posted summary | summary_id, kind (team, mentor), channel_id, message_id, window_start, window_end, shown_snapshot (JSON of events as first shown), thread_message_id |
@@ -363,6 +363,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | discord_channel_mentors | (mentors channel id) |
 | discord_channel_attendance_report | (attendance-report channel id) |
 | discord_channel_compliance_alerts | (compliance-alerts channel id) |
+| discord_posting | on or off. Scheduled Discord posts (check-ins, summaries, reports) run only when on, so ChronicleBot can be switched over on a chosen day |
 | discord_channel_fab | (create #fab or pick an existing channel; ask) |
 | discord_role_ids | (read from `GET /guilds/{guild}/roles` at setup: manager, Lead, Student, Mentor, Parent, Alumni) |
 | github_org | (team org name) |

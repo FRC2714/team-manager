@@ -93,8 +93,17 @@ function db_rowArray_(t, obj) {
     var v = obj[h];
     if (v === undefined || v === null) return '';
     if (typeof v === 'object' && !(v instanceof Date)) return JSON.stringify(v);
-    return v;
+    return db_cell_(v);
   });
+}
+
+// Sheets turns some text into numbers or dates on write: long Discord ids lose digits, '2027-01-18'
+// becomes a date, '=x' becomes a formula. A leading apostrophe keeps such strings as text; reads return
+// the text without it.
+function db_cell_(v) {
+  if (typeof v !== 'string' || v === '') return v;
+  if (/^[=+@-]/.test(v) || /^[\d\s.,:\/]+$/.test(v) || /^\d{4}-\d{2}-\d{2}/.test(v)) return "'" + v;
+  return v;
 }
 
 // Inserts rows. Assigns IDs where the table has a prefix and the row has none. Returns the inserted objects.
@@ -175,7 +184,7 @@ function db_audit_(actor, tab, entries) {
   var rows = entries.map(function (e) {
     var oldV = restricted && e[1] !== '(row)' ? '[restricted]' : db_auditValue_(e[2]);
     var newV = restricted && e[1] !== '(row)' ? '[restricted]' : db_auditValue_(e[3]);
-    return [now, actor, tab, e[0], e[1], oldV, newV];
+    return [now, actor, tab, db_cell_(String(e[0])), e[1], db_cell_(oldV), db_cell_(newV)];
   });
   var sh = cfg_masterSheet().getSheetByName('Audit');
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, 7).setValues(rows);
