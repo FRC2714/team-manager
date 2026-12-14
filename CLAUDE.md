@@ -105,6 +105,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   │   ├── fab.js
 │   │   ├── import.js          roster import from the application form (Import roster page)
 │   │   ├── compliance.js
+│   │   ├── backup.js          Saturday copies of both sheets (docs/backups.md)
 │   │   ├── jobs.js            trigger entry points, chunking, Jobs log
 │   │   ├── home.js            home page: one call that gathers each module's summary
 │   │   └── webapp.js          doGet, server endpoints called via google.script.run
@@ -114,6 +115,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   │   ├── summaryRules.js    weekly window, strike-through/new-tag rendering
 │   │   ├── complianceRules.js finding kinds from roster + Discord snapshot
 │   │   ├── provisioningRules.js desired vs actual access diff
+│   │   ├── backupRules.js     which sheets need a copy, which old copies go
 │   │   ├── fabRules.js        release checks, queue ordering, status transitions
 │   │   ├── rosterImport.js    application form rows -> People, Households, Accounts, Emergency
 │   │   ├── rosterView.js      roster table rows and shirt size counts
