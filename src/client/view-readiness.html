@@ -16,6 +16,7 @@
     }).join('') || '<tr><td colspan="' + (readiness.d.items.length + 2) + '" class="muted">No students match.</td></tr>';
   }
   VIEWS.readiness = {
+    keep: true,
     render: function (arg, fresh) {
       var filter = VIEWS.readiness.filter = ['gaps', 'ready'].indexOf(arg) >= 0 ? arg : 'all';
       // Switching between All, Has gaps and Ready reuses data loaded in the last minute.

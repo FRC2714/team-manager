@@ -170,6 +170,7 @@
   function purExport() { api('api_purchaseExport').then(function (r) { toast('Sent ' + r.count + ' requests to ' + r.to); }).catch(toastError); }
 
   VIEWS.purchases = {
+    keep: true,
     render: function () {
       return api('api_purchases').then(function (d) {
         pur.data = d;

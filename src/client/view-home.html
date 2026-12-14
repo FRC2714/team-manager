@@ -24,6 +24,7 @@
       (r.gaps.length ? '<h3>Most common gaps</h3><div class="gaps">' + r.gaps.slice(0, 5).map(function (g) { return '<div><span>' + esc(g.label) + '</span>' + uiBar(g.count / r.total * 100) + '<b>' + g.count + '</b></div>'; }).join('') + '</div>' : '') + '</section>';
   }
   VIEWS.home = {
+    keep: true,
     render: function () {
       return api('api_home').then(function (d) {
         calIndex(d.events);

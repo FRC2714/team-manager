@@ -26,6 +26,7 @@ function setupSheets() {
 
   setup_seedConfig_(SpreadsheetApp.openById(masterId));
   setup_seedProjects_();
+  tcache_bumpAll_(); // cached copies may lack new tabs or columns
 
   console.log('Setup done. Master and Restricted sheet IDs are saved in Script Properties.');
 }

@@ -10,7 +10,7 @@ const PORT = Number(process.env.PORT) || 2714;
 const read = (f) => fs.readFileSync(f, 'utf8');
 
 function page(role) {
-  const vars = { signInUrl: '#sign-in', autoSession: role === 'out' ? '' : 'preview', contactEmail: 'contact@team2714.com' };
+  const vars = { signInUrl: '#sign-in', autoSession: role === 'out' ? '' : 'preview', me: '', contactEmail: 'contact@team2714.com' };
   const mock = '<script>window.PREVIEW_ROLE=' + JSON.stringify(role) + ';sessionStorage.clear();\n' + read(path.join(__dirname, 'preview-data.js')) + '</script>';
   return read(path.join(SRC, 'client', 'index.html'))
     .replace(/<\?!= include_\('([^']+)'\); \?>/g, (m, name) => read(path.join(SRC, name + '.html')))

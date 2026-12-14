@@ -17,6 +17,7 @@ Do these in order. Mark each done with the date and who did it. The full spec is
 | 11 | manager@ | Run `setupTriggers` in the editor once (installs calendarSync, checkinPosts, lateNudge, attendanceCutoff, weeklySummaries). Safe to rerun. | 2026-12-13 |
 | 12 | Greg | Discord developer portal > OAuth2 > Redirects: add the web app `/exec` URL (see below) so "Connect Discord" works. Then paste `DISCORD_CLIENT_SECRET`. | Redirect saved 2026-12-13. Secret still to do. |
 | 13 | Managers | When ready to retire ChronicleBot: set `discord_posting` to `on` on the Settings page. Until then no check-ins, reports or summaries are posted. The bot must be a member of every private channel it posts to (#mentors, #attendance-report, #compliance-alerts). | 2026-12-13: ChronicleBot retired, posting on, bot added to #mentors. `summary_email_parents` left off. |
+| 14 | manager@ | Run `setupTriggers` again after the page speed update is live. It installs the `sheetChanged` triggers that let pages load from cached copies (see `docs/performance.md`). | |
 
 ## Script Properties
 

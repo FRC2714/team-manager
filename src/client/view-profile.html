@@ -20,6 +20,7 @@
   }
 
   VIEWS.profile = {
+    keep: true,
     render: function (arg) {
       return api('api_profile', arg || '').then(function (d) {
         VIEWS.profile.data = d;
