@@ -1,7 +1,12 @@
 // Thin Discord REST client (CLAUDE.md section 12). The bot token is read from Script Properties at call time
 // and never logged. 429: sleep retry_after and retry once. Respect X-RateLimit-Remaining.
 
-var DISCORD_API_ = 'https://discord.com/api/v10';
+// Discord blocks guild and channel requests from Google's servers (403 40333), so requests go through our
+// relay (relay/worker.mjs, a Cloudflare Worker) when _config discord_relay_url is set. The relay holds no secrets.
+function discord_base_() {
+  var relay = String(cfg_get('discord_relay_url', '') || '').trim().replace(/\/+$/, '');
+  return (relay || 'https://discord.com') + '/api/v10';
+}
 
 function discord_request(method, path, body) {
   var token = cfg_secret('DISCORD_BOT_TOKEN').replace(/^Bot\s+/i, '');
@@ -11,7 +16,7 @@ function discord_request(method, path, body) {
   };
   if (body !== undefined) opts.payload = JSON.stringify(body);
   for (var attempt = 0; attempt < 4; attempt++) {
-    var res = UrlFetchApp.fetch(DISCORD_API_ + path, opts);
+    var res = UrlFetchApp.fetch(discord_base_() + path, opts);
     var code = res.getResponseCode();
     var headers = res.getHeaders();
     var text = res.getContentText();
@@ -111,8 +116,9 @@ function discordSmokeTest() {
   console.log('Token shape: ' + t.length + ' characters, ' + t.split('.').length + ' parts');
   var ch = cfg_get('discord_channel_attendance_report');
   if (!ch) throw new Error('discord_channel_attendance_report is not set in _config');
+  console.log('Sending through ' + (cfg_get('discord_relay_url', '') ? 'the relay' : 'Discord directly (no discord_relay_url)'));
   var me = discord_request('GET', '/users/@me');
-  console.log('Signed in as bot ' + me.username);
+  console.log('Signed in as bot ' + me.username + ' (id ' + me.id + ')');
   var roles = discord_request('GET', '/guilds/' + cfg_get('discord_guild_id') + '/roles');
   console.log('Roles: ' + roles.map(function (r) { return r.name + '=' + r.id; }).join(', '));
   var chan = discord_request('GET', '/channels/' + ch);

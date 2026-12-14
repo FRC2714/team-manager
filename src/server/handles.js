@@ -33,13 +33,13 @@ function hdl_discordCallback_(params) {
   if (params.error) return page('Not linked', 'Discord did not link the account (' + String(params.error).replace(/[<>&"]/g, '') + ').');
   var st = JSON.parse(raw);
   try {
-    var tok = UrlFetchApp.fetch('https://discord.com/api/v10/oauth2/token', {
+    var tok = UrlFetchApp.fetch(discord_base_() + '/oauth2/token', {
       method: 'post', muteHttpExceptions: true,
       payload: { client_id: cfg_get('discord_app_id'), client_secret: cfg_secret('DISCORD_CLIENT_SECRET'), grant_type: 'authorization_code', code: params.code, redirect_uri: WEBAPP_URL }
     });
     if (tok.getResponseCode() !== 200) throw new Error('token exchange failed (' + tok.getResponseCode() + ')');
     var access = JSON.parse(tok.getContentText()).access_token;
-    var me = JSON.parse(UrlFetchApp.fetch('https://discord.com/api/v10/users/@me', { headers: { Authorization: 'Bearer ' + access } }).getContentText());
+    var me = JSON.parse(UrlFetchApp.fetch(discord_base_() + '/users/@me', { headers: { Authorization: 'Bearer ' + access } }).getContentText());
     var name = '';
     db_withLock(function () {
       var other = db_where('People', function (x) { return String(x.discord_user_id) === me.id && x.person_id !== st.person_id; })[0];
