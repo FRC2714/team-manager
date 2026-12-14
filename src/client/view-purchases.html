@@ -1,0 +1,168 @@
+<script>
+  // Purchase requests: submit, triage, approve, order, receive, close with receipt. Budget and reimbursements for managers.
+  var pur = { data: null, filter: 'open', open: '' };
+  var PUR_STATUS = { submitted: 'Submitted', lead_review: 'Lead review', approved: 'Approved', in_cart: 'In cart', ordered: 'Ordered', received: 'Received', closed: 'Closed', rejected: 'Rejected', cancelled: 'Cancelled' };
+  var PUR_ACTION = { lead_review: 'Mark lead reviewed', approve: 'Approve', reject: 'Reject', cancel: 'Cancel request', cart: 'Add to cart', uncart: 'Take out of cart', order: 'Mark ordered', receive: 'Mark received', close: 'Upload receipt and close' };
+  var PUR_PRIORITY = { blocking: 'Blocking', this_week: 'This week', nice_to_have: 'Nice to have' };
+  function $m(n) { return '$' + Number(n || 0).toFixed(2); }
+
+  function purForm(d) {
+    var opt = function (list, labels) { return '<option value="">Choose</option>' + list.map(function (v) { return '<option value="' + esc(v) + '">' + esc(labels ? labels[v] : v) + '</option>'; }).join(''); };
+    var f = function (name, label, html, wide) { return '<label class="field' + (wide ? ' wide' : '') + '">' + label + html + '<span class="error" id="pe-' + name + '"></span></label>'; };
+    return '<details class="card"' + (d.requests.length ? '' : ' open') + '><summary><strong>New purchase request</strong></summary><form id="pur-form" class="grid" onsubmit="purSubmit(event)" style="margin-top:12px">' +
+      f('item', 'What to buy', '<input name="item" maxlength="200">', true) +
+      f('vendor', 'Vendor', '<select name="vendor">' + opt(d.vendors) + '</select>') +
+      f('part_number', 'Part number', '<input name="part_number" maxlength="80">') +
+      f('link', 'Link', '<input name="link" placeholder="https://">', true) +
+      f('qty', 'Quantity', '<input name="qty" type="number" min="1" step="1" value="1">') +
+      f('unit_price', 'Price for one ($)', '<input name="unit_price" inputmode="decimal">') +
+      f('shipping', 'Shipping ($, if known)', '<input name="shipping" inputmode="decimal">') +
+      f('budget_line', 'Budget line', '<select name="budget_line">' + opt(d.lines) + '</select>') +
+      f('priority', 'Priority', '<select name="priority">' + opt(d.priorities, PUR_PRIORITY) + '</select>') +
+      f('need_by', 'Need by', '<input name="need_by" type="date">') +
+      f('subteam', 'Subteam', d.subteams.length ? '<select name="subteam">' + opt(d.subteams) + '</select>' : '<input name="subteam">') +
+      f('why', 'Why the team needs it', '<input name="why" maxlength="1000">', true) +
+      '<div class="field wide"><p id="pur-dupe" class="error"></p><button class="primary" type="submit">Submit request</button></div></form></details>';
+  }
+
+  function purSubmit(ev, confirmDuplicate) {
+    if (ev) ev.preventDefault();
+    var form = $('pur-form'), input = {};
+    Array.prototype.forEach.call(form.elements, function (el) { if (el.name) input[el.name] = el.value; });
+    input.confirmDuplicate = !!confirmDuplicate;
+    form.querySelectorAll('.error').forEach(function (e) { e.textContent = ''; });
+    api('api_purchaseSubmit', input).then(function (r) {
+      if (r.errors) { Object.keys(r.errors).forEach(function (k) { var e = $('pe-' + k); if (e) e.textContent = r.errors[k]; }); return; }
+      if (r.duplicates) {
+        $('pur-dupe').innerHTML = 'That part number is already on an open request: ' + esc(r.duplicates.join(', ')) + '. <button type="button" onclick="purSubmit(null, true)">Submit anyway</button>';
+        return;
+      }
+      pur.open = r.req_id; pur.filter = 'open'; route();
+    }).catch(function (e) { alert(e.message); });
+  }
+
+  function purAct(id, action) {
+    var p = pur.data.requests.filter(function (x) { return x.req_id === id; })[0];
+    var fields = {};
+    if (action === 'reject') { fields.reason = prompt('Why is it not approved? The requester will see this.'); if (!fields.reason) return; }
+    if (action === 'cancel' && !confirm('Cancel this request?')) return;
+    if (action === 'order') {
+      var box = $('pur-order-' + id);
+      box.hidden = false;
+      box.innerHTML = '<div class="grid"><label class="field">Order number<input id="po-num"></label><label class="field">Order date<input id="po-date" type="date" value="' + new Date().toISOString().slice(0, 10) + '"></label>' +
+        '<label class="field">Card holder<select id="po-holder"><option value="">Choose</option>' + (pur.data.cardHolders || []).map(function (c) { return '<option value="' + esc(c.person_id) + '">' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="field">Actual total ($)<input id="po-total" value="' + esc(p.total) + '"></label><label class="field">Tracking<input id="po-track"></label>' +
+        '<label class="check field"><span><input type="checkbox" id="po-personal"> Paid with a personal card (add to reimbursements)</span></label></div>' +
+        '<p><button class="primary" onclick="purOrder(\'' + esc(id) + '\')">Save order</button> <span id="po-err" class="error"></span></p>';
+      return;
+    }
+    if (action === 'close') {
+      var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/jpeg,image/png,application/pdf';
+      inp.onchange = function () {
+        var file = inp.files[0]; if (!file) return;
+        var rd = new FileReader();
+        rd.onload = function () {
+          api('api_receiptUpload', id, rd.result).then(function (r) { return api('api_purchaseAction', id, 'close', { receipt_link: r.link }); })
+            .then(function () { route(); }).catch(function (e) { alert(e.message); });
+        };
+        rd.readAsDataURL(file);
+      };
+      inp.click();
+      return;
+    }
+    api('api_purchaseAction', id, action, fields).then(function (r) {
+      if (r && r.errors) return alert(Object.keys(r.errors).map(function (k) { return k + ': ' + r.errors[k]; }).join('\n'));
+      pur.open = id; route();
+    }).catch(function (e) { alert(e.message); });
+  }
+
+  function purOrder(id) {
+    var fields = { order_number: $('po-num').value, order_date: $('po-date').value, card_holder_id: $('po-holder').value, total: $('po-total').value, tracking: $('po-track').value, personal: $('po-personal').checked };
+    api('api_purchaseAction', id, 'order', fields).then(function (r) {
+      if (r && r.errors) { $('po-err').textContent = 'Fill in: ' + Object.keys(r.errors).join(', ').replace(/_/g, ' '); return; }
+      pur.open = id; route();
+    }).catch(function (e) { $('po-err').textContent = e.message; });
+  }
+
+  function purComment(id) {
+    var t = $('pc-' + id).value;
+    api('api_purchaseAction', id, 'comment', { text: t }).then(function () { pur.open = id; route(); }).catch(function (e) { alert(e.message); });
+  }
+
+  function purDetail(p) {
+    var rows = [['Why', p.why], ['Part number', p.part_number], ['Link', p.link ? '<a href="' + esc(p.link) + '" target="_blank" rel="noopener">Open</a>' : ''],
+      ['Qty x price', p.qty + ' x ' + $m(p.unit_price) + (p.shipping ? ' + ' + $m(p.shipping) + ' shipping' : '')], ['Need by', p.need_by], ['Subteam', p.subteam],
+      ['Requested by', p.requester + ' on ' + p.submitted], ['Approved by', p.approver], ['Ordered', p.order_number ? p.order_number + ' on ' + p.order_date + ' by ' + p.card_holder : ''],
+      ['Tracking', p.tracking], ['Received', p.received_date], ['Receipt', p.receipt_link ? '<a href="' + esc(p.receipt_link) + '" target="_blank" rel="noopener">Open</a>' : '']]
+      .filter(function (r) { return r[1]; }).map(function (r) { return '<tr><th>' + r[0] + '</th><td>' + (r[0] === 'Link' || r[0] === 'Receipt' ? r[1] : esc(r[1])) + '</td></tr>'; }).join('');
+    var warn = (p.warning ? '<p class="error">' + esc(p.warning) + '</p>' : '') + (p.duplicates.length ? '<p class="error">Same part number on: ' + esc(p.duplicates.join(', ')) + '</p>' : '');
+    var acts = p.actions.map(function (a) { return '<button onclick="purAct(\'' + esc(p.req_id) + '\', \'' + a + '\')"' + (a === 'approve' ? ' class="primary"' : '') + '>' + PUR_ACTION[a] + '</button>'; }).join(' ');
+    var comments = p.comments.map(function (c) { return '<li><strong>' + esc(c.by) + '</strong> ' + esc(String(c.at).slice(0, 10)) + ': ' + esc(c.text) + '</li>'; }).join('');
+    return '<tr class="detail"><td colspan="7"><table class="kv">' + rows + '</table>' + warn + '<p>' + acts + '</p><div id="pur-order-' + esc(p.req_id) + '" hidden></div>' +
+      '<h3>Comments</h3><ul>' + (comments || '<li class="muted">None yet</li>') + '</ul><p><input id="pc-' + esc(p.req_id) + '" placeholder="Add a comment" style="width:60%"> <button onclick="purComment(\'' + esc(p.req_id) + '\')">Post</button></p></td></tr>';
+  }
+
+  function purToggle(id) { pur.open = pur.open === id ? '' : id; $('pur-list').innerHTML = purList(); }
+
+  function purList() {
+    var d = pur.data;
+    var open = ['submitted', 'lead_review', 'approved', 'in_cart', 'ordered', 'received'];
+    var list = d.requests.filter(function (p) {
+      return pur.filter === 'all' || (pur.filter === 'mine' ? p.mine : pur.filter === 'open' ? open.indexOf(p.status) >= 0 : open.indexOf(p.status) < 0);
+    });
+    if (!list.length) return '<p class="muted">No requests here.</p>';
+    return '<table class="plist"><thead><tr><th>ID</th><th>Item</th><th>Vendor</th><th>Total</th><th>Line</th><th>Priority</th><th>Status</th></tr></thead><tbody>' + list.map(function (p) {
+      return '<tr class="prow" onclick="purToggle(\'' + esc(p.req_id) + '\')"><td>' + esc(p.req_id) + '</td><td>' + esc(p.item) + (p.actions.length && pur.data.isManager && p.actions.indexOf('approve') >= 0 ? ' <span class="pill bad">needs approval</span>' : '') +
+        '</td><td>' + esc(p.vendor) + '</td><td>' + $m(p.total) + '</td><td>' + esc(p.budget_line) + '</td><td>' + esc(PUR_PRIORITY[p.priority] || p.priority) + '</td><td>' + esc(PUR_STATUS[p.status] || p.status) + '</td></tr>' +
+        (pur.open === p.req_id ? purDetail(p) : '');
+    }).join('') + '</tbody></table>';
+  }
+
+  function purFilter(f) { pur.filter = f; document.querySelectorAll('.pfilter button').forEach(function (b) { b.classList.toggle('primary', b.dataset.f === f); }); $('pur-list').innerHTML = purList(); }
+
+  function purBudget(d) {
+    if (!d.budget) return '';
+    var rows = d.budget.map(function (b) {
+      var amount = d.isManager ? '<input class="bamt" value="' + esc(b.allocated) + '" onchange="purBudgetSave(\'' + esc(b.line) + '\', this.value)">' : $m(b.allocated);
+      return '<tr' + (b.over ? ' class="over"' : b.warn ? ' class="warn"' : '') + '><td>' + esc(b.line) + '</td><td>' + amount + '</td><td>' + $m(b.committed) + '</td><td>' + $m(b.spent) + '</td><td>' + $m(b.remaining) + '</td><td>' + b.pct + '%' + (b.over ? ' over' : b.warn ? ' (80%+)' : '') + '</td></tr>';
+    }).join('');
+    return '<section class="card"><h2>Budget, season ' + esc(d.season) + '</h2><p class="muted">Committed = approved, in cart or ordered. Spent = received or closed.</p><table><thead><tr><th>Line</th><th>Allocated</th><th>Committed</th><th>Spent</th><th>Remaining</th><th>Used</th></tr></thead><tbody>' + rows + '</tbody></table></section>';
+  }
+  function purBudgetSave(line, v) { api('api_budgetSave', line, v).then(function () { route(); }).catch(function (e) { alert(e.message); }); }
+
+  function purOrdering(d) {
+    if (!d.isManager) return '';
+    var groups = {};
+    d.requests.forEach(function (p) { if (p.status === 'approved' || p.status === 'in_cart') (groups[p.vendor] = groups[p.vendor] || []).push(p); });
+    var keys = Object.keys(groups).sort();
+    if (!keys.length) return '';
+    return '<section class="card"><h2>Ordering day</h2>' + keys.map(function (v) {
+      var sub = groups[v].reduce(function (s, p) { return s + p.total; }, 0);
+      return '<h3>' + esc(v) + ' (' + $m(sub) + ')</h3><ul>' + groups[v].map(function (p) { return '<li>' + esc(p.req_id) + ' ' + esc(p.item) + ' x' + esc(p.qty) + (p.part_number ? ' (' + esc(p.part_number) + ')' : '') + ' ' + $m(p.total) + ' <span class="muted">' + esc(PUR_STATUS[p.status]) + '</span></li>'; }).join('') + '</ul>';
+    }).join('') + '</section>';
+  }
+
+  function purReimb(d) {
+    if (!d.isManager) return '';
+    var rows = (d.reimbursements || []).map(function (r) {
+      return '<tr><td>' + esc(r.person) + '</td><td>' + esc(r.req_id) + '</td><td>' + $m(r.amount) + '</td><td>' + (r.receipt_link ? '<a href="' + esc(r.receipt_link) + '" target="_blank" rel="noopener">Receipt</a>' : '<span class="muted">No receipt yet</span>') + '</td><td><button onclick="purPaid(\'' + esc(r.reimb_id) + '\')">Mark paid</button></td></tr>';
+    }).join('');
+    return '<section class="card"><h2>Reimbursements owed</h2>' + (rows ? '<table><tbody>' + rows + '</tbody></table>' : '<p class="muted">Nothing owed.</p>') +
+      '<p><button onclick="purExport()">Email me the season CSV</button> <span id="pur-exp" class="muted"></span></p></section>';
+  }
+  function purPaid(id) { if (confirm('Mark this reimbursement as paid today?')) api('api_reimbursePaid', id).then(function () { route(); }).catch(function (e) { alert(e.message); }); }
+  function purExport() { api('api_purchaseExport').then(function (r) { $('pur-exp').textContent = 'Sent ' + r.count + ' requests to ' + r.to + '.'; }).catch(function (e) { alert(e.message); }); }
+
+  VIEWS.purchases = {
+    render: function () {
+      return api('api_purchases').then(function (d) {
+        pur.data = d;
+        var filters = [['open', 'Open'], ['mine', 'Mine'], ['done', 'Done'], ['all', 'All']].map(function (f) {
+          return '<button data-f="' + f[0] + '"' + (pur.filter === f[0] ? ' class="primary"' : '') + ' onclick="purFilter(\'' + f[0] + '\')">' + f[1] + '</button>';
+        }).join(' ');
+        return purForm(d) + '<section class="card wide"><h1>Purchase requests</h1><p class="pfilter">' + filters + '</p><div id="pur-list">' + purList() + '</div></section>' +
+          purOrdering(d) + purBudget(d) + purReimb(d);
+      });
+    }
+  };
+</script>

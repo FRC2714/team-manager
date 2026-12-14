@@ -61,6 +61,12 @@
   .ktile.in { background: #e6f4ea; border-color: var(--ok); } .ktile.out { background: #f3f3f3; }
   .ksearch { font: inherit; font-size: 18px; padding: 10px 12px; width: 100%; max-width: 420px; border: 1px solid var(--line); border-radius: 6px; }
   .kmsg { font-size: 18px; font-weight: 600; color: var(--ok); min-height: 1.4em; }
+  .plist .prow { cursor: pointer; } .plist .prow:hover td { background: #fafafa; }
+  .plist tr.detail > td { background: #fcfcfa; padding: 10px 14px 14px; }
+  table.kv th { width: 140px; font-weight: 600; color: var(--muted); }
+  tr.warn td { background: #fff8e1; } tr.over td { background: #fdecea; }
+  .bamt { width: 100px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; }
+  details > summary { cursor: pointer; }
   @media print {
     #nav, header.top, .noprint, #who { display: none !important; }
     body, main { background: #fff; margin: 0; max-width: none; }
