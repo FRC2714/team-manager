@@ -22,8 +22,12 @@ function offboarding() {
     });
     rem_weekly_('retention_week', 'MON 05:00', function () {
       var due = retentionList(db_all('People'), ofb_restrictedCounts_(), today).filter(function (r) { return r.due; });
-      if (due.length) staff_email_(staff_managerEmails_(), '[Team Manager] Private records to delete (' + due.length + ')',
-        due.length + (due.length === 1 ? ' person' : ' people') + ' left more than ' + RETENTION_DAYS + ' days ago and still have medical or insurance records on file. Delete them here: ' + mem_appUrl_() + '#season');
+      if (due.length) staff_email_(staff_managerEmails_(), '[Team Manager] Private records to delete (' + due.length + ')', {
+        audience: 'staff', title: 'Private records to delete',
+        blocks: [{ callout: due.length + (due.length === 1 ? ' person' : ' people') + ' left more than ' + RETENTION_DAYS + ' days ago and still ' + (due.length === 1 ? 'has' : 'have') + ' medical or insurance records on file.', tone: 'warn' }],
+        intro: 'Team policy is to delete these ' + RETENTION_DAYS + ' days after someone leaves. The Season page lists who they are.',
+        button: { label: 'Open the Season page', path: '#season' }
+      });
     });
   }, { lock: false });
 }

@@ -141,8 +141,16 @@ function trip_build_(t, people, actor) {
     } catch (e) { failed.push(staff_name_(c)); console.warn('packet share ' + t.trip_id + ': ' + e.message); }
   });
   mailed.forEach(function (email) {
-    staff_email_([email], 'BBQ Robotics: emergency packet for ' + t.name, 'The emergency packet for ' + t.name + ' (' + clean.start_date + ' to ' + clean.end_date + ') is ready:\n' + link +
-      '\n\nOpen it with this Google account. It is confidential and for this trip\'s chaperones only. Access ends ' + TRIP_EXPIRE_HOURS + ' hours after the trip.\n\nDuring the trip you can also open each student\'s card: ' + mem_appUrl_() + '#emergency');
+    staff_email_([email], 'BBQ Robotics: emergency packet for ' + t.name, {
+      title: 'Emergency packet for ' + t.name,
+      intro: 'The emergency packet for this trip is ready. Open it with this Google account.',
+      blocks: [
+        { rows: [['Trip', t.name], ['Dates', emailDate(clean.start_date) + ' to ' + emailDate(clean.end_date)], ['Access ends', TRIP_EXPIRE_HOURS + ' hours after the trip']] },
+        { callout: 'It is confidential and for this trip\'s chaperones only. Please do not forward or download it.', tone: 'warn' }
+      ],
+      button: { label: 'Open the packet', url: link },
+      note: 'During the trip you can also open each student\'s card in the team app: ' + mem_appUrl_() + '#emergency'
+    });
   });
   var error = failed.length ? 'Could not share the packet with: ' + failed.join(', ') + '. They can use Emergency cards in the app during the trip.' : '';
   if (error) db_withLock(function () { db_update('Trips', t.trip_id, { packet_error: error }, actor); });

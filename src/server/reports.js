@@ -59,7 +59,11 @@ function api_export(sessionId, kind) {
       subject = 'Purchases';
       file = Utilities.newBlob(purchasesHtml(ps, pur_names_(), season), 'text/html', 'purchases').getAs('application/pdf').setName('purchases-' + season + '.pdf');
     } else throw new Error('USER: Unknown export.');
-    staff_email_([access.email], 'BBQ Robotics: ' + subject + ', season ' + season, subject + ' for the ' + season + ' season is attached.' + (kind === 'contacts' ? ' It has family contact details: delete it when you are done.' : ''), [file]);
+    staff_email_([access.email], 'BBQ Robotics: ' + subject + ', season ' + season, {
+      audience: 'staff', title: subject + ', season ' + season,
+      intro: 'The file you asked for is attached.',
+      blocks: [kind === 'contacts' ? { callout: 'It has family contact details. Please delete it when you are done.', tone: 'warn' } : null]
+    }, [file]);
     return { to: access.email };
   });
 }

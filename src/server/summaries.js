@@ -36,7 +36,7 @@ function sum_team_(now, events, byId) {
       db_insert('WeeklySummaries', { kind: 'team', channel_id: channel, message_id: msg.id, window_start: win.startYmd, window_end: win.endYmd,
         shown_snapshot: JSON.stringify(shown), thread_message_id: thread ? thread.id : '' }, 'system:weeklySummaries');
     });
-    sum_email_(header, body, infoText);
+    sum_email_(header, shown, info);
     return 1;
   }
   // Edit in place until the window ends.
@@ -61,15 +61,21 @@ function sum_team_(now, events, byId) {
   return 0;
 }
 
-function sum_email_(header, body, infoText) {
+// shown: summaryItem rows for team events; info: informational events.
+function sum_email_(header, shown, info) {
   if (String(cfg_get('summary_email_parents', 'off')).toLowerCase() !== 'on') return; // Discord only until a manager turns this on
   var to = cfg_get('group_parents', '');
   if (!to) return;
-  var url = mem_appUrl_();
-  MailApp.sendEmail({
-    to: to, subject: 'BBQ Robotics: ' + sum_plain_(header),
-    body: sum_plain_(header) + '\n\n' + sum_plain_(body) + (infoText ? '\n\n' + sum_plain_(infoText) : '') +
-      '\n\nRSVP for your student and sign up for meals: ' + url + '#calendar'
+  var title = sum_plain_(header);
+  var ev = function (s) { return { when: s.when, title: String(s.title || '').replace(/\s*\[(MEALS|OPTIONAL)\]/gi, ''), place: s.location }; };
+  mail_send_(to, 'BBQ Robotics: ' + title, {
+    title: title.replace(/\s*\(.*\)$/, ''),
+    intro: (/\((.*)\)$/.exec(title) || [])[1] || '',
+    blocks: [
+      shown.length ? { heading: 'Team events', events: shown.map(ev) } : { callout: 'No team events this week.', tone: 'info' },
+      info.length ? { heading: 'Also this week', events: info.map(function (e) { return ev(summaryItem(e, TEAM_TZ)); }) } : null
+    ],
+    button: { label: 'RSVP and sign up for meals', path: '#calendar' }
   });
 }
 
