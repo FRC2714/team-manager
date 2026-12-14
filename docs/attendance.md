@@ -16,7 +16,7 @@ Nothing here posts to Discord until both are true: `DISCORD_BOT_TOKEN` is in Scr
 **Linking Discord accounts:** each student and mentor clicks **Connect Discord** on their profile (Discord OAuth, identify only). Managers can also click **Link Discord accounts by username** on the Attendance page, which matches Discord members to the usernames families typed at registration. People not linked show as "(not linked)" in reports and their reactions cannot count.
 
 **Weekly summaries (`weeklySummaries`, hourly, acts when due):**
-- Team: `weekly_summary_time` (Sunday noon) to #announcements, covering the next 7 days. Informational events go in a thread reply. During the week the post is edited in place: changed events are struck through with the new line below "(updated: ...)", cancelled ones are marked, new ones are added with **New**. The same summary is emailed to `group_parents` when it is first posted.
+- Team: `weekly_summary_time` (Sunday noon) to #announcements, covering the next 7 days. Informational events go in a thread reply. During the week the post is edited in place: changed events are struck through with the new line below "(updated: ...)", cancelled ones are marked, new ones are added with **New**. When `summary_email_parents` is on (off by default), the same summary is also emailed to `group_parents` when it is first posted.
 - Mentor: `mentor_summary_time` to #mentors, 14 days, all three calendars. Not edited.
 - A missed run catches up on the next hourly run that week.
 

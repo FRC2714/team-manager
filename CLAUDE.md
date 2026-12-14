@@ -364,6 +364,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | discord_channel_mentors | (mentors channel id) |
 | discord_channel_attendance_report | (attendance-report channel id) |
 | discord_channel_compliance_alerts | (compliance-alerts channel id) |
+| summary_email_parents | on or off (default off). When on, the team weekly summary is also emailed to parents@ |
 | discord_relay_url | https://team2714-discord-relay.manager-33d.workers.dev (blank = call Discord directly) |
 | discord_posting | on or off. Scheduled Discord posts (check-ins, summaries, reports) run only when on, so ChronicleBot can be switched over on a chosen day |
 | discord_channel_fab | (create #fab or pick an existing channel; ask) |

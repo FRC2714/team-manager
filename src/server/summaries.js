@@ -62,6 +62,7 @@ function sum_team_(now, events, byId) {
 }
 
 function sum_email_(header, body, infoText) {
+  if (String(cfg_get('summary_email_parents', 'off')).toLowerCase() !== 'on') return; // Discord only until a manager turns this on
   var to = cfg_get('group_parents', '');
   if (!to) return;
   var url = mem_appUrl_();
