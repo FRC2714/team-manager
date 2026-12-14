@@ -24,7 +24,7 @@
           $('imp-status').textContent = '';
           show(r);
           $('imp-preview').disabled = false;
-          $('imp-go').disabled = r.imported || !r.counts.students;
+          $('imp-go').disabled = r.imported || !(r.counts.students || r.counts.updated);
           if (r.imported) $('imp-text').value = '';
         }).catch(function (e) { $('imp-preview').disabled = false; $('imp-status').textContent = e.message; });
       }
