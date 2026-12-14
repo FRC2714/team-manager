@@ -20,7 +20,7 @@ test('full card: contacts, medical, insurance, valid consent, no warnings', () =
     { medical_authorization: 'TRUE', travel_consent: true, expires_on: '2027-08-01', guardian_name: 'Pat Lee' }, 2027, NOW);
   assert.equal(card.name, 'Annie Lee'); assert.equal(card.legal_name, 'Ann Lee');
   assert.deepEqual(card.contacts, [{ name: 'Pat Lee', relation: 'Mother', phone: '(512) 555-0000', tel: 'tel:+15125550000' }]);
-  assert.equal(card.medical.allergies, 'Peanuts'); assert.equal(card.medical.medications, 'None listed');
+  assert.equal(card.medical.allergies, 'Peanuts'); assert.equal(card.medical.medications, 'Not provided');
   assert.equal(card.insurance.has_card_photo, true);
   assert.equal(card.consent.valid, true); assert.equal(card.consent.expires_on, '2027-08-01');
   assert.deepEqual(card.warnings, []);

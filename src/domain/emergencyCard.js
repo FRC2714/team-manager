@@ -54,8 +54,8 @@ function emergencyCard(student, guardians, emergency, insurance, consent, season
     grad_year: student.grad_year || '', photo_url: ecStr_(student.photo_url),
     contacts: contacts,
     medical: {
-      allergies: ecStr_(e.allergies) || 'None listed', medications: ecStr_(e.medications) || 'None listed',
-      conditions: ecStr_(e.conditions) || 'None listed', physician: ecStr_(e.physician), preferred_hospital: ecStr_(e.preferred_hospital)
+      allergies: ecStr_(e.allergies) || 'Not provided', medications: ecStr_(e.medications) || 'Not provided',
+      conditions: ecStr_(e.conditions) || 'Not provided', physician: ecStr_(e.physician), preferred_hospital: ecStr_(e.preferred_hospital)
     },
     insurance: ins ? { carrier: ecStr_(ins.carrier), policy_holder: ecStr_(ins.policy_holder), member_id: ecStr_(ins.member_id),
       group_number: ecStr_(ins.group_number), has_card_photo: !!(ecStr_(ins.card_front_link) || ecStr_(ins.card_back_link)) } : null,
