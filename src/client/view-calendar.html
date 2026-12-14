@@ -4,6 +4,8 @@
   var CAL_TZ = { timeZone: 'America/Chicago' };
   var cal = { byId: {}, view: 'list', role: 'all', month: '', events: [] };
   function calIndex(events) { events.forEach(function (e) { cal.byId[e.event_id] = e; calIndex(e.days || []); }); }
+  // What this person may do on events. The home page calls this too, since it shows the same event cards.
+  function calAllow(d) { state.calIsFamily = d.isFamily; cal.canAddSlots = d.canAddSlots; cal.canConfirm = d.canConfirm; cal.driverUntil = d.driverUntil; }
   function calFmt(iso, o) { return new Date(iso).toLocaleString('en-US', Object.assign({}, CAL_TZ, o)); }
   // All-day events end at midnight after the last day, so step back an hour to land on it.
   function calLastDay(e) { return e.date ? new Date(new Date(e.end).getTime() - 3600000).toISOString() : e.end; }
@@ -35,9 +37,47 @@
     return '<div class="meal"><span><strong>Team meal</strong> ' + (m.provider ? 'from the ' + esc(m.provider) : 'still needs a family') +
       '<small>' + m.headcount + ' coming so far' + (m.note ? ' (' + esc(m.note) + ')' : '') + '</small></span>' + action + '</div>';
   }
+  // Rides, chaperones, volunteers and shop supervision. Every button closes an open event window, saves and redraws.
+  function calDo(promise, msg) { document.querySelectorAll('dialog').forEach(function (d) { d.close(); }); return act(promise, msg); }
+  function calTake(id, take, type) { calDo(api('api_slotTake', id, take), !take ? 'Signup removed' : type === 'chaperone' ? 'Thank you! A manager will confirm you' : 'Thank you! You are signed up'); }
+  function calSeat(id, pid, take) { calDo(api('api_rideSeat', id, pid, take), take ? 'Seat saved' : 'Seat given up'); }
+  function calSlotRemove(id) {
+    document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
+    uiConfirm('Remove this signup?', 'Anyone signed up for it, or riding in that car, loses their spot. Let them know.', 'Remove', true).then(function (ok) { if (ok) act(api('api_slotRemove', id), 'Removed'); });
+  }
+  function calAddSlot(eventId) {
+    document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
+    uiEdit({ title: 'Ask for help', ok: 'Add', text: cal.byId[eventId].title, fields: [{ name: 'type', label: 'What do you need?', type: 'select', options: [['volunteer', 'Volunteers'], ['chaperone', 'Chaperones (screened adults)'], ['shop_supervision', 'Shop supervision (screened adults)']] },
+      { name: 'label', label: 'Describe it (optional)', placeholder: 'Drive the trailer' }, { name: 'count', label: 'How many people?', type: 'number', min: 1, value: 1, required: true }] }, function (v) { return api('api_slotAdd', eventId, v.type, v.label, v.count); }, 'Added to the calendar');
+  }
+  function calOffer(eventId) {
+    document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
+    uiEdit({ title: 'Offer a ride', ok: 'Offer', text: cal.byId[eventId].title, fields: [{ name: 'seats', label: 'How many riders can you take?', type: 'number', min: 1, value: 3, required: true }, { name: 'notes', label: 'When and where do you leave?', required: true, placeholder: 'Shop parking lot, 6:30 am' }] }, function (v) { return api('api_rideOffer', eventId, v.seats, v.notes); }, 'Thank you! Families can now take seats');
+  }
+  function calSlotsHtml(e) {
+    var over = new Date(e.end).getTime() < Date.now(), eid = esc(e.event_id), slots = e.slots || [], ymd = ymdTeam(e.start);
+    var remove = function (s) { return s.canRemove && !over ? '<button type="button" class="icon-btn" aria-label="Remove ' + esc(s.label) + '" onclick="calSlotRemove(\'' + esc(s.slot_id) + '\')">' + icon('x') + '</button>' : ''; };
+    var html = slots.map(function (s) {
+      var id = esc(s.slot_id), acts = '', sub = '';
+      if (s.type === 'ride') {
+        sub = (s.left ? s.left + (s.left === 1 ? ' seat left' : ' seats left') : 'Full') + (s.notes ? '. ' + s.notes : '') + (s.riders.length ? '. Riders: ' + s.riders.join(', ') : '');
+        acts = over ? '' : s.kids.filter(function (k) { return k.riding || s.left; }).map(function (k) { return '<button type="button" onclick="calSeat(\'' + id + '\', \'' + esc(k.person_id) + '\', ' + !k.riding + ')">' + (k.riding ? 'Give up ' : 'Seat for ') + esc(k.name.split(' ')[0]) + '</button>'; }).join('');
+      } else {
+        sub = s.taken ? (s.mine ? 'You are signed up' : s.name) + (s.status === 'pending' ? ', waiting for a manager to confirm' : '') : s.blocked || 'Still open';
+        if (!over && !s.taken && !s.blocked) acts = '<button type="button" class="primary" onclick="calTake(\'' + id + '\', true, \'' + esc(s.type) + '\')">Sign up</button>';
+        if (!over && s.taken && s.status === 'pending' && cal.canConfirm) acts += '<button type="button" class="primary" onclick="calDo(api(\'api_chaperoneConfirm\', \'' + id + '\'), \'Confirmed. They can open emergency cards during the event\')">Confirm</button>';
+        if (!over && s.taken && (s.mine || cal.canConfirm)) acts += '<button type="button" onclick="calTake(\'' + id + '\', false)">Withdraw</button>';
+      }
+      return '<div class="meal"><span><strong>' + esc(s.type === 'ride' ? 'Ride with ' + s.name : s.label) + '</strong><small>' + esc(sub) + '</small></span>' + acts + remove(s) + '</div>';
+    }).join('');
+    if (over) return html;
+    var mineRide = slots.some(function (s) { return s.type === 'ride' && s.mine; });
+    var add = (cal.driverUntil && cal.driverUntil >= ymd && !mineRide && e.calendar_role === 'team_meeting' ? '<button type="button" class="link" onclick="calOffer(\'' + eid + '\')">Offer a ride</button>' : '') + (cal.canAddSlots ? '<button type="button" class="link" onclick="calAddSlot(\'' + eid + '\')">Ask for help</button>' : '');
+    return html + (add ? '<div class="actions">' + add + '</div>' : '');
+  }
   function calEventBody(e) {
     if (e.status === 'cancelled') return '';
-    return calRsvpHtml(e) + calMealHtml(e) + (e.days || []).map(function (c) { return '<div class="calday"><strong>' + esc(calWhen(c)) + '</strong>' + calRsvpHtml(c) + calMealHtml(c) + '</div>'; }).join('');
+    return calRsvpHtml(e) + calMealHtml(e) + calSlotsHtml(e) + (e.days || []).map(function (c) { return '<div class="calday"><strong>' + esc(calWhen(c)) + '</strong>' + calRsvpHtml(c) + calMealHtml(c) + calSlotsHtml(c) + '</div>'; }).join('');
   }
   function calDetails(e) {
     return (e.description ? '<p class="pre">' + esc(e.description) + '</p>' : '') + (e.link ? '<p><a href="' + esc(e.link) + '" target="_blank" rel="noopener">Open in Google Calendar</a></p>' : '');
@@ -123,7 +163,7 @@
     keep: true,
     render: function () {
       return api('api_calendar').then(function (d) {
-        state.calIsFamily = d.isFamily;
+        calAllow(d);
         cal.events = d.events; calIndex(d.events);
         return uiHead('Calendar', 'The next 60 days.' + (d.canRsvp ? ' Discord reactions count as answers too; the latest one wins.' : ''), '<div id="cal-tools" class="actions"></div>') + '<div id="cal-body" class="stack"></div>';
       });

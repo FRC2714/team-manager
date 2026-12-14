@@ -64,4 +64,12 @@ function atTime(ymd, hhmm, tz) {
   return tzDate(p.y, p.m, p.d, +t[1], +t[2], tz || TEAM_TZ);
 }
 
-if (typeof module !== 'undefined') module.exports = { TEAM_TZ, tzParts, tzDate, ymdParse, ymdFormat, ymdAddDays, ymdDiffDays, ymdOf, atTime };
+// A cell that holds a date, typed as text or turned into a date by Sheets -> 'YYYY-MM-DD', or ''.
+function toYmd(v) {
+  if (!v) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(v).trim())) return String(v).trim();
+  var d = Object.prototype.toString.call(v) === '[object Date]' ? v : new Date(v);
+  return isNaN(d.getTime()) ? '' : ymdOf(d, TEAM_TZ);
+}
+
+if (typeof module !== 'undefined') module.exports = { TEAM_TZ, tzParts, tzDate, ymdParse, ymdFormat, ymdAddDays, ymdDiffDays, ymdOf, atTime, toYmd };

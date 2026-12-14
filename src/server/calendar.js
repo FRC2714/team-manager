@@ -142,7 +142,13 @@ function api_calendar(sessionId) {
     var att = {};
     db_all('Attendance').forEach(function (a) { (att[a.event_id] = att[a.event_id] || []).push(a); });
     var meals = {};
-    db_where('Signups', function (s) { return s.slot_type === 'meal'; }).forEach(function (s) { meals[s.event_id] = s; });
+    var slots = {};
+    db_all('Signups').forEach(function (s) {
+      if (s.slot_type === 'meal') meals[s.event_id] = s; else (slots[s.event_id] = slots[s.event_id] || []).push(s);
+    });
+    var byId = {};
+    people.forEach(function (p) { byId[p.person_id] = p; });
+    var viewer = sgn_viewer_(access, byId, targets, now);
     var hhNames = {};
     db_all('Households').forEach(function (h) {
       var g = people.filter(function (p) { return p.person_id === h.primary_guardian_id; })[0];
@@ -174,7 +180,8 @@ function api_calendar(sessionId) {
           var a = mine.filter(function (x) { return x.person_id === p.person_id; })[0];
           return { person_id: p.person_id, name: mem_name_(p).trim(), rsvp: a ? a.rsvp : 'no_response' };
         }) : [],
-        meal: mealInfo(e)
+        meal: mealInfo(e),
+        slots: e.status === 'cancelled' ? [] : (slots[e.event_id] || []).map(function (s) { return slotView(s, viewer, byId, toYmd(t.start)); })
       };
     }
     var out = rows.map(function (e) {
@@ -183,7 +190,7 @@ function api_calendar(sessionId) {
         .sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); }).map(shape);
       return o;
     }).sort(function (a, b) { return a.start.localeCompare(b.start); });
-    return { events: out, canRsvp: targets.length > 0, isFamily: (access.householdIds || []).length > 0 };
+    return { events: out, canRsvp: targets.length > 0, isFamily: (access.householdIds || []).length > 0, canAddSlots: viewer.staff, driverUntil: viewer.driverUntil, canConfirm: viewer.manager };
   });
 }
 

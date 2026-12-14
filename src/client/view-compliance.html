@@ -1,0 +1,35 @@
+<script>
+  // Youth protection findings (managers): what the nightly sweep found, and closing each with a written reason.
+  function cmpClose(id) {
+    uiEdit({ title: 'Close this finding', ok: 'Close finding', fields: [
+      { name: 'how', label: 'What happened?', type: 'select', value: 'resolved', options: [['resolved', 'Resolved: it has been fixed'], ['acknowledged', 'Acknowledged: known and accepted']], hint: 'A resolved finding comes back if the next sweep still sees it. An acknowledged one stays quiet.' },
+      { name: 'reason', label: 'Reason', type: 'textarea', required: true, hint: 'This is kept as the record.' }] },
+      function (v) { return api('api_findingClose', id, v.how, v.reason); }, 'Finding closed');
+  }
+  function cmpRun(btn) {
+    btn.disabled = true; btn.textContent = 'Checking…';
+    api('api_complianceRun').then(function (r) { toast(r.error ? r.error : r.added + ' new, ' + r.closed + ' cleared', r.error ? 'bad' : 'ok'); return refresh(); }).catch(function (e) { btn.disabled = false; btn.textContent = 'Check now'; toastError(e); });
+  }
+  function cmpRows(list, canClose) {
+    var by = {}, order = [];
+    list.forEach(function (f) { if (!by[f.label]) { by[f.label] = []; order.push(f.label); } by[f.label].push(f); });
+    return order.map(function (l) {
+      return '<section class="card"><h2>' + esc(l) + ' (' + by[l].length + ')</h2><div class="rows">' + by[l].map(function (f) {
+        return '<div class="row wrap"><span class="grow"><strong>' + (f.person_id ? '<a href="#profile/' + esc(f.person_id) + '">' + esc(f.subject) + '</a>' : esc(f.subject)) + '</strong><small>' + esc(f.details) + '</small><small>Since ' + esc(niceDate(f.first_seen)) + (f.close_reason ? '. ' + esc(words(f.status)) + ': ' + esc(f.close_reason) : '') + '</small></span>' +
+          (canClose ? '<button type="button" onclick="cmpClose(\'' + esc(f.finding_id) + '\')">Close</button>' : '') + '</div>';
+      }).join('') + '</div></section>';
+    }).join('');
+  }
+  VIEWS.compliance = {
+    render: function () {
+      return api('api_compliance').then(function (d) {
+        var at = d.last.at ? new Date(d.last.at).toLocaleString('en-US', { timeZone: 'America/Chicago', dateStyle: 'medium', timeStyle: 'short' }) : 'never';
+        return uiHead('Youth protection', 'Checked every night. It looks at the roster and at Discord members, roles and channel access, never at direct messages. Last check: ' + at + '.', '<button type="button" onclick="cmpRun(this)">Check now</button>') +
+          (d.last.error ? '<p class="note bad">The last check was incomplete. ' + esc(d.last.error) + '</p>' : '') +
+          (d.open.length ? cmpRows(d.open, true) : '<section class="card">' + uiEmpty('check', 'Nothing open', d.last.at ? 'The last check found no new problems.' : 'Click Check now to run the first check.') + '</section>') +
+          (d.acknowledged.length ? '<details class="card"><summary>Acknowledged (' + d.acknowledged.length + ')</summary>' + cmpRows(d.acknowledged, true) + '</details>' : '') +
+          (d.closed.length ? '<details class="card"><summary>Closed (' + d.closed.length + ')</summary>' + cmpRows(d.closed, false) + '</details>' : '');
+      });
+    }
+  };
+</script>

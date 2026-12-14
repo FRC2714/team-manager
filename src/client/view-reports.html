@@ -1,0 +1,52 @@
+<script>
+  // Managers: season totals and exports (#reports), and matching bank deposits to dues (#reports/deposits).
+  var dep = { d: null };
+  function emailExport(kind) { api('api_export', kind).then(function (r) { toast('Sent to ' + r.to); }).catch(toastError); }
+  function repContacts() { uiConfirm('Email the contact list?', 'It has every family’s phone numbers and emails, and goes only to your address. Do not post it or forward it.', 'Email it to me').then(function (ok) { if (ok) emailExport('contacts'); }); }
+  function repPage(d) {
+    var set = Object.keys(d.rules).length, earned = d.rows.filter(function (r) { return r.gaps && !r.gaps.length; }).length;
+    return '<section class="card"><h2>Email me a file</h2><div class="actions"><button type="button" onclick="emailExport(\'season\')">Season report</button><button type="button" onclick="emailExport(\'attendance\')">Full attendance</button><button type="button" onclick="repContacts()">Contact list</button><button type="button" onclick="emailExport(\'purchases_pdf\')">Purchases PDF</button></div></section>' +
+      (d.rulesUnknown.length ? '<p class="note bad">lettering_rules has parts that could not be read: ' + esc(d.rulesUnknown.join(', ')) + '. Write it like “attendance 75, hours 100, outreach 10”.</p>' : '') +
+      (set ? '' : '<p class="note">To see who has earned a letter, fill in lettering_rules in Settings, like “attendance 75, hours 100, outreach 10”.</p>') +
+      '<section class="card flush"><div class="card-head" style="padding-bottom:14px"><h2>This season</h2>' + (set ? '<span class="muted">' + earned + ' have earned a letter</span>' : '') + '</div><div class="scroll"><table class="tall"><thead><tr><th>Name</th><th>Attended</th><th>Required meetings</th><th>Hours</th><th>Outreach</th>' + (set ? '<th>Lettering</th>' : '') + '</tr></thead><tbody>' +
+      d.rows.map(function (r) {
+        return '<tr><td><a href="#profile/' + esc(r.person_id) + '"><strong>' + esc(r.name) + '</strong></a><br><small class="muted">' + esc(r.type === 'mentor' ? 'Mentor' : r.subteam) + '</small></td><td>' + r.attended + ' of ' + r.tracked + '</td><td>' + (r.pct == null ? '' : r.pct + '%') + '</td><td>' + r.hours + '</td><td>' + r.outreach + '</td>' +
+          (set ? '<td>' + (!r.gaps ? '' : r.gaps.length ? '<span class="muted">' + esc(r.gaps.join(', ')) + '</span>' : uiPill('Earned', 'ok')) + '</td>' : '') + '</tr>';
+      }).join('') + '</tbody></table></div></section>';
+  }
+  function depImport() {
+    var text = $('dep-text').value, f = $('dep-file').files[0];
+    var go = function (t) { api('api_depositsImport', t).then(function (r) { toast(r.added + ' new deposits' + (r.known ? ', ' + r.known + ' already here' : '') + (r.skipped ? ', ' + r.skipped + ' lines skipped' : '')); return refresh(); }).catch(toastError); };
+    if (f) return f.text().then(go);
+    if (!text.trim()) return toast('Paste the export or choose the file first.', 'bad');
+    go(text);
+  }
+  function depDo(id, what, dues) { act(api('api_depositDecide', id, what, dues || ''), what === 'match' ? 'Added to their dues' : what === 'undo' ? 'Put back' : 'Set aside'); }
+  function depPick(id) {
+    var x = dep.d.open.filter(function (d) { return d.deposit_id === id; })[0];
+    uiEdit({ title: 'Whose dues is this?', text: recMoney(x.amount) + ' on ' + niceDate(x.date) + '. ' + x.description, ok: 'Add to their dues', fields: [{ name: 'id', label: 'Student', type: 'select', options: dep.d.dues.map(function (d) { return [d.dues_id, d.name + ' (' + recMoney(d.balance) + ' owed)']; }) }] },
+      function (v) { return api('api_depositDecide', id, 'match', v.id); }, 'Added to their dues');
+  }
+  function depPage(d) {
+    return '<section class="card"><h2>Bring in deposits</h2><p class="muted">In QuickBooks or at the bank, export the account’s transactions as CSV. Choose the file or paste it. Bringing in the same export twice is fine.</p><input type="file" id="dep-file" accept=".csv,text/csv" aria-label="CSV file"><label class="field"><span>Or paste it</span><textarea id="dep-text" rows="3"></textarea></label><div class="actions"><button type="button" class="primary" onclick="depImport()">Bring in</button></div></section>' +
+      '<section class="card"><h2>To match (' + d.open.length + ')</h2>' + (d.open.length ? '<div class="rows">' + d.open.map(function (x) {
+        var id = esc(x.deposit_id);
+        return '<div class="row wrap"><span class="grow"><strong>' + esc(recMoney(x.amount)) + '</strong> ' + esc(x.description) + '<small>' + esc(niceDate(x.date)) + '</small></span><span class="actions">' + x.suggestions.map(function (s, i) {
+          return '<button type="button"' + (i ? '' : ' class="primary"') + ' title="' + esc(s.why) + '" onclick="depDo(\'' + id + '\', \'match\', \'' + esc(s.dues_id) + '\')">' + esc(s.name) + ' (' + esc(s.why) + ')</button>';
+        }).join('') + (d.dues.length ? '<button type="button" onclick="depPick(\'' + id + '\')">Choose</button>' : '') + '<button type="button" onclick="depDo(\'' + id + '\', \'ignore\')">Not dues</button></span></div>';
+      }).join('') + '</div>' : '<p class="muted">Nothing is waiting.</p>') + '</section>' +
+      (d.done.length ? '<details class="card"><summary>Handled (' + d.done.length + ')</summary><div class="rows">' + d.done.map(function (x) {
+        return '<div class="row wrap"><span class="grow"><strong>' + esc(recMoney(x.amount)) + '</strong> ' + esc(x.description) + '<small>' + esc(niceDate(x.date)) + (x.name ? ' · ' + esc(x.name) : '') + '</small></span>' + uiPill(x.status === 'matched' ? 'Dues' : 'Not dues', x.status === 'matched' ? 'ok' : '') + '<button type="button" onclick="depDo(\'' + esc(x.deposit_id) + '\', \'undo\')">Undo</button></div>';
+      }).join('') + '</div></details>' : '');
+  }
+  VIEWS.reports = {
+    render: function (arg) {
+      var money = arg === 'deposits';
+      return api(money ? 'api_deposits' : 'api_reports').then(function (d) {
+        if (money) dep.d = d;
+        return uiHead('Reports', money ? 'Match bank deposits to the dues they pay. Nothing is counted until you click.' : 'Attendance, hours and outreach so far in the ' + d.season + ' season. Files are emailed only to you.') +
+          uiTabs([['season', 'Season', '#reports'], ['deposits', 'Dues deposits', '#reports/deposits']], money ? 'deposits' : 'season', 'Section') + (money ? depPage(d) : repPage(d));
+      });
+    }
+  };
+</script>

@@ -104,6 +104,7 @@ function api_purchaseAction(sessionId, reqId, action, fields) {
       if (action === 'order' && fields.personal) {
         db_insert('Reimbursements', { person_id: plan.patch.card_holder_id, req_id: reqId, amount: plan.patch.total }, access.email);
       }
+      if (action === 'receive' && fields && fields.stock) inv_addPurchase_(p, fields.bin, access.email);
       pur_notifyRequester_(p, action, plan.comment);
     });
     return result;

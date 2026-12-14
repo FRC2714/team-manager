@@ -10,6 +10,12 @@ function home_person_(d) {
     needsDiscord: !!d.canLinkDiscord && !d.discordLinked };
 }
 
+function home_pendingChaperones_() {
+  var on = {}, now = Date.now();
+  db_all('Events').forEach(function (e) { if (e.status !== 'cancelled' && eventTiming(e, TEAM_TZ).end.getTime() > now) on[e.event_id] = true; });
+  return db_where('Signups', function (s) { return s.slot_type === 'chaperone' && s.status === 'pending' && on[s.event_id]; }).length;
+}
+
 function api_home(sessionId) {
   return api_wrap_(function () {
     var access = auth_require(sessionId);
@@ -18,7 +24,8 @@ function api_home(sessionId) {
     var calendar = home_part_(api_calendar(sessionId));
     var me = home_part_(api_profile(sessionId, ''));
     var out = { needsRegistration: !!(me && me.needsRegistration), me: me && me.person ? home_person_(me) : null, students: [],
-      events: calendar ? homeUpcoming(calendar.events, Date.now(), 5) : [], isFamily: !!(calendar && calendar.isFamily), readiness: null };
+      events: calendar ? homeUpcoming(calendar.events, Date.now(), 5) : [], isFamily: !!(calendar && calendar.isFamily), readiness: null,
+      canAddSlots: !!(calendar && calendar.canAddSlots), canConfirm: !!(calendar && calendar.canConfirm), driverUntil: calendar ? calendar.driverUntil : '' };
     if (me && me.person && me.person.type === 'parent') {
       out.students = (me.family || []).filter(function (m) { return m.type === 'student'; })
         .map(function (m) { return home_part_(api_profile(sessionId, m.person_id)); })
@@ -28,6 +35,8 @@ function api_home(sessionId) {
       purchases: has(PUR_VIEW_ROLES_) ? home_part_(api_purchases(sessionId)) : null,
       fab: has(FAB_ROLES_) ? home_part_(api_fab(sessionId)) : null,
       provisioning: manager ? home_part_(api_provisioning(sessionId)) : null,
+      findings: manager ? db_where('Findings', function (f) { return f.status === 'open'; }).length : 0,
+      chaperones: manager ? home_pendingChaperones_() : 0,
       posts: manager ? home_part_(api_checkinPosts(sessionId)) : null
     });
     if (canViewReadiness(access)) {

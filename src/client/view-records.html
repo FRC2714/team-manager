@@ -1,0 +1,63 @@
+<script>
+  // Records staff mark by hand: #records (dues and FIRST consent) and #records/adults (screening and drivers).
+  var rec = { d: null };
+  function recFind(list, id) { return list.filter(function (x) { return x.person_id === id; })[0]; }
+  function recMoney(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+  function recDues(id) {
+    var s = recFind(rec.d.students, id), d = s.dues || { amount_due: rec.d.duesAmount, amount_paid: 0, method: '', paid_date: '', scholarship: '' };
+    uiEdit({ title: 'Dues: ' + s.name, fields: [
+      { name: 'amount_due', label: 'Amount due ($)', value: d.amount_due, required: true, disabled: !rec.d.manager },
+      { name: 'amount_paid', label: 'Paid so far ($)', value: d.amount_paid || d.amount_due, required: true },
+      { name: 'method', label: 'Paid by', type: 'select', value: d.method || 'zelle', options: [['zelle', 'Zelle'], ['check', 'Check'], ['other', 'Other']] },
+      { name: 'paid_date', label: 'Date paid', type: 'date', value: d.paid_date || rec.d.today }
+    ].concat(rec.d.manager ? [{ name: 'scholarship', label: 'Scholarship', type: 'select', value: d.scholarship, options: [['', 'None'], ['requested', 'Requested'], ['approved', 'Approved (nothing owed)'], ['declined', 'Declined']] }] : []) },
+      function (v) { return api('api_duesSave', id, v); }, 'Dues saved');
+  }
+  function recConsent(done) {
+    var ids = Array.prototype.map.call(document.querySelectorAll('.recchk:checked'), function (c) { return c.value; });
+    if (!ids.length) return toast('Tick at least one student.', 'bad');
+    act(api('api_firstConsent', ids, done), ids.length + (done ? ' marked as done' : ' cleared'));
+  }
+  function recAll(on) { document.querySelectorAll('.recchk').forEach(function (c) { c.checked = on; }); }
+  function recScreen(id) {
+    var a = recFind(rec.d.adults, id);
+    uiEdit({ title: 'Screening: ' + a.name, text: 'Copy both dates from the Youth Protection page on the FIRST dashboard.', fields: [
+      { name: 'completed', label: 'Completed', type: 'date', value: a.completed, required: true }, { name: 'expires', label: 'Expires', type: 'date', value: a.expires, required: true }] },
+      function (v) { return api('api_screeningSave', id, v); }, 'Screening saved');
+  }
+  function recDriver(id) {
+    var a = recFind(rec.d.adults, id);
+    uiEdit({ title: 'Driver: ' + a.name, text: 'Look at the driver’s license and insurance card, then enter whichever expires first. Leave it blank to stop them from offering rides.', fields: [{ name: 'until', label: 'Good through', type: 'date', value: a.driver_until }] },
+      function (v) { return api('api_driverSave', id, v.until); }, 'Driver saved');
+  }
+  function recStudents(d) {
+    var paid = d.students.filter(function (s) { return s.dues && s.dues.balance <= 0; }).length, consent = d.students.filter(function (s) { return s.first_consent; }).length;
+    var owed = d.students.reduce(function (n, s) { return n + (s.dues ? s.dues.balance : d.duesAmount); }, 0);
+    return '<section class="card"><div class="stats">' + uiStat('Dues settled', paid, 'of ' + d.students.length) + uiStat('Still owed', recMoney(owed)) + uiStat('FIRST consent', consent, 'of ' + d.students.length) + '</div></section>' +
+      '<section class="card flush"><div class="card-head" style="padding-bottom:14px"><h2>Students</h2>' + (d.manager ? '<div class="actions"><button type="button" onclick="recConsent(false)">Clear FIRST consent</button><button type="button" class="primary" onclick="recConsent(true)">Ticked: FIRST consent done</button></div>' : '') + '</div>' +
+      '<div class="scroll"><table class="tall"><thead><tr>' + (d.manager ? '<th><input type="checkbox" aria-label="Select all" onclick="recAll(this.checked)"></th>' : '') + '<th>Student</th><th>Dues</th><th>Paid</th><th>FIRST consent</th><th></th></tr></thead><tbody>' + d.students.map(function (s) {
+        var x = s.dues, tone = !x ? '' : x.balance <= 0 ? 'ok' : 'bad';
+        return '<tr>' + (d.manager ? '<td><input type="checkbox" class="recchk" value="' + esc(s.person_id) + '" aria-label="Select ' + esc(s.name) + '"></td>' : '') + '<td><a href="#profile/' + esc(s.person_id) + '"><strong>' + esc(s.name) + '</strong></a></td>' +
+          '<td>' + uiPill(!x ? 'Not set' : x.scholarship === 'approved' ? 'Scholarship' : x.balance <= 0 ? 'Paid' : recMoney(x.balance) + ' owed', tone) + (x && x.scholarship === 'requested' ? ' ' + uiPill('Scholarship requested', 'warn') : '') + '</td>' +
+          '<td class="muted">' + (x && x.amount_paid ? esc(recMoney(x.amount_paid) + ', ' + words(x.method) + ', ' + niceDate(x.paid_date)) : '') + '</td><td>' + uiPill(s.first_consent ? 'Done' : 'Missing', s.first_consent ? 'ok' : 'bad') + '</td>' +
+          '<td>' + (d.canEdit ? '<button type="button" onclick="recDues(\'' + esc(s.person_id) + '\')">Dues</button>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div></section>';
+  }
+  function recAdults(d) {
+    return '<section class="card flush"><div class="scroll"><table class="tall"><thead><tr><th>Adult</th><th>Youth Protection screening</th><th>Driver</th><th></th></tr></thead><tbody>' + d.adults.map(function (a) {
+      return '<tr><td><strong>' + esc(a.name) + '</strong><br><small class="muted">' + esc(words(a.type)) + '</small></td><td>' + (a.current ? uiPill('Current', 'ok') + ' <small class="muted">through ' + esc(a.expires) + '</small>' : uiPill(a.expires ? 'Expired' : 'None on file', a.type === 'mentor' ? 'bad' : '') + (a.expires ? ' <small class="muted">' + esc(a.expires) + '</small>' : '')) + '</td>' +
+        '<td>' + (a.driver_until >= d.today && a.driver_until ? uiPill('Confirmed', 'ok') + ' <small class="muted">through ' + esc(a.driver_until) + '</small>' : a.can_drive ? uiPill('Offered, not confirmed', 'warn') : '<span class="muted">No</span>') + '</td>' +
+        '<td><span class="actions"><button type="button" onclick="recScreen(\'' + esc(a.person_id) + '\')">Screening</button><button type="button" onclick="recDriver(\'' + esc(a.person_id) + '\')">Driver</button></span></td></tr>';
+    }).join('') + '</tbody></table></div></section>';
+  }
+  VIEWS.records = {
+    render: function (arg) {
+      return api('api_records').then(function (d) {
+        rec.d = d;
+        var tab = arg === 'adults' && d.manager ? 'adults' : 'students';
+        return uiHead('Records', tab === 'adults' ? 'Screening decides who can act as a mentor and who can chaperone. Driver checks decide who can offer rides.' : 'Dues and FIRST consent for the ' + d.season + ' season.') +
+          (d.manager ? uiTabs([['students', 'Dues and consent', '#records'], ['adults', 'Screening and drivers', '#records/adults']], tab, 'Records') : '') + (tab === 'adults' ? recAdults(d) : recStudents(d));
+      });
+    }
+  };
+</script>

@@ -62,6 +62,10 @@
     }
     if (action === 'cancel') return uiConfirm('Cancel this request?', p.item + ' will be taken off the list.', 'Cancel request', true).then(function (ok) { if (ok) purSave(id, action, {}, PUR_DONE[action]); });
     if (action === 'order') return purOrder(p, { order_date: ymdTeam(Date.now()), total: p.total });
+    if (action === 'receive') {
+      return uiDialog({ title: 'Received: ' + p.item, ok: 'Mark received', fields: [{ name: 'stock', label: 'Add it to inventory', type: 'checkbox', hint: 'Adds ' + p.qty + ' to the shop stock count.' }, { name: 'bin', label: 'Bin or shelf (optional)' }] })
+        .then(function (v) { if (v) purSave(id, action, v, PUR_DONE[action]); });
+    }
     if (action === 'close') return purReceipt(id);
     purSave(id, action, {}, PUR_DONE[action]);
   }
@@ -177,7 +181,7 @@
         if (pur.filter === 'approve' && !d.requests.some(function (p) { return purMatches(p, 'approve'); })) pur.filter = 'open';
         var side = purOrdering(d) + purBudget(d) + purReimb(d);
         var main = '<div class="stack"><div id="pur-tabs">' + purTabs() + '</div><section class="card flush" id="pur-list">' + purList() + '</section></div>';
-        return uiHead('Purchases', 'Every order is approved by a manager before it is placed.', (d.isManager ? '<button type="button" onclick="purExport()">Email season CSV</button>' : '') +
+        return uiHead('Purchases', 'Every order is approved by a manager before it is placed.', (d.isManager ? '<button type="button" onclick="purExport()">Email season CSV</button><button type="button" onclick="emailExport(\'purchases_pdf\')">Email season PDF</button>' : '') +
           '<button type="button" class="primary" id="pur-add"' + (pur.form ? ' hidden' : '') + ' onclick="purShowForm(true)">' + icon('plus') + 'New request</button>') + purForm(d) + (side ? '<div class="split">' + main + '<div class="stack">' + side + '</div></div>' : main);
       });
     }

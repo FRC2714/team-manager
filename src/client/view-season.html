@@ -1,0 +1,45 @@
+<script>
+  // Managers: people leaving, deleting private records after 90 days, and the June rollover.
+  var sea = { d: null };
+  function seaLeave() {
+    uiEdit({ title: 'Someone is leaving', ok: 'Save', danger: true, fields: [{ name: 'id', label: 'Who', type: 'select', required: true, options: [['', 'Choose']].concat(sea.d.active.map(function (p) { return [p.person_id, p.name + ' (' + p.type + ')']; })) },
+      { name: 'status', label: 'Mark them as', type: 'select', options: [['inactive', 'Inactive: left the team'], ['alumni', 'Alumni: graduated']], hint: 'They lose access to this app now. Group, Discord and GitHub changes go to the Accounts queue tonight for approval.' }] },
+      function (v) { return api('api_personStatus', v.id, v.status); }, 'Saved');
+  }
+  function seaBack(id) { uiConfirm('Bring them back?', 'They become active again and the roster rules apply from tonight.', 'Make active').then(function (ok) { if (ok) act(api('api_personStatus', id, 'active'), 'Active again'); }); }
+  function seaDelete() {
+    var due = sea.d.retention.filter(function (r) { return r.due; });
+    uiConfirm('Delete records for ' + due.length + (due.length === 1 ? ' person?' : ' people?'), due.map(function (r) { return r.name; }).join(', ') + '. Their medical, insurance and consent records are deleted for good. This cannot be undone.', 'Delete for good', true)
+      .then(function (ok) { if (ok) act(api('api_retentionDelete', due.map(function (r) { return r.person_id; })), 'Records deleted'); });
+  }
+  var SEA_STEPS = { backup: ['Back up both sheets', 'A fresh copy of everything before anything moves.'], archive: ['Move finished rows to a season file', ''], graduates: ['Graduates become alumni', ''], season: ['Start the new season', ''] };
+  function seaStep(step, btn) {
+    uiConfirm(SEA_STEPS[step][0] + '?', step === 'graduates' ? (sea.d.graduates.join(', ') || 'No one') + ' will be marked as alumni and lose student access.' : step === 'season' ? 'The season becomes ' + sea.d.next + '. Every family has to register again, and dues and consent start over.' : 'This can take a few minutes. Keep this page open.', 'Go ahead', step !== 'backup').then(function (ok) {
+      if (!ok) return;
+      btn.disabled = true; btn.textContent = 'Working…';
+      // The archive step moves a few hundred rows per call, so it repeats until nothing is left.
+      var run = function () { return api('api_rolloverStep', step).then(function (r) { if (r.done) return; btn.textContent = r.left + ' rows left…'; return run(); }); };
+      run().then(function () { toast('Done'); return refresh(); }).catch(function (e) { toastError(e); return refresh(); });
+    });
+  }
+  function seaRollover(d) {
+    var next = d.steps.filter(function (s) { return !d.done[s]; })[0];
+    var info = { archive: d.archive.filter(function (a) { return a.count; }).map(function (a) { return a.count + ' ' + a.tab; }).join(', ') || 'Nothing to move', graduates: d.graduates.length + ' students: ' + (d.graduates.join(', ') || 'none'), season: d.season + ' becomes ' + d.next };
+    return '<section class="card"><h2>Roll over to ' + esc(d.next) + '</h2><p class="muted">Once a year, after the last event. Open orders and unfinished parts stay. ' + (d.open ? '' : 'This opens on June 1.') + '</p><div class="rows">' + d.steps.map(function (s, i) {
+      return '<div class="row"><span class="grow"><strong>' + (i + 1) + '. ' + SEA_STEPS[s][0] + '</strong><small>' + esc(d.done[s] ? '' : info[s] || SEA_STEPS[s][1]) + '</small></span>' + (d.done[s] ? uiPill('Done ' + niceDate(d.done[s]), 'ok') : d.open && s === next ? '<button type="button" class="primary" onclick="seaStep(\'' + s + '\', this)">Run</button>' : '') + '</div>';
+    }).join('') + '</div>' + (d.archiveLink ? '<p><a href="' + esc(d.archiveLink) + '" target="_blank" rel="noopener">Open the season file</a></p>' : '') + '</section>';
+  }
+  VIEWS.season = {
+    render: function () {
+      return api('api_season').then(function (d) {
+        sea.d = d;
+        var due = d.retention.filter(function (r) { return r.due; }).length;
+        return uiHead('Season', 'People leaving, private records, and the yearly rollover.', '<button type="button" onclick="seaLeave()">Someone is leaving</button>') + '<div class="split even"><div class="stack">' + seaRollover(d) +
+          '<section class="card"><div class="card-head"><h2>Private records to delete</h2>' + (due ? '<button type="button" class="danger" onclick="seaDelete()">Delete ' + due + '</button>' : '') + '</div><p class="muted">Medical, insurance and consent records go 90 days after someone leaves. Weekly backups made before then still hold them for up to 12 more weeks.</p>' +
+          (d.retention.length ? '<div class="rows">' + d.retention.map(function (r) { return '<div class="row"><span class="grow"><strong>' + esc(r.name) + '</strong><small>Left ' + esc(r.left) + '</small></span>' + uiPill(r.due ? 'Delete now' : 'On ' + r.deleteOn, r.due ? 'bad' : '') + '</div>'; }).join('') + '</div>' : '<p>None on file for anyone who has left.</p>') + '</section></div>' +
+          '<section class="card"><h2>Left the team (' + d.left.length + ')</h2><p class="muted">' + esc(d.suspendDays) + ' days after leaving, moving their Drive files and then suspending their team account show up in the <a href="#provisioning">Accounts queue</a>.</p>' +
+          (d.left.length ? '<div class="rows">' + d.left.map(function (p) { return '<div class="row"><span class="grow"><strong>' + esc(p.name) + '</strong><small>' + esc([words(p.status), p.left].filter(Boolean).join(' · ')) + '</small></span><button type="button" onclick="seaBack(\'' + esc(p.person_id) + '\')">Make active</button></div>'; }).join('') + '</div>' : '') + '</section></div>';
+      });
+    }
+  };
+</script>
