@@ -37,6 +37,7 @@ Pasted by a human:
 - team2714.com accounts sign in automatically. Other accounts use the redirect.
 - **Publishing status is Testing.** Until it is published, only accounts on the Audience page's test user list (currently manager@) can use the redirect sign-in. Publishing needs a homepage and a privacy policy URL on the Branding page; team2714.com has no privacy policy page yet. No Google review is needed for the `openid email` scopes.
 - First admin: run `setupBootstrapAdmin` (server/setup.gs) from the editor as manager@. It adds manager@ to the Roles tab as manager and admin. Done 2026-12-13.
+- Everyone else gets roles on the web app's **Team access** page (managers and admins). Only admins can give or take away admin, and the last admin cannot be removed. Each change is logged to RoleChanges and Audit. Managers added 2026-12-13 (manager, admin).
 
 ## Web app deployment
 
