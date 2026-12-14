@@ -10,12 +10,17 @@ function discord_request(method, path, body) {
     headers: { Authorization: 'Bot ' + token, 'User-Agent': 'DiscordBot (https://team2714.com, 1.0)' }
   };
   if (body !== undefined) opts.payload = JSON.stringify(body);
-  for (var attempt = 0; attempt < 2; attempt++) {
+  for (var attempt = 0; attempt < 4; attempt++) {
     var res = UrlFetchApp.fetch(DISCORD_API_ + path, opts);
     var code = res.getResponseCode();
     var headers = res.getHeaders();
     var text = res.getContentText();
-    if (code === 429 && attempt === 0) {
+    // 40333 "internal network error" and 5xx are transient edge errors: back off and retry.
+    if ((code >= 500 || (code === 403 && /40333/.test(text))) && attempt < 3) {
+      Utilities.sleep(1500 * (attempt + 1));
+      continue;
+    }
+    if (code === 429 && attempt < 3) {
       var wait = 1;
       try { wait = JSON.parse(text).retry_after || 1; } catch (e) { /* keep default */ }
       Utilities.sleep(Math.min(Math.ceil(wait * 1000) + 100, 30000));
@@ -107,10 +112,13 @@ function discordSmokeTest() {
   var ch = cfg_get('discord_channel_attendance_report');
   if (!ch) throw new Error('discord_channel_attendance_report is not set in _config');
   var me = discord_request('GET', '/users/@me');
+  console.log('Signed in as bot ' + me.username);
+  var roles = discord_request('GET', '/guilds/' + cfg_get('discord_guild_id') + '/roles');
+  console.log('Roles: ' + roles.map(function (r) { return r.name + '=' + r.id; }).join(', '));
+  var chan = discord_request('GET', '/channels/' + ch);
+  console.log('Can read channel #' + chan.name);
   var m = discord_post(ch, { content: 'Team Manager is connected', allowed_mentions: { parse: [] } });
   Utilities.sleep(3000);
   discord_delete(ch, m.id);
-  console.log('Discord OK as ' + me.username + ': posted and deleted message ' + m.id);
-  var roles = discord_request('GET', '/guilds/' + cfg_get('discord_guild_id') + '/roles');
-  console.log('Roles: ' + roles.map(function (r) { return r.name + '=' + r.id; }).join(', '));
+  console.log('Discord OK: posted and deleted message ' + m.id);
 }
