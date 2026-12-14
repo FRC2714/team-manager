@@ -1,0 +1,68 @@
+<script>
+  // Travel: #trips (list) and #trips/T-0001 (roster, chaperones, emergency packet). Managers edit, mentors look.
+  var trip = { d: null };
+  function tripEdit(t) {
+    t = t || {};
+    var made = '';
+    uiEdit({ title: t.trip_id ? 'Edit trip' : 'New trip', fields: [{ name: 'name', label: 'Trip', value: t.name, required: true, placeholder: 'Fort Worth district event' },
+      { name: 'start_date', label: 'First day', type: 'date', value: t.start_date, required: true }, { name: 'end_date', label: 'Last day', type: 'date', value: t.end_date, required: true },
+      { name: 'notes', label: 'Notes', type: 'textarea', value: t.notes, hint: 'Bus times, hotel, what to bring. Do not put medical details here.' }] },
+      function (v) { return api('api_tripSave', t.trip_id || '', v).then(function (r) { made = r.trip_id || ''; return r; }); }, 'Trip saved').then(function () { if (made && !t.trip_id) location.hash = '#trips/' + made; });
+  }
+  function tripGo(id, on) { act(api('api_tripPeople', trip.d.trip.trip_id, [{ person_id: id, role: on ? 'student' : '' }]), ''); }
+  function tripReady() {
+    var list = trip.d.students.filter(function (s) { return !s.going && !s.flags.length; });
+    if (!list.length) return toast('Everyone with nothing missing is already on the trip.');
+    act(api('api_tripPeople', trip.d.trip.trip_id, list.map(function (s) { return { person_id: s.person_id, role: 'student' }; })), list.length + ' added');
+  }
+  function tripChap() {
+    if (!trip.d.adults.length) return toast('No one else has a current screening. Update it on the Records page.', 'bad');
+    uiEdit({ title: 'Add a chaperone', ok: 'Add', text: 'Chaperones can open every student’s emergency card during the trip and receive the packet. Only adults with a current screening are listed.',
+      fields: [{ name: 'id', label: 'Adult', type: 'select', options: trip.d.adults.map(function (a) { return [a.person_id, a.name]; }) }] },
+      function (v) { return api('api_tripPeople', trip.d.trip.trip_id, [{ person_id: v.id, role: 'chaperone' }]); }, 'Chaperone added');
+  }
+  function tripUnchap(id, name) {
+    uiConfirm('Take ' + name + ' off this trip?', 'They lose the emergency packet and card access for it right away.', 'Remove', true).then(function (ok) { if (ok) act(api('api_tripPeople', trip.d.trip.trip_id, [{ person_id: id, role: '' }]), 'Removed'); });
+  }
+  function tripCancel() {
+    uiConfirm('Cancel this trip?', 'It comes off the list, and any emergency packet is removed.', 'Cancel trip', true).then(function (ok) {
+      if (ok) api('api_tripCancel', trip.d.trip.trip_id).then(function () { toast('Trip cancelled'); location.hash = '#trips'; }).catch(toastError);
+    });
+  }
+  function tripBuild(btn) {
+    uiConfirm('Build the packet now?', 'It is shared only with this trip’s chaperones, and they get an email with the link. It happens on its own 3 days before the trip.', 'Build and share').then(function (ok) {
+      if (!ok) return;
+      btn.disabled = true; btn.textContent = 'Building…';
+      api('api_tripBuild', trip.d.trip.trip_id).then(function (r) { toast(r.error || 'Packet built and shared', r.error ? 'bad' : 'ok'); return refresh(); }).catch(function (e) { btn.disabled = false; btn.textContent = 'Build now'; toastError(e); });
+    });
+  }
+  function tripPage(d) {
+    var t = d.trip, m = d.manager, going = d.students.filter(function (s) { return s.going; }), gaps = going.filter(function (s) { return s.flags.length; }).length;
+    var row = function (s) {
+      return '<tr>' + (m ? '<td><input type="checkbox" aria-label="' + esc(s.name) + ' is going"' + (s.going ? ' checked' : '') + ' onchange="tripGo(\'' + esc(s.person_id) + '\', this.checked)"></td>' : '') + '<td><a href="#profile/' + esc(s.person_id) + '"><strong>' + esc(s.name) + '</strong></a><br><small class="muted">' + esc(s.subteam) + '</small></td>' +
+        '<td>' + (s.pct == null ? '<span class="muted">None yet</span>' : s.pct + '%') + '</td><td>' + (s.flags.length ? s.flags.map(function (f) { return uiPill(f, s.going ? 'bad' : 'warn'); }).join(' ') : uiPill('Ready', 'ok')) + '</td></tr>';
+    };
+    var shown = m ? going.concat(d.students.filter(function (s) { return !s.going; })) : going;
+    return uiHead(t.name, niceDate(t.start_date) + (t.end_date !== t.start_date ? ' to ' + niceDate(t.end_date) : ''), '<a class="btn" href="#trips">All trips</a>' + (m ? '<button type="button" onclick="tripEdit(trip.d.trip)">Edit</button><button type="button" onclick="tripCancel()">Cancel trip</button>' : '')) +
+      (t.notes ? '<section class="card"><p class="pre">' + esc(t.notes) + '</p></section>' : '') + (gaps ? '<p class="note bad">' + gaps + ' on this trip still ' + (gaps === 1 ? 'needs' : 'need') + ' something. See the last column.</p>' : '') +
+      '<div class="split"><section class="card flush"><div class="card-head" style="padding-bottom:14px"><h2>Students (' + going.length + ')</h2>' + (m ? '<button type="button" onclick="tripReady()">Add everyone who is ready</button>' : '') + '</div>' +
+      (shown.length ? '<div class="scroll"><table class="tall"><thead><tr>' + (m ? '<th>Going</th>' : '') + '<th>Student</th><th>Attendance' + (d.threshold != null ? ' (needs ' + esc(d.threshold) + '%)' : '') + '</th><th>Needs</th></tr></thead><tbody>' + shown.map(row).join('') + '</tbody></table></div>' : uiEmpty('users', 'No students yet')) + '</section>' +
+      '<div class="stack"><section class="card"><div class="card-head"><h2>Chaperones (' + d.chaperones.length + ')</h2>' + (m ? '<button type="button" onclick="tripChap()">Add</button>' : '') + '</div>' + (d.chaperones.length ? '<div class="rows">' + d.chaperones.map(function (c) {
+        return '<div class="row"><span class="grow"><strong>' + esc(c.name) + '</strong><small>' + esc(c.phone || 'No phone on file') + '</small></span>' + (c.screened ? '' : uiPill('Screening lapsed', 'bad')) + (m ? '<button type="button" data-n="' + esc(c.name) + '" onclick="tripUnchap(\'' + esc(c.person_id) + '\', this.dataset.n)">Remove</button>' : '') + '</div>';
+      }).join('') + '</div>' : '<p class="muted">Add at least two.</p>') + '</section>' +
+      '<section class="card"><h2>Emergency packet</h2>' + (t.packet_built ? '<p>Built ' + esc(t.packet_built) + '.</p>' : '<p class="muted">Built 3 days before the trip and shared with the chaperones above. It is taken away 48 hours after.</p>') +
+      (t.packet_stale ? '<p class="note warn">The roster changed since it was built. It is rebuilt within the hour.</p>' : '') + (t.packet_error ? '<p class="note bad">' + esc(t.packet_error) + '</p>' : '') +
+      (m ? '<div class="actions">' + (t.packet_link ? '<a class="btn" href="' + esc(t.packet_link) + '" target="_blank" rel="noopener">Open</a>' : '') + '<button type="button" onclick="tripBuild(this)"' + (going.length ? '' : ' disabled') + '>Build now</button></div>' : '') + '</section></div></div>';
+  }
+  VIEWS.trips = {
+    render: function (arg) {
+      if (arg) return api('api_trip', arg).then(function (d) { trip.d = d; return tripPage(d); });
+      return api('api_trips').then(function (d) {
+        return uiHead('Travel', 'Who is going, what they still need, and the emergency packet for chaperones.', d.manager ? '<button type="button" class="primary" onclick="tripEdit()">' + icon('plus') + 'New trip</button>' : '') +
+          '<section class="card">' + (d.trips.length ? '<div class="rows">' + d.trips.map(function (t) {
+            return '<a class="row" href="#trips/' + esc(t.trip_id) + '"><span class="grow"><strong>' + esc(t.name) + '</strong><small>' + esc(niceDate(t.start_date) + ' to ' + niceDate(t.end_date)) + ' · ' + t.students + ' students, ' + t.chaperones + ' chaperones</small></span>' + (t.past ? uiPill('Over') : t.packet ? uiPill('Packet ready', 'ok') : '') + icon('right') + '</a>';
+          }).join('') + '</div>' : uiEmpty('bus', 'No trips yet', 'Add one for each event the team travels to.')) + '</section>';
+      });
+    }
+  };
+</script>
