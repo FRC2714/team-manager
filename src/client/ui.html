@@ -27,6 +27,12 @@
     right: '<path d="M9 5l7 7-7 7"/>',
     left: '<path d="M15 5l-7 7 7 7"/>',
     alert: '<path d="M12 3.5L22 20.5H2zM12 10v5M12 17.7v.1"/>',
+    box: '<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/>',
+    battery: '<rect x="3" y="8" width="16" height="9" rx="2"/><path d="M22 11v3M11.5 9.5l-2 3h3l-2 3"/>',
+    bus: '<rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 11h16M12 4v7"/><circle cx="8" cy="18.5" r="1.5"/><circle cx="16" cy="18.5" r="1.5"/>',
+    star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/>',
+    shield: '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-4.5"/>',
+    chart: '<path d="M4 4v16h16M8 16v-4M12.5 16V8M17 16v-6"/>',
     print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z"/>'
   };
   function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
@@ -81,7 +87,7 @@
       d.className = 'dlg' + (o.wide ? ' wide' : '');
       d.setAttribute('aria-labelledby', 'dlg-title');
       d.innerHTML = '<form method="dialog"><header><h2 id="dlg-title">' + esc(o.title) + '</h2><button type="button" class="icon-btn" data-close aria-label="Close">' + icon('x') + '</button></header>' +
-        '<div class="dlg-body">' + (o.text ? '<p>' + esc(o.text) + '</p>' : '') + (o.html || '') + (o.fields || []).map(uiField).join('') + '</div>' +
+        '<div class="dlg-body">' + (o.problem ? '<p class="note bad" role="alert">' + esc(o.problem) + '</p>' : '') + (o.text ? '<p>' + esc(o.text) + '</p>' : '') + (o.html || '') + (o.fields || []).map(uiField).join('') + '</div>' +
         (o.closeOnly ? '' : '<footer><button type="button" data-close>Cancel</button><button type="submit" class="' + (o.danger ? 'danger' : 'primary') + '">' + esc(o.ok || 'Save') + '</button></footer>') + '</form>';
       d.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { d.close(); }; });
       d.querySelector('form').onsubmit = function (ev) {
@@ -101,6 +107,25 @@
       if (first) first.focus();
     });
   }
+  // A dialog that saves. save(values) is a promise; when it fails or returns {errors: {field: text}}, the dialog comes
+  // back with what was typed and what is wrong. When it works, the page is redrawn with fresh data.
+  function uiEdit(o, save, doneMsg) {
+    return uiDialog(o).then(function (v) {
+      if (!v) return;
+      var again = function (errors) {
+        (o.fields || []).forEach(function (f) { if (!f.disabled) f.value = v[f.name]; f.error = errors[f.name] || ''; });
+        var known = (o.fields || []).map(function (f) { return f.name; });
+        var rest = Object.keys(errors).filter(function (k) { return known.indexOf(k) < 0; }).map(function (k) { return errors[k]; });
+        o.problem = rest.join(' ');
+        return uiEdit(o, save, doneMsg);
+      };
+      return save(v).then(function (r) {
+        if (r && r.errors) return again(r.errors);
+        if (doneMsg) toast(doneMsg);
+        return refresh();
+      }, function (e) { if (['SESSION_EXPIRED', 'NOT_ON_ROSTER'].indexOf(e.message) < 0) return again({ _: e.message }); });
+    });
+  }
   function uiField(f) {
     var attrs = ' name="' + esc(f.name) + '"' + (f.required ? ' required' : '') + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') +
       (f.min != null ? ' min="' + f.min + '"' : '') + (f.disabled ? ' disabled' : '');
@@ -110,7 +135,7 @@
     }).join('') + '</select>'
       : f.type === 'textarea' ? '<textarea rows="3"' + attrs + '>' + esc(f.value) + '</textarea>'
       : '<input type="' + (f.type || 'text') + '" value="' + esc(f.value) + '"' + attrs + '>';
-    return '<label class="field"><span>' + esc(f.label) + '</span>' + input + (f.hint ? '<small class="muted">' + esc(f.hint) + '</small>' : '') + '</label>';
+    return '<label class="field"><span>' + esc(f.label) + '</span>' + input + (f.error ? '<span class="error" role="alert">' + esc(f.error) + '</span>' : '') + (f.hint ? '<small class="muted">' + esc(f.hint) + '</small>' : '') + '</label>';
   }
   function uiConfirm(title, text, ok, danger) { return uiDialog({ title: title, text: text, ok: ok, danger: danger }).then(function (r) { return !!r; }); }
 

@@ -219,6 +219,27 @@ function db_updateRow_(tab, row, patch, actor) {
   return row;
 }
 
+// Deletes rows for good (archiving, retention, removed signups). The Audit tab keeps the ids. Returns how many.
+// Must be called under db_withLock.
+function db_deleteWhere(tab, fn, actor) {
+  var t = db_loadForWrite_(tab), idf = db_idField_(tab);
+  var hits = t.rows.filter(fn);
+  if (!hits.length) return 0;
+  // Sheets refuses to delete every row below the header.
+  if (t.sheet.getMaxRows() - hits.length < 2) t.sheet.insertRowsAfter(t.sheet.getMaxRows(), hits.length);
+  var rows = hits.map(function (r) { return r._row; }).sort(function (a, b) { return b - a; });
+  for (var i = 0; i < rows.length;) {
+    var n = 1;
+    while (i + n < rows.length && rows[i + n] === rows[i] - n) n++;
+    t.sheet.deleteRows(rows[i + n - 1], n);
+    i += n;
+  }
+  delete DB_.tables[tab];
+  db_touched_(tab);
+  if (!SCHEMA_TABLES[tab].log) db_audit_(actor, tab, hits.map(function (r) { return [r[idf], '(row)', '', 'deleted']; }));
+  return hits.length;
+}
+
 function db_same_(a, b) {
   if (a instanceof Date || b instanceof Date) {
     var ta = a instanceof Date ? a.getTime() : new Date(a).getTime();

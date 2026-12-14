@@ -105,6 +105,9 @@ var CFG_DEFAULTS = [
   ['media_release_version', ''],
   ['group_students', 'students@team2714.com'],
   ['group_parents', 'parents@team2714.com'],
+  ['readiness_emails', 'off'],
+  ['readiness_check_time', 'MON 08:00'],
+  ['offboard_suspend_days', '30'],
   // Provisioning
   ['group_mentors', 'mentors@team2714.com'],
   ['group_alumni', 'alumni@team2714.com'],
