@@ -1,9 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <base target="_top">
   <meta charset="utf-8">
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <?!= include_('client/css'); ?>
 </head>
 <body>
@@ -23,13 +21,12 @@
     <section id="signin" class="card">
       <h1>Sign in</h1>
       <p>Students use your team2714.com account. Parents use the Google account on your family's registration.</p>
-      <div id="gis-button"></div>
-      <p id="signin-error" class="error" hidden></p>
+      <p class="muted">Loading…</p>
     </section>
   </main>
 
   <script>
-    window.APP = { clientId: <?= clientId ?>, contactEmail: <?= contactEmail ?> };
+    window.APP = { signInUrl: <?= signInUrl ?>, autoSession: <?= autoSession ?>, contactEmail: <?= contactEmail ?> };
   </script>
   <?!= include_('client/js'); ?>
   <?!= include_('client/view-register'); ?>
@@ -37,12 +34,7 @@
   <?!= include_('client/view-readiness'); ?>
   <?!= include_('client/view-invite'); ?>
   <script>
-    // On load: reuse a live session or show sign-in.
-    if (state.sessionId) {
-      api('api_me').then(function (me) { state.me = me; start(); }).catch(function () {});
-    } else {
-      showSignIn();
-    }
+    boot();
   </script>
 </body>
 </html>

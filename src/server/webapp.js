@@ -1,9 +1,15 @@
 // Web app entry point and the server endpoints the client calls via google.script.run.
 // Every endpoint takes the session id first and checks the caller's role.
 
+// The production deployment's URL. It is also the sign-in redirect URI registered on the OAuth client,
+// so it must not change: ship updates with `clasp update-deployment <id>`, never a new deployment.
+var WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxBZjCCT5_VzbywosSNUY7vXAwqPmQ4wORRWaGGrv1ur5ZGam4i5ralrn3RfdA4U2vn/exec';
+
 function doGet() {
   var t = HtmlService.createTemplateFromFile('client/index');
-  t.clientId = cfg_secretOptional('GIS_CLIENT_ID');
+  var clientId = cfg_secretOptional('GIS_CLIENT_ID');
+  t.signInUrl = clientId ? buildSignInUrl({ clientId: clientId, redirectUri: WEBAPP_URL, nonce: auth_newNonce_() }) : '';
+  t.autoSession = auth_autoSession_();
   t.contactEmail = 'contact@team2714.com';
   return t.evaluate()
     .setTitle('2714 Team Manager')

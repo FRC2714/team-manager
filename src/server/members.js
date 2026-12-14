@@ -7,9 +7,8 @@ var MEM_UPLOAD_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/p
 
 function mem_season_() { return String(cfg_get('season')); }
 
-function mem_appUrl_() {
-  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
-}
+// Always the public production URL (getService().getUrl() can return a dev or domain-only link).
+function mem_appUrl_() { return WEBAPP_URL; }
 
 function mem_name_(p) {
   return (String(p.preferred_name || '').trim() || p.first || '') + ' ' + (p.last || '');

@@ -1,5 +1,5 @@
 <script>
-  // Client shell: Google sign-in, session handling, hash routing (#view or #view/arg).
+  // Client shell: sign-in, session handling, hash routing (#view or #view/arg).
   // The session id lives in sessionStorage (cleared when the tab closes) and is sent with every call.
   var state = { sessionId: sessionStorage.getItem('sid') || '', me: null };
   var VIEWS = {}; // name -> {render(arg) -> string | Promise<string>, mount(arg)?, roles?}
@@ -23,44 +23,62 @@
     });
   }
 
+  function setSession(id) { state.sessionId = id; if (id) sessionStorage.setItem('sid', id); else sessionStorage.removeItem('sid'); }
+
   function handleAuthError(err) {
     if (err === 'NOT_ON_ROSTER') return showNotOnRoster();
-    state.sessionId = ''; sessionStorage.removeItem('sid');
+    setSession('');
     showSignIn('Your sign-in expired. Please sign in again.');
+  }
+
+  // On load, in order: a session we already hold; a team2714.com visitor signed in by the server
+  // (unless they chose to sign out); an ID token Google just returned in the page URL; the sign-in link.
+  function boot() {
+    if (!state.sessionId && APP.autoSession && !sessionStorage.getItem('noauto')) setSession(APP.autoSession);
+    if (state.sessionId) {
+      return api('api_me').then(function (me) { state.me = me; start(); }).catch(function () {});
+    }
+    google.script.url.getLocation(function (loc) {
+      var params = new URLSearchParams(String(loc.hash || '').replace(/^#/, ''));
+      if (params.get('id_token') || params.get('error')) google.script.history.replace(null, {}, '');
+      if (params.get('id_token')) return finishSignIn(params.get('id_token'));
+      if (params.get('error')) return showSignIn('Sign-in was cancelled. Try again.');
+      showSignIn();
+    });
   }
 
   function showSignIn(msg) {
     $('nav').hidden = true; $('who').textContent = '';
-    $('view').innerHTML = '<section class="card"><h1>Sign in</h1><p>Students use your team2714.com account. Parents use the Google account on your family’s registration.</p><div id="gis-button"></div><p id="signin-error" class="error"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</p></section>';
-    renderButton();
+    var button = APP.signInUrl
+      ? '<p><a class="btn" href="' + esc(APP.signInUrl) + '" target="_top">Sign in with Google</a></p>'
+      : '<p class="error">Sign-in is not set up yet (GIS_CLIENT_ID missing).</p>';
+    $('view').innerHTML = '<section class="card"><h1>Sign in</h1><p>Students use your team2714.com account. Parents use the Google account on your family’s registration.</p>' + button +
+      '<p id="signin-error" class="error"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</p></section>';
   }
 
-  function renderButton() {
-    if (!window.google || !google.accounts || !google.accounts.id) return setTimeout(renderButton, 200);
-    if (!APP.clientId) { $('signin-error').hidden = false; $('signin-error').textContent = 'Sign-in is not set up yet (GIS_CLIENT_ID missing).'; return; }
-    google.accounts.id.initialize({ client_id: APP.clientId, callback: onCredential, auto_select: true });
-    google.accounts.id.renderButton($('gis-button'), { theme: 'outline', size: 'large', text: 'signin_with' });
-  }
-
-  function onCredential(resp) {
+  function finishSignIn(idToken) {
+    $('view').innerHTML = '<section class="card"><p class="muted">Signing in…</p></section>';
     google.script.run.withSuccessHandler(function (res) {
-      if (!res.ok) { $('signin-error').hidden = false; $('signin-error').textContent = 'Sign-in failed. Try again.'; return; }
-      state.sessionId = res.sessionId; sessionStorage.setItem('sid', res.sessionId);
+      if (!res || !res.ok) return showSignIn('Sign-in failed. Try again.');
+      sessionStorage.removeItem('noauto');
+      setSession(res.sessionId);
       state.me = res.me;
       if (!res.me.known) return showNotOnRoster();
       start();
-    }).api_signIn(resp.credential);
+    }).withFailureHandler(function () { showSignIn('Sign-in failed. Try again.'); }).api_signIn(idToken);
   }
 
   function showNotOnRoster() {
     $('nav').hidden = true;
-    $('view').innerHTML = '<section class="card"><h1>You are not on the roster</h1><p>This account is not linked to a team member or family. If you think that is a mistake, email <a href="mailto:' + esc(APP.contactEmail) + '">' + esc(APP.contactEmail) + '</a> and tell us which Google account you used.</p><p><button onclick="signOut()">Use a different account</button></p></section>';
+    $('view').innerHTML = '<section class="card"><h1>You are not on the roster</h1><p>This account is not linked to a team member or family. If you think that is a mistake, email <a href="mailto:' + esc(APP.contactEmail) + '" target="_top">' + esc(APP.contactEmail) + '</a> and tell us which Google account you used.</p><p><button onclick="signOut()">Use a different account</button></p></section>';
   }
 
+  // Signing out also stops automatic team-account sign-in for this tab, so a different account can be used.
   function signOut() {
     google.script.run.api_signOut(state.sessionId);
-    state.sessionId = ''; sessionStorage.removeItem('sid');
-    if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
+    setSession('');
+    state.me = null;
+    sessionStorage.setItem('noauto', '1');
     showSignIn();
   }
 

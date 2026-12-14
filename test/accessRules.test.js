@@ -21,6 +21,31 @@ test('token claims: rejects wrong audience, issuer, unverified, expired', () => 
   assert.strictEqual(D.checkTokenClaims(good, '', nowSec).reason, 'wrong_audience');
 });
 
+test('token claims: nonce required when asked', () => {
+  assert.strictEqual(D.checkTokenClaims(good, CID, nowSec, { requireNonce: true }).reason, 'no_nonce');
+  const r = D.checkTokenClaims({ ...good, nonce: 'n1' }, CID, nowSec, { requireNonce: true });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.nonce, 'n1');
+});
+
+test('sign-in URL asks for an ID token with our nonce and redirect', () => {
+  const u = new URL(D.buildSignInUrl({ clientId: CID, redirectUri: 'https://script.google.com/macros/s/X/exec', nonce: 'abc' }));
+  assert.strictEqual(u.origin + u.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.strictEqual(u.searchParams.get('client_id'), CID);
+  assert.strictEqual(u.searchParams.get('redirect_uri'), 'https://script.google.com/macros/s/X/exec');
+  assert.strictEqual(u.searchParams.get('response_type'), 'id_token');
+  assert.strictEqual(u.searchParams.get('scope'), 'openid email');
+  assert.strictEqual(u.searchParams.get('nonce'), 'abc');
+});
+
+test('auto sign-in only for the team domain', () => {
+  assert.strictEqual(D.autoSignInEmail('Sam@Team2714.com', 'team2714.com'), 'sam@team2714.com');
+  assert.strictEqual(D.autoSignInEmail('sam@notteam2714.com', 'team2714.com'), '');
+  assert.strictEqual(D.autoSignInEmail('sam@team2714.com.evil.com', 'team2714.com'), '');
+  assert.strictEqual(D.autoSignInEmail('', 'team2714.com'), '');
+  assert.strictEqual(D.autoSignInEmail('sam@team2714.com', ''), '');
+});
+
 const people = [
   { person_id: 'P-0001', type: 'student', status: 'active', team_email: 'sam@team2714.com' },
   { person_id: 'P-0002', type: 'mentor', status: 'active', personal_email: 'mo@example.com', screening_expires: '2027-06-01' },

@@ -2,15 +2,42 @@
 
 var ROLE_NAMES = ['student', 'student_lead', 'parent', 'mentor', 'manager', 'admin'];
 
-// Claims from Google's tokeninfo endpoint. Returns {ok, email, reason}.
-function checkTokenClaims(claims, clientId, nowSec) {
+// Claims from Google's tokeninfo endpoint. Returns {ok, email, nonce, reason}.
+// opts.requireNonce: the token must carry a nonce (the caller checks it was issued by us and unused).
+function checkTokenClaims(claims, clientId, nowSec, opts) {
   if (!claims) return { ok: false, reason: 'no_claims' };
   if (!clientId || claims.aud !== clientId) return { ok: false, reason: 'wrong_audience' };
   if (claims.iss !== 'accounts.google.com' && claims.iss !== 'https://accounts.google.com') return { ok: false, reason: 'wrong_issuer' };
   if (String(claims.email_verified) !== 'true') return { ok: false, reason: 'email_not_verified' };
   if (!(Number(claims.exp) > nowSec)) return { ok: false, reason: 'expired' };
   if (!claims.email) return { ok: false, reason: 'no_email' };
-  return { ok: true, email: String(claims.email).toLowerCase() };
+  if (opts && opts.requireNonce && !claims.nonce) return { ok: false, reason: 'no_nonce' };
+  return { ok: true, email: String(claims.email).toLowerCase(), nonce: claims.nonce ? String(claims.nonce) : '' };
+}
+
+// Google's sign-in button cannot run inside the Apps Script sandbox (googleusercontent.com is a
+// forbidden origin), so non-domain users sign in with a plain OpenID Connect redirect that returns
+// an ID token in the URL fragment of the web app's own URL.
+function buildSignInUrl(p) {
+  var q = {
+    client_id: p.clientId,
+    redirect_uri: p.redirectUri,
+    response_type: 'id_token',
+    scope: 'openid email',
+    nonce: p.nonce,
+    prompt: 'select_account'
+  };
+  return 'https://accounts.google.com/o/oauth2/v2/auth?' + Object.keys(q).map(function (k) {
+    return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]);
+  }).join('&');
+}
+
+// Apps Script reports the visitor's email only for accounts in the owner's domain; trust it only there.
+function autoSignInEmail(activeEmail, domain) {
+  var e = String(activeEmail || '').trim().toLowerCase();
+  var d = String(domain || '').trim().toLowerCase();
+  if (!e || !d) return '';
+  return e.slice(-(d.length + 1)) === '@' + d ? e : '';
 }
 
 function parseList(s) {
@@ -112,4 +139,4 @@ function canRegisterHousehold(access, householdId) {
 
 function canViewReadiness(access) { return isManager(access) || hasRole(access, 'mentor'); }
 
-if (typeof module !== 'undefined') module.exports = { ROLE_NAMES, checkTokenClaims, parseList, screeningCurrent, resolveAccess, hasRole, isManager, canViewEmergencyCard, canViewPerson, canSeeContact, canEditPerson, canRegisterHousehold, canViewReadiness };
+if (typeof module !== 'undefined') module.exports = { ROLE_NAMES, checkTokenClaims, buildSignInUrl, autoSignInEmail, parseList, screeningCurrent, resolveAccess, hasRole, isManager, canViewEmergencyCard, canViewPerson, canSeeContact, canEditPerson, canRegisterHousehold, canViewReadiness };
