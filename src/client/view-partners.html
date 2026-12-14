@@ -1,0 +1,41 @@
+<script>
+  // Sponsors (managers edit, mentors look) and outreach hours (staff log them): #partners and #partners/outreach.
+  var part = { d: null };
+  function sponEdit(id) {
+    var s = id ? part.d.sponsors.filter(function (x) { return x.sponsor_id === id; })[0] : {};
+    uiEdit({ title: id ? s.org : 'Add a sponsor', fields: [{ name: 'org', label: 'Organization', value: s.org, required: true }, { name: 'tier', label: 'Level', value: s.tier, placeholder: 'Gold' }, { name: 'amount', label: 'Amount this season ($)', value: s.amount || '' }, { name: 'in_kind', label: 'Goods or services', value: s.in_kind },
+      { name: 'contact_name', label: 'Contact', value: s.contact_name }, { name: 'contact_email', label: 'Contact email', type: 'email', value: s.contact_email }, { name: 'thank_you_sent', label: 'Thank-you sent', type: 'date', value: s.thank_you_sent === 'yes' ? '' : s.thank_you_sent },
+      { name: 'renewal_date', label: 'Ask again on', type: 'date', value: s.renewal_date }, { name: 'logo_link', label: 'Link to their logo', value: s.logo_link }, { name: 'notes', label: 'Notes', type: 'textarea', value: s.notes }] }, function (v) { return api('api_sponsorSave', id || '', v); }, 'Sponsor saved');
+  }
+  function outAdd() {
+    uiEdit({ title: 'Log outreach hours', wide: true, ok: 'Log hours', fields: [{ name: 'description', label: 'Activity', required: true, placeholder: 'Library robot demo' }, { name: 'date', label: 'Date', type: 'date', value: part.d.today, required: true }, { name: 'hours', label: 'Hours each', value: '', required: true }]
+      .concat(part.d.people.map(function (p) { return { name: 'p_' + p.person_id, label: p.name + (p.type === 'mentor' ? ' (mentor)' : ''), type: 'checkbox' }; })) },
+      function (v) { return api('api_outreachSave', { description: v.description, date: v.date, hours: v.hours, person_ids: part.d.people.map(function (p) { return p.person_id; }).filter(function (id) { return v['p_' + id]; }) }); }, 'Hours logged');
+  }
+  function outRemove(i) {
+    var a = part.d.activities[i];
+    uiConfirm('Remove this activity?', a.description + ': ' + a.hours + ' hours for ' + a.people.length + ' people will be taken back.', 'Remove', true).then(function (ok) { if (ok) act(api('api_outreachRemove', a.ids), 'Removed'); });
+  }
+  function partSponsors(d) {
+    return '<section class="card"><div class="stats">' + uiStat('Sponsors', d.sponsors.length) + uiStat('Given this season', '$' + d.sponsors.reduce(function (n, s) { return n + Number(s.amount || 0); }, 0).toLocaleString('en-US')) + uiStat('To thank', d.sponsors.filter(function (s) { return !s.thank_you_sent; }).length) + '</div></section>' +
+      '<section class="card">' + (d.sponsors.length ? '<div class="rows">' + d.sponsors.map(function (s) {
+        return '<div class="row wrap"><span class="grow"><strong>' + esc(s.org) + '</strong><small>' + esc([s.tier, s.amount ? '$' + Number(s.amount).toLocaleString('en-US') : '', s.in_kind, s.contact_name].filter(Boolean).join(' · ')) + '</small>' + (s.renewal_date ? '<small>Ask again ' + esc(niceDate(s.renewal_date)) + '</small>' : '') + '</span>' +
+          (s.renewal_date && s.renewal_date <= d.today ? uiPill('Time to ask', 'warn') : '') + uiPill(s.thank_you_sent ? 'Thanked' : 'Not thanked yet', s.thank_you_sent ? 'ok' : 'warn') + (d.manager ? '<button type="button" onclick="sponEdit(\'' + esc(s.sponsor_id) + '\')">Edit</button>' : '') + '</div>';
+      }).join('') + '</div>' : uiEmpty('users', 'No sponsors yet')) + '</section>';
+  }
+  function partOutreach(d) {
+    return '<section class="card">' + (d.activities.length ? '<div class="rows">' + d.activities.map(function (a, i) {
+      return '<div class="row wrap"><span class="grow"><strong>' + esc(a.description) + '</strong><small>' + esc(niceDate(a.date) + ' · ' + a.hours + ' hours each · ' + a.people.length + (a.people.length === 1 ? ' person' : ' people')) + '</small><details><summary>Who</summary><small>' + esc(a.people.join(', ')) + '</small></details></span>' + (d.manager ? '<button type="button" onclick="outRemove(' + i + ')">Remove</button>' : '') + '</div>';
+    }).join('') + '</div>' : uiEmpty('users', 'No outreach logged this season')) + '</section>';
+  }
+  VIEWS.partners = {
+    render: function (arg) {
+      return api('api_partners').then(function (d) {
+        part.d = d;
+        var o = arg === 'outreach';
+        return uiHead('Sponsors and outreach', 'The ' + d.season + ' season.', o ? (d.canLog ? '<button type="button" class="primary" onclick="outAdd()">' + icon('plus') + 'Log hours</button>' : '') : d.manager ? '<button type="button" class="primary" onclick="sponEdit()">' + icon('plus') + 'Add sponsor</button>' : '') +
+          uiTabs([['sponsors', 'Sponsors', '#partners'], ['outreach', 'Outreach hours', '#partners/outreach']], o ? 'outreach' : 'sponsors', 'Section') + (o ? partOutreach(d) : partSponsors(d));
+      });
+    }
+  };
+</script>

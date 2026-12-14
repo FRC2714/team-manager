@@ -53,7 +53,7 @@
 
         var at = d.attendance;
         right.push('<section class="card"><h2>Attendance this season</h2>' + (at.tracked ? '<div class="stats">' + uiStat('Meetings attended', at.attended, 'of ' + at.tracked) + uiStat('Hours', at.hours) + '</div>' + uiBar(at.attended / at.tracked * 100)
-          : '<p class="muted">No tracked meetings yet.</p>') + '</section>');
+          : '<p class="muted">No tracked meetings yet.</p>') + (d.outreachHours ? '<p>' + esc(d.outreachHours) + ' outreach hours.</p>' : '') + '</section>');
         right.push('<section class="card"><h2>Accounts</h2>' + (d.accounts.length ? '<div class="rows">' + d.accounts.map(function (a) {
           return '<div class="row"><span class="grow"><strong>' + esc(PROF_SERVICES[a.service] || words(a.service)) + '</strong><small>' + esc(a.handle || 'No handle yet') + '</small></span>' + uiPill(words(a.status), PROF_TONES[a.status]) + '</div>';
         }).join('') + '</div>' : '<p class="muted">None yet.</p>') + profHandlesHtml(d) + '</section>');

@@ -319,21 +319,14 @@ function api_profile(sessionId, personId) {
 
     out.attendance = mem_attendanceSummary_(p.person_id);
     out.requests = mem_requests_(p.person_id);
+    out.outreachHours = out_hours_()[p.person_id] || 0;
     return out;
   });
 }
 
 function mem_attendanceSummary_(personId) {
-  var b = seasonBounds(mem_season_());
-  var start = atTime(b.start, '00:00', cfg_tz()).getTime();
-  var end = atTime(b.end, '00:00', cfg_tz()).getTime();
-  var inSeason = {};
-  db_where('Events', function (e) { var t = new Date(e.start).getTime(); return t >= start && t < end; })
-    .forEach(function (e) { inSeason[e.event_id] = true; });
-  var rows = db_where('Attendance', function (a) { return a.person_id === personId && inSeason[a.event_id]; });
-  var attended = rows.filter(function (a) { return a.checked_in_at || Number(a.hours_credited) > 0; }).length;
-  var hours = rows.reduce(function (s, a) { return s + (Number(a.hours_credited) || 0); }, 0);
-  return { tracked: rows.length, attended: attended, hours: Math.round(hours * 4) / 4 };
+  var s = rep_stats_(db_where('Attendance', function (a) { return a.person_id === personId; }))[personId];
+  return s ? { tracked: s.tracked, attended: s.attended, hours: s.hours } : { tracked: 0, attended: 0, hours: 0 };
 }
 
 function mem_requests_(personId) {
