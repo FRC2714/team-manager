@@ -150,6 +150,16 @@ function prov_execute_(row) {
     prov_setAccount_(row.person_id, 'github', row.target, 'removed');
     return 'Removed ' + row.target + ' from the org';
   }
+  // Offboarding rows (offboarding.js). Moving files needs an admin in Google Admin, so running it only records that it was done.
+  if (row.service === 'workspace' && row.action === 'transfer_drive') return 'Confirmed by ' + row.approved_by + ': Drive files were moved';
+  if (row.service === 'workspace' && row.action === 'suspend_user') {
+    if (!person || !hasLeft(person)) throw new Error('This person is active again, so the account was not suspended');
+    if (db_where('Roles', function (r) { return r.person_id === person.person_id && parseList(r.roles).some(function (x) { return x === 'mentor' || x === 'manager' || x === 'admin'; }); }).length) throw new Error('This person has a staff role. Remove it on Team access first');
+    if (!/@team2714\.com$/i.test(String(person.team_email))) throw new Error('No team2714.com account on file');
+    AdminDirectory.Users.update({ suspended: true }, person.team_email);
+    prov_setAccount_(person.person_id, 'workspace', person.team_email, 'removed');
+    return 'Suspended ' + person.team_email;
+  }
   throw new Error('Not supported yet: ' + row.service + ' ' + row.action);
 }
 

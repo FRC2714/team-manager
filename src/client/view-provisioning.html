@@ -1,12 +1,13 @@
 <script>
   // Accounts queue: the nightly reconcile's proposed access changes. Managers approve or skip, then Run approved.
   var prov = { d: null };
-  var PROV_ACTION = { add_group: 'Add to group', remove_group: 'Remove from group', create_user: 'Create team account', add_role: 'Give Discord role', remove_role: 'Remove Discord role', invite: 'Invite to GitHub', remove: 'Remove' };
+  var PROV_ACTION = { add_group: 'Add to group', remove_group: 'Remove from group', create_user: 'Create team account', add_role: 'Give Discord role', remove_role: 'Remove Discord role', invite: 'Invite to GitHub', remove: 'Remove', transfer_drive: 'Move Drive files', suspend_user: 'Suspend account' };
+  function provCuts(r) { return /^remove|^suspend/.test(r.action); }
   function provSel() { return Array.prototype.map.call(document.querySelectorAll('.provchk:checked'), function (c) { return c.value; }); }
   function provAll(on) { document.querySelectorAll('.provchk').forEach(function (c) { c.checked = on; }); }
   function provDecide(decision) {
     var ids = provSel(); if (!ids.length) return toast('Tick at least one row.', 'bad');
-    var removals = prov.d.open.filter(function (r) { return ids.indexOf(r.prov_id) >= 0 && /^remove/.test(r.action); }).length;
+    var removals = prov.d.open.filter(function (r) { return ids.indexOf(r.prov_id) >= 0 && provCuts(r); }).length;
     var go = function () { act(api('api_provDecide', ids, decision), ids.length + (decision === 'approve' ? ' approved. Click Run approved to apply' : ' skipped')); };
     if (decision !== 'approve' || !removals) return go();
     uiConfirm('Approve ' + removals + (removals === 1 ? ' removal?' : ' removals?'), 'Removed people lose that access when you click Run approved.', 'Approve', true).then(function (ok) { if (ok) go(); });
@@ -24,7 +25,7 @@
   }
   function provOnshape(id) { act(api('api_onshapeDone', id), 'Marked as added'); }
   function provRow(r, check) {
-    var change = '<td><span class="' + (/^remove/.test(r.action) ? 'error' : '') + '">' + esc(PROV_ACTION[r.action] || r.action) + '</span> <strong>' + esc(r.target) + '</strong>' + (r.member ? '<br><small class="muted">' + esc(r.member) + '</small>' : '') + '</td>';
+    var change = '<td><span class="' + (provCuts(r) ? 'error' : '') + '">' + esc(PROV_ACTION[r.action] || r.action) + '</span> <strong>' + esc(r.target) + '</strong>' + (r.member ? '<br><small class="muted">' + esc(r.member) + '</small>' : '') + '</td>';
     return '<tr>' + (check ? '<td><input type="checkbox" class="provchk" aria-label="Select ' + esc(r.person) + '" value="' + esc(r.prov_id) + '"></td>' : '') + '<td><strong>' + esc(r.person) + '</strong></td><td>' + esc(words(r.service)) + '</td>' + change +
       '<td class="muted">' + esc(check ? r.reason : r.result) + '</td><td>' + (check ? uiPill(words(r.status), r.status === 'approved' ? 'ok' : 'warn') : uiPill(words(r.status), r.status === 'done' ? 'ok' : 'bad')) + (check ? '' : '</td><td class="muted">' + esc(niceDate(r.updated))) + '</td></tr>';
   }
@@ -43,6 +44,7 @@
           (lr.errors && lr.errors.length ? '<p class="note bad">The last check could not read: ' + esc(lr.errors.join('; ')) + '</p>' : '') +
           '<section class="card flush"><div class="card-head" style="padding-bottom:14px"><div><h2>Waiting (' + d.open.length + ')</h2><small class="muted">Last check: ' + esc(lr.at ? new Date(lr.at).toLocaleString('en-US', { timeZone: 'America/Chicago', dateStyle: 'medium', timeStyle: 'short' }) : 'never') + '</small></div>' +
           (d.open.length ? '<div class="actions"><button type="button" onclick="provDecide(\'skip\')">Skip ticked</button><button type="button" onclick="provDecide(\'approve\')">Approve ticked</button><button type="button" class="primary" onclick="provRun(this)"' + (approved ? '' : ' disabled') + '>Run approved (' + approved + ')</button></div>' : '') + '</div>' + open + '</section>' +
+          (d.open.some(function (r) { return r.action === 'transfer_drive'; }) ? '<p class="note">Before approving “Move Drive files”: in Google Admin, open Apps, Google Workspace, Drive and Docs, Transfer ownership, and move the person’s files to manager@. Approving only records that you did it.</p>' : '') +
           '<section class="card"><h2>Onshape checklist</h2><p class="muted">Onshape Education has no API for this. Add each person to the team in Onshape, then mark them done.</p>' + onshape + '</section>' +
           '<details class="card"><summary>Recent results (' + d.recent.length + ')</summary>' + (d.recent.length ? '<div class="scroll"><table class="tall"><thead><tr><th>Person</th><th>Service</th><th>Change</th><th>Result</th><th>Status</th><th>Date</th></tr></thead><tbody>' + d.recent.map(function (r) { return provRow(r, false); }).join('') + '</tbody></table></div>' : '<p class="muted">None yet.</p>') + '</details>';
       });
