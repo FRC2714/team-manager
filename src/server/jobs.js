@@ -47,10 +47,11 @@ function job_alertAdmins_(name, error) {
   try {
     var to = cfg_adminEmails();
     if (!to.length) return;
-    MailApp.sendEmail({
-      to: to.join(','),
-      subject: '[Team Manager] Job failed: ' + name,
-      body: 'The scheduled job "' + name + '" failed.\n\nError: ' + error + '\n\nSee the Jobs tab for history.'
+    mail_send_(to, '[Team Manager] Job failed: ' + name, {
+      audience: 'staff', title: 'A scheduled job failed',
+      intro: 'The job "' + name + '" stopped with an error.',
+      blocks: [{ heading: 'Error', callout: String(error), tone: 'bad' }],
+      note: 'Each run is listed on the Jobs tab of the Master Sheet.'
     });
   } catch (e) {
     console.error('Could not email admins: ' + e.message);

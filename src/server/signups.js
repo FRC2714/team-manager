@@ -166,14 +166,25 @@ function signupReminders() {
     var plan = signupReminderPlan(db_all('Signups'), days, byId, today);
     var send = function (to, lines) {
       try {
-        staff_email_(to, 'BBQ Robotics: reminder for tomorrow', 'Tomorrow:\n\n' + lines.map(function (l) { return '- ' + l; }).join('\n') + '\n\nPlans changed? Update it here so someone else can step in: ' + mem_appUrl_() + '#calendar');
+        staff_email_(to, 'BBQ Robotics: reminder for tomorrow', {
+          title: 'You signed up for tomorrow',
+          blocks: [{ list: lines }],
+          intro: 'Thanks for helping out. Here is what you signed up for:',
+          button: { label: 'Open the calendar', path: '#calendar' },
+          note: 'Plans changed? Update your signup so someone else can step in.'
+        });
         ctx.done();
       } catch (e) { failed++; }
     };
     props.setProperty('signup_reminders_day', today); // before sending: one lost email is better than everyone getting two
     Object.keys(plan.people).forEach(function (id) { send([staff_personEmail_(byId[id])], plan.people[id]); });
     Object.keys(plan.households).forEach(function (id) { send(parseList((houses[id] || {}).signin_emails), plan.households[id]); });
-    if (plan.open.length) staff_email_(staff_managerEmails_(), '[Team Manager] Signups still open for events in 3 days', plan.open.join('\n') + '\n\n' + mem_appUrl_() + '#calendar');
+    if (plan.open.length) staff_email_(staff_managerEmails_(), '[Team Manager] Signups still open for events in 3 days', {
+      audience: 'staff', title: 'Signups still open',
+      intro: 'These events are 3 days away and still have open slots:',
+      blocks: [{ list: plan.open }],
+      button: { label: 'Open the calendar', path: '#calendar' }
+    });
     if (failed) throw new Error(failed + ' reminder emails could not be sent.');
   }, { lock: false });
 }

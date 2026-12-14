@@ -69,13 +69,16 @@ function api_inviteFamily(sessionId, email) {
       if (taken) throw new Error('USER: That email is already on a family record.');
       return db_insert('Households', { signin_emails: email }, access.email);
     });
-    var url = mem_appUrl_();
-    MailApp.sendEmail({
-      to: email,
-      subject: 'BBQ Robotics (FRC 2714): please register your family',
-      body: 'Welcome to FRC Team 2714!\n\nPlease sign in with this Google account (' + email + ') and fill in the family registration' +
-        (url ? ':\n' + url + '#register' : '. A team manager will send you the link.') +
-        '\n\nIt takes about 15 minutes. Have your insurance card handy.\n\nQuestions? Reply to contact@team2714.com.'
+    mail_send_(email, 'BBQ Robotics (FRC 2714): please register your family', {
+      title: 'Welcome to FRC Team 2714!',
+      intro: 'Please register your family for the ' + mem_season_() + ' season. One form covers all of your students and takes about 15 minutes.',
+      blocks: [{ heading: 'Before you start', list: [
+        'Sign in with this Google account: ' + email,
+        'Have your insurance card handy (you will upload a photo of each side)',
+        'Know your emergency contacts and any allergies or medications'
+      ] }],
+      button: { label: 'Register your family', path: '#register' },
+      note: mem_appUrl_() ? '' : 'A team manager will send you the link.'
     });
     return { household_id: hh.household_id };
   });
@@ -190,19 +193,20 @@ function mem_sendConfirmation_(result) {
   var hh = db_get('Households', result.householdId);
   var to = parseList(hh && hh.signin_emails);
   if (!to.length) return;
-  var lines = result.studentIds.map(function (sid) {
+  var groups = result.studentIds.map(function (sid) {
     var p = db_get('People', sid);
     var items = mem_readinessFor_(p, mem_readinessData_([sid]));
-    var gaps = items.filter(function (i) { return !i.ok; }).map(function (i) { return '  - ' + i.label + (i.detail ? ' (' + i.detail + ')' : ''); });
-    return mem_name_(p) + (gaps.length ? ':\n' + gaps.join('\n') : ': all done!');
+    var gaps = items.filter(function (i) { return !i.ok; }).map(function (i) { return i.label + (i.detail ? ' (' + i.detail + ')' : ''); });
+    return { name: mem_name_(p).trim(), items: gaps, done: 'All done' };
   });
-  var url = mem_appUrl_();
-  MailApp.sendEmail({
-    to: to.join(','),
-    subject: 'BBQ Robotics (FRC 2714): registration received',
-    body: 'Thanks! We received your registration for the ' + mem_season_() + ' season.\n\nStill to do:\n\n' + lines.join('\n\n') +
-      '\n\nNew team accounts are set up by a manager within a few days.' +
-      (url ? '\n\nSee your checklist any time: ' + url + '#profile' : '') + '\n\nQuestions? Email contact@team2714.com.'
+  mail_send_(to, 'BBQ Robotics (FRC 2714): registration received', {
+    title: 'Registration received',
+    intro: 'Thanks! We received your registration for the ' + mem_season_() + ' season.',
+    blocks: [
+      { heading: 'Still to do', groups: groups },
+      { text: 'A manager sets up new team accounts within a few days.' }
+    ],
+    button: { label: 'See your checklist', path: '#profile' }
   });
 }
 

@@ -38,8 +38,17 @@ function cmp_sweep_(actor) {
   });
   var postError = cmp_post_(fresh, closed, actor);
   if (fresh.length) {
-    staff_email_(staff_managerEmails_(), '[Team Manager] Youth protection: ' + fresh.length + ' new finding' + (fresh.length === 1 ? '' : 's'),
-      fresh.map(function (f) { return FINDING_LABELS[f.kind] + ': ' + f.subject_label + '. ' + f.details; }).join('\n') + '\n\nReview and close them here: ' + mem_appUrl_() + '#compliance');
+    var kinds = [], byKind = {};
+    fresh.forEach(function (f) {
+      if (!byKind[f.kind]) { byKind[f.kind] = []; kinds.push(f.kind); }
+      byKind[f.kind].push(f.subject_label + (f.details ? ': ' + f.details : ''));
+    });
+    staff_email_(staff_managerEmails_(), '[Team Manager] Youth protection: ' + fresh.length + ' new finding' + (fresh.length === 1 ? '' : 's'), {
+      audience: 'staff', title: fresh.length + ' new youth protection finding' + (fresh.length === 1 ? '' : 's'),
+      intro: 'Last night\'s sweep found these. Each one closes on its own when the problem is fixed, or a manager can close it with a reason.',
+      blocks: kinds.map(function (k) { return { heading: (FINDING_LABELS[k] || k) + ' (' + byKind[k].length + ')', list: byKind[k] }; }),
+      button: { label: 'Review findings', path: '#compliance' }
+    });
   }
   PropertiesService.getScriptProperties().setProperty('compliance_last', JSON.stringify({ at: now.toISOString(), error: [error, postError].filter(Boolean).join('; ') }));
   return { added: fresh.length, closed: closed.length, error: [error, postError].filter(Boolean).join('; ') };

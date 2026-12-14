@@ -118,10 +118,21 @@ function pur_notifyRequester_(p, action, comment) {
   var to = person && (person.team_email || person.personal_email);
   if (!to) return;
   var verb = { approve: 'was approved', reject: 'was not approved', order: 'was ordered' }[action];
+  var tone = { approve: 'ok', reject: 'bad', order: 'info' }[action];
+  var rows = [['Request', p.req_id], ['Item', p.item], ['Vendor', p.vendor]];
+  if (p.qty) rows.push(['Quantity', String(p.qty)]);
+  if (money(p.total) > 0) rows.push(['Total', '$' + money(p.total).toFixed(2)]);
+  if (action === 'order' && p.tracking) rows.push(['Tracking', p.tracking]);
   try {
-    MailApp.sendEmail({ to: to, subject: 'Purchase request ' + p.req_id + ' ' + verb,
-      body: 'Your request for "' + p.item + '" (' + p.vendor + ') ' + verb + '.' + (comment ? '\n\nNote: ' + comment : '') +
-        '\n\nSee it in the team app: ' + mem_appUrl_() + '#purchases' });
+    mail_send_(to, 'Purchase request ' + p.req_id + ' ' + verb, {
+      title: 'Your purchase request ' + verb,
+      blocks: [
+        { callout: '"' + p.item + '" ' + verb + '.', tone: tone },
+        comment ? { heading: 'Note from the manager', text: comment } : null,
+        { heading: 'Details', rows: rows }
+      ],
+      button: { label: 'Open purchases', path: '#purchases' }
+    });
   } catch (e) { console.error('Purchase email failed: ' + e.message); }
 }
 
@@ -180,8 +191,10 @@ function api_purchaseExport(sessionId) {
     var csv = purchasesCsv(rows.map(function (p) {
       return Object.assign({}, p, { approved_at: pur_ymd_(p.approved_at), order_date: pur_ymd_(p.order_date), received_date: pur_ymd_(p.received_date) });
     }), pur_names_());
-    MailApp.sendEmail({ to: access.email, subject: 'Purchases, season ' + season, body: rows.length + ' requests attached as CSV.',
-      attachments: [Utilities.newBlob(csv, 'text/csv', 'purchases-' + season + '.csv')] });
+    mail_send_(access.email, 'Purchases, season ' + season, {
+      audience: 'staff', title: 'Purchases export, season ' + season,
+      intro: rows.length + ' purchase request' + (rows.length === 1 ? ' is' : 's are') + ' in the attached CSV file.'
+    }, [Utilities.newBlob(csv, 'text/csv', 'purchases-' + season + '.csv')]);
     return { count: rows.length, to: access.email };
   });
 }
@@ -193,11 +206,15 @@ function purchaseFollowUp() {
     if (!f.waiting.length && !f.late.length) return;
     var names = pur_names_();
     var line = function (p) { return p.req_id + ': ' + p.item + ' (' + p.vendor + ', $' + money(p.total).toFixed(2) + ', ' + (names[p.requester_id] || '') + ')'; };
-    var body = [];
-    if (f.waiting.length) body.push('Waiting for approval more than 2 days:\n' + f.waiting.map(line).join('\n'));
-    if (f.late.length) body.push('Ordered more than 10 days ago and not marked received:\n' + f.late.map(line).join('\n'));
     var to = db_where('Roles', function (r) { return parseList(r.roles).indexOf('manager') >= 0; }).map(function (r) { return r.email; });
-    if (to.length) MailApp.sendEmail({ to: to.join(','), subject: '[Team Manager] Purchases need attention', body: body.join('\n\n') + '\n\n' + mem_appUrl_() + '#purchases' });
+    mail_send_(to, '[Team Manager] Purchases need attention', {
+      audience: 'staff', title: 'Purchases need attention',
+      blocks: [
+        f.waiting.length ? { heading: 'Waiting for approval over 2 days (' + f.waiting.length + ')', list: f.waiting.map(line) } : null,
+        f.late.length ? { heading: 'Ordered over 10 days ago, not received (' + f.late.length + ')', list: f.late.map(line) } : null
+      ],
+      button: { label: 'Open purchases', path: '#purchases' }
+    });
     ctx.done(f.waiting.length + f.late.length);
   }, { lock: false });
 }

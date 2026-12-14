@@ -12,10 +12,8 @@ function staff_require_(sessionId, roles) {
 function staff_managerEmails_() {
   return db_where('Roles', function (r) { return parseList(r.roles).indexOf('manager') >= 0; }).map(function (r) { return r.email; });
 }
-function staff_email_(to, subject, body, attachments) {
-  to = (to || []).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
-  if (to.length) MailApp.sendEmail(Object.assign({ to: to.join(','), subject: subject, body: body }, attachments ? { attachments: attachments } : {}));
-}
+// spec: the email layout spec (domain/emailTemplate.js), sent through mail_send_.
+function staff_email_(to, subject, spec, attachments) { mail_send_(to || [], subject, spec, attachments); }
 function staff_personEmail_(p) { return !p ? '' : p.type === 'parent' ? p.personal_email || p.team_email : p.team_email || p.personal_email; }
 function staff_peopleById_() { var o = {}; db_all('People').forEach(function (p) { o[p.person_id] = p; }); return o; }
 function staff_name_(p) { return p ? mem_name_(p).trim() : ''; }
@@ -138,18 +136,25 @@ function readinessCheck() {
       var families = on ? familyGaps(rows, houses) : [], due = String(cfg_get('registration_due', '')), failed = 0;
       families.forEach(function (f) {
         try {
-          staff_email_(f.emails, 'BBQ Robotics (FRC 2714): items still needed',
-            'These items are still missing for the ' + mem_season_() + ' season' + (due ? ' (due ' + due + ')' : '') + ':\n\n' +
-            f.students.map(function (s) { return s.name + ':\n' + s.gaps.map(function (g) { return '  - ' + g; }).join('\n'); }).join('\n\n') +
-            '\n\nFinish them here: ' + mem_appUrl_() + '#profile\n\nQuestions? Email contact@team2714.com.');
+          staff_email_(f.emails, 'BBQ Robotics (FRC 2714): items still needed', {
+            title: 'A few items are still needed',
+            intro: 'These are still missing for the ' + mem_season_() + ' season' + (due ? ', due ' + emailDate(due) : '') + '.',
+            blocks: [{ groups: f.students.map(function (s) { return { name: s.name, items: s.gaps }; }) }],
+            button: { label: 'Finish your checklist', path: '#profile' }
+          });
           ctx.done();
         } catch (e) { failed++; }
       });
       var sum = homeReadiness(rows);
-      staff_email_(staff_managerEmails_(), '[Team Manager] Readiness: ' + sum.ready + ' of ' + sum.total + ' students ready',
-        (sum.gaps.length ? 'Most common gaps:\n' + sum.gaps.map(function (g) { return '  ' + g.count + ' missing ' + g.label; }).join('\n') : 'Everyone is ready.') +
-        '\n\n' + (on ? families.length - failed + ' families were emailed.' + (failed ? ' ' + failed + ' emails failed.' : '') : 'Families were not emailed: readiness_emails is off in Settings.') +
-        '\n\n' + mem_appUrl_() + '#readiness/gaps');
+      staff_email_(staff_managerEmails_(), '[Team Manager] Readiness: ' + sum.ready + ' of ' + sum.total + ' students ready', {
+        audience: 'staff', title: sum.ready + ' of ' + sum.total + ' students ready',
+        blocks: [
+          sum.gaps.length ? { heading: 'Most common gaps', rows: sum.gaps.map(function (g) { return [g.count + ' missing', g.label]; }) } : { callout: 'Everyone is ready.', tone: 'ok' },
+          on ? { callout: (families.length - failed) + (families.length - failed === 1 ? ' family was' : ' families were') + ' emailed their list.' + (failed ? ' ' + failed + ' emails failed.' : ''), tone: failed ? 'warn' : 'info' }
+             : { callout: 'Families were not emailed: readiness_emails is off in Settings.', tone: 'info' }
+        ],
+        button: { label: 'Open the readiness board', path: '#readiness/gaps' }
+      });
     });
   }, { lock: false });
 }
@@ -161,12 +166,21 @@ function screeningExpiry() {
       var due = screeningDue(db_all('People').filter(isAdult), ymdOf(new Date(), TEAM_TZ), 30);
       if (!due.length) return;
       due.filter(function (d) { return !d.expired; }).forEach(function (d) {
-        staff_email_([staff_personEmail_(d.person)], 'BBQ Robotics: your Youth Protection screening ends ' + d.expires,
-          'Please renew your screening on the FIRST dashboard before ' + d.expires + '. When it lapses, mentor access becomes view-only and you cannot chaperone.\n\nTell a manager when it is done so they can update your record.');
+        staff_email_([staff_personEmail_(d.person)], 'BBQ Robotics: your Youth Protection screening ends ' + d.expires, {
+          title: 'Your Youth Protection screening ends ' + emailDate(d.expires),
+          intro: 'Please renew it on the FIRST dashboard before then.',
+          blocks: [{ heading: 'If it lapses', list: ['Your mentor access in the team app becomes view-only', 'You cannot chaperone trips or supervise the shop'] }],
+          button: { label: 'Open the FIRST dashboard', url: 'https://my.firstinspires.org/' },
+          note: 'When it is done, tell a manager so they can update your record.'
+        });
         ctx.done();
       });
-      staff_email_(staff_managerEmails_(), '[Team Manager] Screenings to renew (' + due.length + ')',
-        due.map(function (d) { return staff_name_(d.person) + ': ' + (d.expired ? 'ended ' : 'ends ') + d.expires; }).join('\n') + '\n\n' + mem_appUrl_() + '#records/adults');
+      staff_email_(staff_managerEmails_(), '[Team Manager] Screenings to renew (' + due.length + ')', {
+        audience: 'staff', title: 'Screenings to renew',
+        intro: 'These adults\' Youth Protection screening has ended or ends within 30 days. Those still current were emailed a reminder.',
+        blocks: [{ rows: due.map(function (d) { return [staff_name_(d.person), (d.expired ? 'Ended ' : 'Ends ') + emailDate(d.expires)]; }) }],
+        button: { label: 'Open Records', path: '#records/adults' }
+      });
     });
   }, { lock: false });
 }

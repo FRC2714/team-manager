@@ -125,7 +125,10 @@ test('Monday emails: families only when switched on, managers and lapsing mentor
   f.job('morningReminders');
   const mom = f.mail.find((m) => m.to === MOM);
   assert.match(mom.body, /Maya Rodriguez:[\s\S]*FIRST consent[\s\S]*Leo Rodriguez:/);
-  assert.ok(!f.mail.some((m) => /SECRET/.test(m.body)));
+  assert.ok(!f.mail.some((m) => /SECRET/.test(m.body + m.htmlBody)));
+  assert.ok(f.mail.every((m) => m.htmlBody && m.body && m.name), 'every email has the HTML layout, a text copy and a sender name');
+  assert.match(mom.htmlBody, /Finish your checklist/);
+  assert.strictEqual(mom.name, 'BBQ Robotics (FRC 2714)');
   assert.deepStrictEqual(f.rows('Jobs').map((j) => j.status), ['ok', 'ok', 'ok']);
 });
 
