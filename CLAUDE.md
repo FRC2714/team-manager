@@ -102,6 +102,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   │   ├── provisioning.js
 │   │   ├── purchases.js
 │   │   ├── fab.js
+│   │   ├── import.js          roster import from the application form (Import roster page)
 │   │   ├── compliance.js
 │   │   ├── jobs.js            trigger entry points, chunking, Jobs log
 │   │   └── webapp.js          doGet, server endpoints called via google.script.run
@@ -111,7 +112,8 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   │   ├── summaryRules.js    weekly window, strike-through/new-tag rendering
 │   │   ├── complianceRules.js finding kinds from roster + Discord snapshot
 │   │   ├── provisioningRules.js desired vs actual access diff
-│   │   └── fabRules.js        release checks, queue ordering, status transitions
+│   │   ├── fabRules.js        release checks, queue ordering, status transitions
+│   │   └── rosterImport.js    application form rows -> People, Households, Accounts, Emergency
 │   └── client/                HtmlService templates: index.html, css.html, js.html, per-view partials
 ├── test/                      node:test tests for src/domain (run with `npm test`)
 ├── scripts/                   one-off setup helpers (create tabs, seed config)
