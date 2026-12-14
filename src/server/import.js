@@ -1,16 +1,41 @@
-// One-time import of the existing team roster into People and Households.
-// Runs inside Apps Script as manager@, so roster data never leaves Google.
-// Step 1: run rosterPreview() from the editor. It logs ONLY each tab's name, header row and row count
-// (no member data), so the column mapping for the import can be written to match.
+// Roster import (managers): paste the team application responses (CSV, or cells copied from a sheet)
+// into the Import roster page. Preview shows counts and row-numbered warnings only; Import writes
+// People, Households, Accounts, Provisioning and Emergency (Restricted Sheet) rows. Sends no email.
+// Safe to re-run: students already on file (matched by email) are skipped.
 
-var ROSTER_SOURCE_ID = '1SJRR8zUFRIXzt5wJZUK_KjojLstJ3lngbfF-Dr9QtXA';
+var IMPORT_ORDER_ = ['Households', 'People', 'Accounts', 'Provisioning', 'Emergency'];
 
-function rosterPreview() {
-  var ss = SpreadsheetApp.openById(ROSTER_SOURCE_ID);
-  ss.getSheets().forEach(function (sh) {
-    var lastCol = sh.getLastColumn();
-    var headers = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0] : [];
-    console.log('Tab "' + sh.getName() + '": ' + Math.max(0, sh.getLastRow() - 1) + ' data rows');
-    console.log('Headers: ' + JSON.stringify(headers));
+function api_rosterImport(sessionId, text, commit) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, ['manager', 'admin']);
+    if (access.mentorViewOnly) throw new Error('FORBIDDEN');
+    var records = rosterRecords(parseCsv(text));
+    if (!records.length) throw new Error('USER: Nothing to import. Paste the header row and the student rows.');
+    var run = function () {
+      var plan = planRosterImport(records, { people: db_all('People'), households: db_all('Households') }, {
+        season: mem_season_(),
+        groups: { students: String(cfg_get('group_students', '')), parents: String(cfg_get('group_parents', '')) }
+      });
+      if (commit) imp_apply_(plan.ops, access.email);
+      return { counts: plan.counts, warnings: plan.warnings, imported: !!commit };
+    };
+    return commit ? db_withLock(run) : run();
+  });
+}
+
+// Inserts in bulk, one batch per table in dependency order, resolving refs ('$H0', '$S3') as IDs are assigned.
+function imp_apply_(ops, actor) {
+  var refs = {};
+  IMPORT_ORDER_.forEach(function (tab) {
+    var batch = ops.filter(function (o) { return o.tab === tab && o.op === 'insert'; });
+    if (batch.length) {
+      var rows = db_insertMany(tab, batch.map(function (o) { return regResolveRefs(o.row, refs); }), actor);
+      batch.forEach(function (o, i) { if (o.ref) refs[o.ref] = rows[i][SCHEMA_TABLES[tab].cols[0]]; });
+    }
+    if (tab === 'People') {
+      ops.filter(function (o) { return o.op === 'update'; }).forEach(function (o) {
+        db_updateWhere(o.tab, regResolveRefs(o.match, refs), regResolveRefs(o.patch, refs), actor);
+      });
+    }
   });
 }
