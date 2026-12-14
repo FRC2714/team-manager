@@ -35,7 +35,8 @@ Pasted by a human:
 - Google Auth Platform: app name "2714 Team Manager", audience External (parents use personal Gmail), support and contact email manager@.
 - OAuth client "Team Manager web app" (Web application). No JavaScript origins. One authorized redirect URI: the production `/exec` URL below. The client secret is not used anywhere and was not saved.
 - team2714.com accounts sign in automatically. Other accounts use the redirect.
-- **Publishing status is Testing.** Until it is published, only accounts on the Audience page's test user list (currently manager@ and one manager's personal account) can use the redirect sign-in. Publishing needs a homepage and a privacy policy URL on the Branding page; team2714.com has no privacy policy page yet. No Google review is needed for the `openid email` scopes.
+- **Published (In production) 2026-12-13**, so any Google account, including personal Gmail, can use the redirect sign-in. No Google review was needed: no logo and only the `openid email` scopes. Adding a logo or more scopes later would require verification. The test user list no longer matters.
+- Branding: homepage https://www.team2714.com, privacy policy https://frc2714.github.io/privacy/ (public repo FRC2714/privacy, GitHub Pages; source text in docs/privacy-policy.html). Authorized domains: team2714.com, frc2714.github.io. Moving the policy to team2714.com/privacy is tracked in an issue; update the Branding page when it moves.
 - First admin: run `setupBootstrapAdmin` (server/setup.gs) from the editor as manager@. It adds manager@ to the Roles tab as manager and admin. Done 2026-12-13.
 - Everyone else gets roles on the web app's **Team access** page (managers and admins). Only admins can give or take away admin, and the last admin cannot be removed. Each change is logged to RoleChanges and Audit. Managers added 2026-12-13 (manager, admin): the four managers. Managers without a team account sign in through the Google redirect.
 
