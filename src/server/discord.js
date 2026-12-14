@@ -4,7 +4,7 @@
 var DISCORD_API_ = 'https://discord.com/api/v10';
 
 function discord_request(method, path, body) {
-  var token = cfg_secret('DISCORD_BOT_TOKEN');
+  var token = cfg_secret('DISCORD_BOT_TOKEN').replace(/^Bot\s+/i, '');
   var opts = {
     method: method, muteHttpExceptions: true, contentType: 'application/json',
     headers: { Authorization: 'Bot ' + token, 'User-Agent': 'DiscordBot (https://team2714.com, 1.0)' }
@@ -101,6 +101,9 @@ function discord_dm(userId, content) {
 
 // Setup step 10: post "Team Manager is connected" to #attendance-report, then delete it. Run from the editor.
 function discordSmokeTest() {
+  // Shape only, never the value: a bot token is about 70 characters in 3 dot-separated parts.
+  var t = cfg_secret('DISCORD_BOT_TOKEN').replace(/^Bot\s+/i, '');
+  console.log('Token shape: ' + t.length + ' characters, ' + t.split('.').length + ' parts');
   var ch = cfg_get('discord_channel_attendance_report');
   if (!ch) throw new Error('discord_channel_attendance_report is not set in _config');
   var me = discord_request('GET', '/users/@me');

@@ -7,12 +7,13 @@ function cfg_props_() { return PropertiesService.getScriptProperties(); }
 
 // Secret or setup value from Script Properties. Throws if missing (message names the key, never a value).
 function cfg_secret(key) {
-  var v = cfg_props_().getProperty(key);
+  // Trim stray spaces, quotes or line breaks picked up when pasting.
+  var v = String(cfg_props_().getProperty(key) || '').trim().replace(/^["']|["']$/g, '').trim();
   if (!v) throw new Error('Script Property ' + key + ' is not set. An admin must add it in Project Settings.');
   return v;
 }
 
-function cfg_secretOptional(key) { return cfg_props_().getProperty(key) || ''; }
+function cfg_secretOptional(key) { return String(cfg_props_().getProperty(key) || '').trim(); }
 
 function cfg_masterSheet() { return SpreadsheetApp.openById(cfg_secret('MASTER_SHEET_ID')); }
 function cfg_restrictedSheet() { return SpreadsheetApp.openById(cfg_secret('RESTRICTED_SHEET_ID')); }
