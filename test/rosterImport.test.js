@@ -39,7 +39,7 @@ test('normalizers', () => {
 
 test('one student: household, guardian, student, accounts, emergency', () => {
   const plan = D.planRosterImport([rec({})], {}, CTX);
-  assert.deepEqual(plan.counts, { households: 1, guardians: 1, students: 1, skipped: 0 });
+  assert.deepEqual(plan.counts, { households: 1, guardians: 1, students: 1, skipped: 0, updated: 0 });
   assert.equal(ins(plan.ops, 'Households')[0].row.signin_emails, 'pat@gmail.com');
   const stu = ins(plan.ops, 'People').find((o) => o.row.type === 'student');
   assert.equal(stu.row.grad_year, 2029); assert.equal(stu.row.team_email, 'ann@team2714.com'); assert.equal(stu.row.household_id, '$H0');
@@ -62,7 +62,7 @@ test('siblings sharing a guardian email share one household', () => {
   const a = rec({});
   const b = rec({ row: 3, first: 'Bo', team_email: '', personal_email: 'bo@x.com', g1_name: 'Sam Lee', g1_email: 'sam@gmail.com', g2_name: 'Pat Lee', g2_email: 'PAT@gmail.com' });
   const plan = D.planRosterImport([a, b], {}, CTX);
-  assert.deepEqual(plan.counts, { households: 1, guardians: 2, students: 2, skipped: 0 });
+  assert.deepEqual(plan.counts, { households: 1, guardians: 2, students: 2, skipped: 0, updated: 0 });
   assert.equal(ins(plan.ops, 'Households')[0].row.signin_emails, 'pat@gmail.com, sam@gmail.com');
   const em = ins(plan.ops, 'Emergency').map((o) => [o.row.contact1_name, o.row.contact2_name]);
   assert.deepEqual(em, [['Pat Lee', ''], ['Sam Lee', 'Pat Lee']]);
@@ -75,7 +75,7 @@ test('re-run skips students already on file and reuses existing households and g
   };
   const b = rec({ row: 3, first: 'Bo', team_email: '', personal_email: 'bo@x.com' });
   const plan = D.planRosterImport([rec({}), b], existing, CTX);
-  assert.deepEqual(plan.counts, { households: 0, guardians: 0, students: 1, skipped: 1 });
+  assert.deepEqual(plan.counts, { households: 0, guardians: 0, students: 1, skipped: 1, updated: 1 });
   assert.equal(ins(plan.ops, 'People')[0].row.household_id, 'H-0001');
   assert.equal(plan.ops.find((o) => o.tab === 'Households' && o.patch && o.patch.primary_guardian_id).patch.primary_guardian_id, 'P-0002');
 });
@@ -92,4 +92,30 @@ test('a guardian email that is the student\'s own email gets no login but stays 
   assert.equal(ins(plan.ops, 'Households')[0].row.signin_emails, 'pat@gmail.com');
   assert.equal(ins(plan.ops, 'Emergency')[0].row.contact2_name, 'Kim Lee');
   assert.match(plan.warnings[0], /^Row 2: Parent\/Guardian 2 email is the student's own email/);
+});
+
+test('application answers land on the student row', () => {
+  const plan = D.planRosterImport([rec({ district: 'Hill ISD', prior: 'No', leadership: 'Team Captain, Design Lead',
+    pref_design: 'Some Preference', pref_programming: 'Strong Preference', pref_strategy: 'No Interest' })], {}, CTX);
+  const stu = ins(plan.ops, 'People').find((o) => o.row.type === 'student').row;
+  assert.equal(stu.school_district, 'Hill ISD');
+  assert.equal(stu.subteam_interest, 'Programming (strong), Design (some)');
+  assert.equal(stu.leadership_interest, 'Team Captain, Design Lead');
+  assert.equal(stu.prior_robotics, '');
+});
+
+test('students already on file get blank fields filled, never overwritten', () => {
+  const existing = { people: [{ person_id: 'P-0001', team_email: 'ann@team2714.com', school_district: 'Old ISD', subteam_interest: '' }] };
+  const plan = D.planRosterImport([rec({ district: 'Hill ISD', pref_design: 'Strong Preference', prior: 'FTC 123' })], existing, CTX);
+  assert.deepEqual(plan.counts, { households: 0, guardians: 0, students: 0, skipped: 1, updated: 1 });
+  assert.deepEqual(plan.ops, [{ tab: 'People', op: 'update', match: { person_id: 'P-0001' },
+    patch: { subteam_interest: 'Design (strong)', prior_robotics: 'FTC 123', grad_year: 2029 } }]);
+});
+
+test('grade and years on team', () => {
+  assert.equal(D.gradeFor(2029, 2027), 10); assert.equal(D.gradeFor('', 2027), '');
+  assert.equal(D.gradYearForGrade(12, 2027), 2027);
+  assert.equal(D.yearsOnTeam(2027, 2027), 1); assert.equal(D.yearsOnTeam(2024, 2027), 4); assert.equal(D.yearsOnTeam('', 2027), '');
+  assert.deepEqual(D.gradeOptions(2027)[3], { value: 2030, label: '9th grade (class of 2030)' });
+  assert.deepEqual(D.firstSeasonOptions(2027).slice(0, 3).map((o) => o.label), ['First season on the team', '2nd season (joined 2026)', '3rd season (joined 2025)']);
 });

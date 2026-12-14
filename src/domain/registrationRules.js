@@ -20,6 +20,30 @@
 //   scholarship_request: bool
 // }
 
+// Grade and years on team are derived, not stored: grad_year and first_season stay right every season.
+// Season 2027 is the 2026-27 school year, so a senior (grade 12) graduates in 2027.
+function gradeFor(gradYear, season) {
+  var gy = Number(gradYear);
+  return gy ? 12 - (gy - Number(season)) : '';
+}
+function gradYearForGrade(grade, season) { return Number(season) + (12 - Number(grade)); }
+function yearsOnTeam(firstSeason, season) {
+  var f = Number(firstSeason);
+  return f && f <= Number(season) ? Number(season) - f + 1 : '';
+}
+function regOrdinal_(n) { return n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); }
+// Choices for the registration form: [{value, label}].
+function gradeOptions(season) {
+  var out = [];
+  for (var g = 6; g <= 12; g++) out.push({ value: gradYearForGrade(g, season), label: regOrdinal_(g) + ' grade (class of ' + gradYearForGrade(g, season) + ')' });
+  return out;
+}
+function firstSeasonOptions(season) {
+  var out = [];
+  for (var n = 1; n <= 7; n++) out.push({ value: Number(season) - n + 1, label: n === 1 ? 'First season on the team' : regOrdinal_(n) + ' season (joined ' + (Number(season) - n + 1) + ')' });
+  return out;
+}
+
 var REG_SHIRT_SIZES = ['YS', 'YM', 'YL', 'S', 'M', 'L', 'XL', '2XL', '3XL'];
 var REG_EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 var REG_GITHUB_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
@@ -62,9 +86,12 @@ function regValidate(p, ctx) {
     req(s.first, f + 'first', 'First name');
     req(s.last, f + 'last', 'Last name');
     req(s.school, f + 'school', 'School');
+    req(s.school_district, f + 'school_district', 'School district');
+    var fs = Number(s.first_season);
+    if (!(fs >= season - 6 && fs <= season)) err(f + 'first_season', 'Choose how many seasons this student has been on the team.');
     req(s.subteam, f + 'subteam', 'Subteam');
     var gy = Number(s.grad_year);
-    if (!(gy >= season - 1 && gy <= season + 6)) err(f + 'grad_year', 'Graduation year must be between ' + (season - 1) + ' and ' + (season + 6) + '.');
+    if (!(gy >= season && gy <= season + 6)) err(f + 'grad_year', 'Choose the student\'s grade this school year.');
     if (REG_SHIRT_SIZES.indexOf(regStr_(s.shirt_size)) < 0) err(f + 'shirt_size', 'Choose a shirt size.');
 
     var h = s.handles || {};
@@ -183,7 +210,8 @@ function regPlan(p, existing, ctx) {
     var hit = findById(s.person_id, 'student', 'student ' + (i + 1));
     var fields = {
       first: regStr_(s.first), last: regStr_(s.last), preferred_name: regStr_(s.preferred_name), pronouns: regStr_(s.pronouns),
-      grad_year: Number(s.grad_year), school: regStr_(s.school), subteam: regStr_(s.subteam), shirt_size: regStr_(s.shirt_size)
+      grad_year: Number(s.grad_year), school: regStr_(s.school), school_district: regStr_(s.school_district),
+      first_season: Number(s.first_season), subteam: regStr_(s.subteam), shirt_size: regStr_(s.shirt_size)
     };
     if (regStr_(s.photo_url)) fields.photo_url = regStr_(s.photo_url);
     var sid;
@@ -292,7 +320,7 @@ function regPrefill(existing) {
       var r = restricted[s.person_id] || {};
       return {
         person_id: s.person_id, first: s.first, last: s.last, preferred_name: s.preferred_name, pronouns: s.pronouns,
-        grad_year: s.grad_year, school: s.school, subteam: s.subteam, shirt_size: s.shirt_size, photo_url: s.photo_url,
+        grad_year: s.grad_year, school: s.school, school_district: s.school_district, first_season: s.first_season, subteam: s.subteam, shirt_size: s.shirt_size, photo_url: s.photo_url,
         handles: { discord: handle(s.person_id, 'discord'), github: handle(s.person_id, 'github'), onshape_email: handle(s.person_id, 'onshape') },
         has_emergency_on_file: !!r.emergency, has_insurance_on_file: !!r.insurance
       };
@@ -300,4 +328,4 @@ function regPrefill(existing) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { REG_SHIRT_SIZES, regValidate, regPlan, regResolveRefs, regPrefill };
+if (typeof module !== 'undefined') module.exports = { gradeFor, gradYearForGrade, yearsOnTeam, gradeOptions, firstSeasonOptions, REG_SHIRT_SIZES, regValidate, regPlan, regResolveRefs, regPrefill };

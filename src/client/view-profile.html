@@ -10,10 +10,19 @@
         }
         var p = d.person, h = [];
         h.push('<section class="card profile-head">' + (p.photo_url ? '<span class="muted">Photo on file</span>' : '') +
-          '<h1>' + esc(p.name) + '</h1><p class="muted">' + esc([p.type, p.subteam, p.grad_year ? 'Class of ' + p.grad_year : '', p.school, p.pronouns].filter(Boolean).join(' · ')) + '</p>' +
+          '<h1>' + esc(p.name) + '</h1><p class="muted">' + esc([p.type, p.subteam, p.grade !== '' && p.grade != null ? 'Grade ' + p.grade : '', p.grad_year ? 'Class of ' + p.grad_year : '',
+            p.years_on_team ? (p.years_on_team === 1 ? 'First season' : 'Season ' + p.years_on_team + ' on the team') : '',
+            p.school, p.school_district, p.pronouns].filter(Boolean).join(' · ')) + '</p>' +
           '<p>' + [p.team_email, p.personal_email, p.phone].filter(Boolean).map(esc).join(' · ') + '</p>' +
           '<p>' + (d.canRegister ? '<a class="btn" href="#register/' + encodeURIComponent(d.household_id) + '">Update family registration</a> ' : '') +
           (d.canEmergencyCard ? '<span class="muted">Emergency card: coming soon</span>' : '') + '</p></section>');
+
+        var ap = d.application;
+        if (ap && (ap.subteam_interest || ap.leadership_interest || ap.prior_robotics)) {
+          h.push('<section class="card"><h2>From the team application</h2><table>' +
+            [['Subteam interest', ap.subteam_interest], ['Leadership interest', ap.leadership_interest], ['Prior robotics', ap.prior_robotics]]
+              .filter(function (r) { return r[1]; }).map(function (r) { return '<tr><th>' + r[0] + '</th><td>' + esc(r[1]) + '</td></tr>'; }).join('') + '</table></section>');
+        }
 
         if (d.checklist) {
           var gaps = d.checklist.filter(function (i) { return !i.ok; }).length;

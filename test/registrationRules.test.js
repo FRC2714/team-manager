@@ -16,7 +16,7 @@ function payload(over) {
     guardians: [{ first: 'Alex', last: 'Lee', personal_email: 'Parent1@gmail.com', phone: '555-0100', can_drive: true }],
     payment_contact_index: 0,
     students: [{
-      first: 'Sam', last: 'Lee', grad_year: 2029, school: 'Central HS', subteam: 'Mechanical', shirt_size: 'M',
+      first: 'Sam', last: 'Lee', grad_year: 2029, school: 'Central HS', school_district: 'Central ISD', first_season: 2026, subteam: 'Mechanical', shirt_size: 'M',
       handles: { discord: 'sam_lee', github: 'samlee', onshape_email: 'sam@example.com' },
       emergency: { contact1_name: 'Alex Lee', contact1_relation: 'Parent', contact1_phone: '555-0100' },
       insurance: { carrier: 'Acme', policy_holder: 'Alex Lee', member_id: 'X1', card_front_link: 'https://drive/f' },

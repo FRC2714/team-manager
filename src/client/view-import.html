@@ -4,7 +4,7 @@
     render: function () {
       return Promise.resolve('<section class="card"><h1>Import roster</h1>' +
         '<p>Open the application responses sheet, select everything including the header row, copy, and paste it below. ' +
-        'Or paste a CSV export. Students already on the roster are skipped, so it is safe to run again. No emails are sent.</p>' +
+        'Or paste a CSV export. Students already on the roster are not duplicated; only their blank fields are filled in, so it is safe to run again. No emails are sent.</p>' +
         '<p><textarea id="imp-text" rows="10" style="width:100%" placeholder="Paste here"></textarea></p>' +
         '<p><button id="imp-preview">Preview</button> <button id="imp-go" class="primary" disabled>Import</button> ' +
         '<span id="imp-status" class="muted"></span></p><div id="imp-result"></div></section>');
@@ -13,7 +13,7 @@
       function show(r) {
         var c = r.counts;
         $('imp-result').innerHTML = '<p>' + (r.imported ? 'Imported: ' : 'Will import: ') + c.students + ' students, ' + c.guardians + ' guardians, ' +
-          c.households + ' families. Already on file: ' + c.skipped + '.</p>' +
+          c.households + ' families. Already on file: ' + c.skipped + (c.updated ? ' (' + c.updated + (r.imported ? ' had' : ' will have') + ' blank fields filled in)' : '') + '.</p>' +
           (r.warnings.length ? '<ul>' + r.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '') +
           (r.imported ? '<p><a href="#readiness">Open the readiness board</a></p>' : '');
       }

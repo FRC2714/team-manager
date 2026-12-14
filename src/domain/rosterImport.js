@@ -12,8 +12,35 @@ var ROSTER_COLS = {
   team_email: 'Team2714.com Email Address', personal_email: 'Student Email Address', phone: 'Student Phone Number',
   g1_name: 'Parent/Guardian 1 Name', g1_email: 'Parent/Guardian 1 Email', g1_phone: 'Parent/Guardian 1 Phone Number',
   g2_name: 'Parent/Guardian 2 Name', g2_email: 'Parent/Guardian 2 Email', g2_phone: 'Parent/Guardian 2 Phone Number',
-  dietary: 'Dietary Restrictions/Preferences', shirt: 'T-Shirt Size', school: 'School', grade: 'Current Grade'
+  dietary: 'Dietary Restrictions/Preferences', shirt: 'T-Shirt Size', school: 'School', grade: 'Current Grade',
+  district: 'School District', prior: 'Have you participated in a robotics team before? If so, which one(s)?',
+  leadership: 'Would you like to be considered for a leadership role?',
+  pref_design: 'Rate your preference for the following subteams: [Design]', pref_electrical: 'Rate your preference for the following subteams: [Electrical]',
+  pref_fabrication: 'Rate your preference for the following subteams: [Fabrication]', pref_programming: 'Rate your preference for the following subteams: [Programming]',
+  pref_strategy: 'Rate your preference for the following subteams: [Strategy]'
 };
+var ROSTER_SUBTEAMS = ['Design', 'Electrical', 'Fabrication', 'Programming', 'Strategy'];
+
+// "Programming (strong), Design (some)": strong first, then some, "No Interest" left out.
+function rosterSubteamInterest(r) {
+  var strong = [], some = [];
+  ROSTER_SUBTEAMS.forEach(function (t) {
+    var v = String(r['pref_' + t.toLowerCase()] || '').toLowerCase();
+    if (v.indexOf('strong') >= 0) strong.push(t + ' (strong)'); else if (v.indexOf('some') >= 0) some.push(t + ' (some)');
+  });
+  return strong.concat(some).join(', ');
+}
+
+// Short application answers kept on People. "No" and "None" mean nothing to record.
+function rosterAppFields(r) {
+  var no = /^(no|none|n\/?a|nope)\.?$/i;
+  return {
+    school_district: r.district || '',
+    subteam_interest: rosterSubteamInterest(r),
+    leadership_interest: no.test(r.leadership || '') ? '' : (r.leadership || ''),
+    prior_robotics: no.test(r.prior || '') ? '' : (r.prior || '')
+  };
+}
 
 // RFC 4180 style: commas, double quotes, "" escapes, newlines inside quotes. Also accepts tabs (pasted from a sheet).
 function parseCsv(text) {
@@ -90,7 +117,7 @@ function rosterSplitName(name) {
 function planRosterImport(records, existing, ctx) {
   var people = existing.people || [], households = existing.households || [];
   var ops = [], warnings = [];
-  var counts = { households: 0, guardians: 0, students: 0, skipped: 0 };
+  var counts = { households: 0, guardians: 0, students: 0, skipped: 0, updated: 0 };
 
   var byEmail = {};
   people.forEach(function (p) {
@@ -106,7 +133,15 @@ function planRosterImport(records, existing, ctx) {
     var g1 = rosterEmail(r.g1_email);
     if (!g1) { warnings.push('Row ' + r.row + ': no valid Parent/Guardian 1 email, skipped.'); return; }
     var known = byEmail[rosterEmail(r.team_email)] || byEmail[rosterEmail(r.personal_email)];
-    if (known) { counts.skipped++; return; }
+    if (known) {
+      // Already on file: fill only fields that are still blank, never overwrite.
+      var app = rosterAppFields(r), patch = {};
+      if (!known.grad_year && r.grade) app.grad_year = rosterGradYear(r.grade, ctx.season);
+      Object.keys(app).forEach(function (k) { if (app[k] !== '' && String(known[k] == null ? '' : known[k]) === '') patch[k] = app[k]; });
+      if (Object.keys(patch).length) { ops.push({ tab: 'People', op: 'update', match: { person_id: known.person_id }, patch: patch }); counts.updated++; }
+      counts.skipped++;
+      return;
+    }
     if (r.team_email && !rosterEmail(r.team_email)) warnings.push('Row ' + r.row + ': team email is not a valid address, left blank.');
     recs.push(r);
   });
@@ -174,11 +209,11 @@ function planRosterImport(records, existing, ctx) {
     kids.forEach(function (r) {
       var sid = '$S' + (sn++);
       var team = rosterEmail(r.team_email);
-      ops.push({ tab: 'People', op: 'insert', ref: sid, row: {
+      ops.push({ tab: 'People', op: 'insert', ref: sid, row: Object.assign({
         type: 'student', status: 'active', first: r.first, last: r.last, team_email: team,
         personal_email: rosterEmail(r.personal_email), phone: rosterPhone(r.phone),
         grad_year: rosterGradYear(r.grade, ctx.season), school: r.school, shirt_size: rosterShirt(r.shirt), household_id: hid
-      } });
+      }, rosterAppFields(r)) });
       counts.students++;
       if (team) ops.push({ tab: 'Accounts', op: 'insert', row: { person_id: sid, service: 'workspace', handle: team, status: 'active' } });
       if (!team) ops.push({ tab: 'Provisioning', op: 'insert', row: { person_id: sid, service: 'workspace', action: 'create_user', target: '', reason: 'roster import ' + ctx.season, status: 'pending' } });
@@ -196,4 +231,4 @@ function planRosterImport(records, existing, ctx) {
   return { ops: ops, counts: counts, warnings: warnings };
 }
 
-if (typeof module !== 'undefined') module.exports = { ROSTER_COLS, parseCsv, rosterRecords, rosterPhone, rosterShirt, rosterDietary, rosterGradYear, rosterSplitName, planRosterImport };
+if (typeof module !== 'undefined') module.exports = { ROSTER_COLS, rosterSubteamInterest, rosterAppFields, parseCsv, rosterRecords, rosterPhone, rosterShirt, rosterDietary, rosterGradYear, rosterSplitName, planRosterImport };

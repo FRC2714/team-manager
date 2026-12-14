@@ -112,6 +112,8 @@ function api_registrationGet(sessionId, householdId) {
       duesAmount: Number(cfg_get('dues_amount', 0)),
       subteams: parseConfigList_(cfg_get('subteams', '')),
       shirtSizes: REG_SHIRT_SIZES,
+      gradeOptions: gradeOptions(mem_season_()),
+      firstSeasonOptions: firstSeasonOptions(mem_season_()),
       handbookUrl: String(cfg_get('handbook_url', '')),
       codeOfConductUrl: String(cfg_get('code_of_conduct_url', '')),
       registrationDue: String(cfg_get('registration_due', ''))
@@ -275,9 +277,12 @@ function api_profile(sessionId, personId) {
       person: {
         person_id: p.person_id, name: mem_name_(p), first: p.first, last: p.last, preferred_name: p.preferred_name,
         pronouns: p.pronouns, type: p.type, status: p.status, grad_year: p.grad_year, school: p.school,
+        grade: gradeFor(p.grad_year, mem_season_()), years_on_team: yearsOnTeam(p.first_season, mem_season_()), school_district: p.school_district,
         subteam: p.subteam, team_email: p.team_email, photo_url: p.photo_url,
         phone: contact ? p.phone : '', personal_email: contact ? p.personal_email : ''
       },
+      application: p.type === 'student' && (isManager(access) || hasRole(access, 'mentor') || canEditPerson(access, p))
+        ? { subteam_interest: p.subteam_interest, leadership_interest: p.leadership_interest, prior_robotics: p.prior_robotics } : null,
       canEdit: canEditPerson(access, p),
       canEmergencyCard: p.type === 'student' && canViewEmergencyCard(access),
       canRegister: !!p.household_id && canRegisterHousehold(access, p.household_id),

@@ -37,7 +37,10 @@
   function regSelect(path, label, options) {
     var cur = String(regVal(path));
     return '<label class="field"><span>' + esc(label) + '</span><select data-path="' + path + '"><option value="">Choose…</option>' +
-      options.map(function (o) { return '<option' + (String(o) === cur ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>';
+      options.map(function (o) {
+        var v = typeof o === 'object' ? o.value : o, l = typeof o === 'object' ? o.label : o;
+        return '<option value="' + esc(v) + '"' + (String(v) === cur ? ' selected' : '') + '>' + esc(l) + '</option>';
+      }).join('') + '</select></label>';
   }
   function regCheck(path, label, rerender) {
     return '<label class="check"><input type="checkbox" data-path="' + path + '"' + (regVal(path) === true ? ' checked' : '') + (rerender ? ' data-rerender' : '') + '> ' + label + '</label>';
@@ -83,7 +86,8 @@
       h.push('<section class="card"><h2>Student ' + (i + 1) + (s.first ? ': ' + esc(s.first) : '') + '</h2>');
       h.push('<div class="grid">' + regInput(p + 'first', 'First name') + regInput(p + 'last', 'Last name') +
         regInput(p + 'preferred_name', 'Preferred name', { optional: true }) + regInput(p + 'pronouns', 'Pronouns', { optional: true }) +
-        regInput(p + 'grad_year', 'Graduation year', { type: 'number' }) + regInput(p + 'school', 'School') +
+        regSelect(p + 'grad_year', 'Grade this school year', cfg.gradeOptions) + regSelect(p + 'first_season', 'Years on the team', cfg.firstSeasonOptions) +
+        regInput(p + 'school', 'School') + regInput(p + 'school_district', 'School district') +
         (cfg.subteams.length ? regSelect(p + 'subteam', 'Subteam', cfg.subteams) : regInput(p + 'subteam', 'Subteam')) +
         regSelect(p + 'shirt_size', 'Shirt size', cfg.shirtSizes) + regUpload(p + 'photo_url', 'photo', 'Photo (optional)') + '</div>');
 

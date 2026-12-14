@@ -14,10 +14,15 @@ What it does:
 - Records each team2714.com email as an active Workspace account, and each Discord name as a Discord handle to link.
 - Queues Provisioning requests: `create_user` for students with no team email, plus group adds for `group_students` and `group_parents` when those `_config` keys are set. A manager approves these.
 - Writes emergency contacts (guardian names and phones) and dietary notes to the Restricted Sheet Emergency tab. Dietary notes go in `allergies`, which only managers and active chaperones can see.
+- Stores short application answers on the student's People row: `school_district`, `subteam_interest` (for example "Programming (strong), Design (some)"), `leadership_interest` and `prior_robotics`. Mentors, managers and the family see these on the profile under "From the team application". The long essay answers stay in the application sheet.
 - Sends no email.
 
-It is safe to re-run: students whose team or personal email is already in People are skipped. Families still need to complete registration (consent, medical, insurance, handbook) themselves. The readiness board shows what is missing.
+It is safe to re-run: students whose team or personal email is already in People are not duplicated. Only their blank fields are filled in, never overwritten. Families still need to complete registration (consent, medical, insurance, handbook) themselves. The readiness board shows what is missing.
 
 Imported 2026-12-13: 32 students, 58 guardians, 32 families.
 
 Known data quirk: if a guardian email is the student's own email, that guardian gets no login. They stay an emergency contact, and the preview shows a warning.
+
+## Grade and years on the team
+
+People stores `grad_year` and `first_season` (the season the student joined). The app works out the grade (`12 - (grad_year - season)`) and years on the team (`season - first_season + 1`), so neither goes stale. Registration asks for both as plain choices ("10th grade (class of 2029)", "2nd season (joined 2026)"), plus school and school district. The application form has no years-on-team question, so imported students get it when their family completes registration.
