@@ -1,0 +1,41 @@
+# Accounts queue (provisioning) runbook
+
+Page: **Accounts queue** in the team app (managers). Data: Provisioning tab; account handles in Accounts; team emails in People.
+
+## What it does
+Every night at about 2:00 the `accountReconcile` job works out who should have what from the roster, compares it with what exists, and adds a Provisioning row for each difference. **Nothing changes until a manager approves the row and clicks Run approved.** Removals always need that approval.
+
+| Source | Desired from the roster |
+| --- | --- |
+| students@ | Active students (team email) |
+| parents@ | Guardians of active students (personal email) |
+| mentors@ | People with the mentor or manager role and current screening |
+| alumni@ | Students who graduated or left |
+| alumniparents@ | Guardians of alumni with no active student |
+| Subteam groups | `_config` `group_subteams`, JSON like `{"Business":"business@team2714.com"}`. Add Awards here once there is an Awards subteam. |
+| Discord roles | Student, Mentor (screening current), Parent (guardian of an active student), Alumni. Only for people with a linked Discord account. Lead and manager are never touched. |
+| GitHub org | Active students and mentors with a GitHub username. Needs `GITHUB_TOKEN`; skipped while it is missing. |
+| New team accounts | Active students with no team email |
+
+full-team@, leadership@, admin@, contact@ and classroom_teachers@ are not managed.
+
+## Using the page
+1. "Check now" runs the comparison immediately (it also runs nightly).
+2. Tick rows, then **Approve ticked** or **Skip ticked**. The page asks again before approving removals.
+3. **Run approved** carries them out (up to about 4 minutes per click; click again if some are left). Results show under Recent results; a failed row says why.
+
+Rows queued by registration or the roster import show up here too.
+
+## New student accounts
+Address is first.last@team2714.com (preferred name if set, accents removed, a number added if taken), in the org unit `_config` `workspace_student_ou` (default `/`). The password is random and is never stored, logged or shown to anyone. The account's recovery email is the student's personal email, or the primary guardian's, so the family sets the real password with "Forgot password" on the Google sign-in page. Tell families that is the first step.
+
+## Onshape checklist
+Onshape Education has no usable API for this. The page lists active members with an Onshape email whose access is not confirmed. Add them in Onshape, then click "Added in Onshape".
+
+## Needs
+- manager@ must hold the "Team Manager Automation" admin role (Users and Groups) for group and account changes. If it does not, the check reports "Could not read" for each group.
+- `discord_role_ids` in `_config` (set) and the bot's role above Student, Mentor, Parent and Alumni (set).
+- `GITHUB_TOKEN` in Script Properties for GitHub.
+
+## If the app is down
+Make the change by hand in Google Admin, Discord or GitHub, then set the row's `status` to `done` with a note in `result`.

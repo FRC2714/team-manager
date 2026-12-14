@@ -98,5 +98,12 @@ var CFG_DEFAULTS = [
   ['code_of_conduct_url', ''],
   ['media_release_version', ''],
   ['group_students', 'students@team2714.com'],
-  ['group_parents', 'parents@team2714.com']
+  ['group_parents', 'parents@team2714.com'],
+  // Provisioning
+  ['group_mentors', 'mentors@team2714.com'],
+  ['group_alumni', 'alumni@team2714.com'],
+  ['group_alumniparents', 'alumniparents@team2714.com'],
+  ['group_subteams', '{"Business":"business@team2714.com"}'],
+  ['workspace_domain', 'team2714.com'],
+  ['workspace_student_ou', '/']
 ];
