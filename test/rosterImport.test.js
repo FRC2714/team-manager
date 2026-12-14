@@ -65,7 +65,7 @@ test('siblings sharing a guardian email share one household', () => {
   assert.deepEqual(plan.counts, { households: 1, guardians: 2, students: 2, skipped: 0 });
   assert.equal(ins(plan.ops, 'Households')[0].row.signin_emails, 'pat@gmail.com, sam@gmail.com');
   const em = ins(plan.ops, 'Emergency').map((o) => [o.row.contact1_name, o.row.contact2_name]);
-  assert.deepEqual(em, [['Pat Lee', ''], ['Pat Lee', 'Sam Lee']]);
+  assert.deepEqual(em, [['Pat Lee', ''], ['Sam Lee', 'Pat Lee']]);
 });
 
 test('re-run skips students already on file and reuses existing households and guardians', () => {
@@ -84,4 +84,12 @@ test('bad rows are skipped with a warning that names only the row', () => {
   const plan = D.planRosterImport([rec({ first: '' }), rec({ row: 3, g1_email: 'nope' })], {}, CTX);
   assert.equal(plan.counts.students, 0);
   assert.deepEqual(plan.warnings, ['Row 2: no student name, skipped.', 'Row 3: no valid Parent/Guardian 1 email, skipped.']);
+});
+
+test('a guardian email that is the student\'s own email gets no login but stays an emergency contact', () => {
+  const plan = D.planRosterImport([rec({ team_email: '', g2_name: 'Kim Lee', g2_email: 'ANN@x.com', g2_phone: '5125559999' })], {}, CTX);
+  assert.equal(plan.counts.guardians, 1);
+  assert.equal(ins(plan.ops, 'Households')[0].row.signin_emails, 'pat@gmail.com');
+  assert.equal(ins(plan.ops, 'Emergency')[0].row.contact2_name, 'Kim Lee');
+  assert.match(plan.warnings[0], /^Row 2: Parent\/Guardian 2 email is the student's own email/);
 });

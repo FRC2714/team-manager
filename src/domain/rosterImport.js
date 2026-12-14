@@ -130,8 +130,10 @@ function planRosterImport(records, existing, ctx) {
     // Guardians in order of first appearance, deduped by email.
     var guardians = [], seen = {};
     kids.forEach(function (r) {
-      [[r.g1_name, r.g1_email, r.g1_phone], [r.g2_name, r.g2_email, r.g2_phone]].forEach(function (g) {
+      var own = [rosterEmail(r.team_email), rosterEmail(r.personal_email)];
+      [[r.g1_name, r.g1_email, r.g1_phone], [r.g2_name, r.g2_email, r.g2_phone]].forEach(function (g, gi) {
         var e = rosterEmail(g[1]);
+        if (e && own.indexOf(e) >= 0) { warnings.push('Row ' + r.row + ': Parent/Guardian ' + (gi + 1) + ' email is the student\'s own email, so that guardian was not given a login.'); return; }
         if (!e || seen[e]) return;
         seen[e] = true;
         guardians.push({ name: g[0], email: e, phone: rosterPhone(g[2]) });
@@ -182,12 +184,10 @@ function planRosterImport(records, existing, ctx) {
       if (!team) ops.push({ tab: 'Provisioning', op: 'insert', row: { person_id: sid, service: 'workspace', action: 'create_user', target: '', reason: 'roster import ' + ctx.season, status: 'pending' } });
       if (grp.students) ops.push({ tab: 'Provisioning', op: 'insert', row: { person_id: sid, service: 'workspace', action: 'add_group', target: grp.students, reason: 'roster import ' + ctx.season, status: 'pending' } });
       if (r.discord) ops.push({ tab: 'Accounts', op: 'insert', row: { person_id: sid, service: 'discord', handle: r.discord, status: 'requested' } });
-      var mine = [rosterEmail(r.g1_email), rosterEmail(r.g2_email)];
-      var contacts = guardians.filter(function (g) { return mine.indexOf(g.email) >= 0; });
       ops.push({ tab: 'Emergency', op: 'insert', row: {
         person_id: sid,
-        contact1_name: contacts[0] ? contacts[0].name : '', contact1_relation: contacts[0] ? 'Parent/Guardian' : '', contact1_phone: contacts[0] ? contacts[0].phone : '',
-        contact2_name: contacts[1] ? contacts[1].name : '', contact2_relation: contacts[1] ? 'Parent/Guardian' : '', contact2_phone: contacts[1] ? contacts[1].phone : '',
+        contact1_name: r.g1_name, contact1_relation: r.g1_name ? 'Parent/Guardian' : '', contact1_phone: rosterPhone(r.g1_phone),
+        contact2_name: r.g2_name, contact2_relation: r.g2_name ? 'Parent/Guardian' : '', contact2_phone: rosterPhone(r.g2_phone),
         allergies: rosterDietary(r.dietary)
       } });
     });
