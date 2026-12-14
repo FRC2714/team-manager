@@ -69,7 +69,10 @@ function db_withLock(fn) {
 
 // Next ID for a table with a prefix. The counter lives in Script Properties so deleted rows are never reused.
 // Must be called under db_withLock.
-function db_nextId(tab) {
+function db_nextId(tab) { return db_nextIds_(tab, 1)[0]; }
+
+// Reserves count IDs with one Script Properties write (a write per row is slow for big inserts).
+function db_nextIds_(tab, count) {
   var prefix = SCHEMA_TABLES[tab].idPrefix;
   if (!prefix) throw new Error(tab + ' has no generated IDs');
   var props = PropertiesService.getScriptProperties();
@@ -77,9 +80,11 @@ function db_nextId(tab) {
   var n = parseInt(props.getProperty(key) || '0', 10);
   var f = db_idField_(tab);
   var inSheet = maxIdNumber(prefix, db_load_(tab).rows.map(function (r) { return r[f]; }));
-  n = Math.max(n, inSheet) + 1;
-  props.setProperty(key, String(n));
-  return formatId(prefix, n);
+  n = Math.max(n, inSheet);
+  props.setProperty(key, String(n + count));
+  var out = [];
+  for (var i = 1; i <= count; i++) out.push(formatId(prefix, n + i));
+  return out;
 }
 
 function db_rowArray_(t, obj) {
@@ -100,9 +105,11 @@ function db_insertMany(tab, objs, actor) {
   var schema = SCHEMA_TABLES[tab];
   var idf = db_idField_(tab);
   var now = db_now_();
+  var need = schema.idPrefix ? objs.filter(function (o) { return !o[idf]; }).length : 0;
+  var ids = need ? db_nextIds_(tab, need) : [];
   var out = objs.map(function (o) {
     var row = Object.assign({}, o);
-    if (schema.idPrefix && !row[idf]) row[idf] = db_nextId(tab);
+    if (schema.idPrefix && !row[idf]) row[idf] = ids.shift();
     if (!schema.log) { row.created_at = now; row.updated_at = now; row.updated_by = actor; }
     return row;
   });
