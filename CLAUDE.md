@@ -72,10 +72,12 @@ Team portal (Google Site)   Web app (Apps Script)   Google Forms
 
 ### Web app identity (important gotcha)
 Deploy the web app to execute as **manager@** with access **"Anyone with a Google account"**. When executing as the owner, `Session.getActiveUser().getEmail()` is reliable for team2714.com users but returns an empty string for users outside the domain (parents). Therefore:
-- Use **Google Identity Services** ("Sign in with Google" button) in the client to get an ID token.
-- Send the token with each server call; verify it server-side (`https://oauth2.googleapis.com/tokeninfo?id_token=...`, check `aud` equals our OAuth client ID, `email_verified` is true, `exp` not passed). Cache verified sessions in `CacheService` for up to 1 hour keyed by a random session id.
+- **team2714.com visitors** are signed in by `doGet` from `Session.getActiveUser()` (trusted only for that domain).
+- **Everyone else** clicks a "Sign in with Google" link: an OpenID Connect redirect (`response_type=id_token`, `scope=openid email`, a nonce issued by `doGet`) whose `redirect_uri` is the web app's own `/exec` URL. The client reads the ID token from the top URL fragment with `google.script.url.getLocation`, then clears it.
+- The Google Identity Services button is **not usable**: Google rejects `*.googleusercontent.com` (the Apps Script sandbox) as an authorized JavaScript origin. Decided 2026-12-13 after testing.
+- Verify the token server-side (`https://oauth2.googleapis.com/tokeninfo?id_token=...`, check `aud` equals our OAuth client ID, `email_verified` is true, `exp` not passed, and the nonce is one we issued and has not been used). Cache verified sessions in `CacheService` for up to 1 hour keyed by a random session id, sent with each server call.
 - Map the verified email to a person and role via the Roles and People tabs. Unknown emails see only a "not on the roster" page with a contact link.
-- Requires an OAuth client ID (Web application) in the script's Google Cloud project; store it in Script Properties as `GIS_CLIENT_ID`.
+- The OAuth client (Web application, no client secret used) lives in the Google Cloud project `team-manager-517700`; its ID is in Script Properties as `GIS_CLIENT_ID`. Its only authorized redirect URI is the production `/exec` URL, so the deployment ID must never change (ship with `clasp update-deployment`).
 
 ---
 
@@ -344,7 +346,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | DISCORD_CLIENT_SECRET | For "Connect Discord" OAuth |
 | GITHUB_TOKEN | Fine-grained token for the team org |
 | ONSHAPE_ACCESS_KEY / ONSHAPE_SECRET_KEY | Phase 2, only if the Education API allows part metadata reads |
-| GIS_CLIENT_ID | OAuth client ID for Google Identity Services sign-in |
+| GIS_CLIENT_ID | OAuth client ID used for sign-in (not secret; kept here with the other settings) |
 | MASTER_SHEET_ID / RESTRICTED_SHEET_ID / SHARED_DRIVE_ID | Set by the setup scripts |
 
 ### `_config` tab (not secret)
@@ -413,7 +415,7 @@ Every job: take the script lock if it writes shared tabs, log a Jobs row, email 
 ### Phase 1: Foundation (before kickoff, early January 2027)
 1. Repo, clasp, manifest, Shared Drive, Master and Restricted Sheets with all tabs.
 2. `db.js`, `config.js`, Audit logging, ID generation; domain test harness with `npm test`.
-3. Web app shell: Google Identity Services sign-in, role lookup, navigation, "not on roster" page.
+3. Web app shell: Google sign-in, role lookup, navigation, "not on roster" page.
 4. Registration flow with prefill; profile page; readiness board.
 5. Emergency card view and printable PDF, with AccessLog.
 6. Calendar sync of the three calendars; web calendar view; web RSVP for parents; meal signups.

@@ -10,8 +10,8 @@ Do these in order. Mark each done with the date and who did it. The full spec is
 | 4 | manager@ | Create the Shared Drive "Team Manager". Add the 4 managers as Managers. | Drive found by setupSheets 2026-12-07. Confirm the 4 managers are members. |
 | 5 | Greg, in a terminal | `npm install -g @google/clasp`, then `clasp login` and approve as manager@. | 2026-12-07 (clasp 3.4.1, logged in as manager@) |
 | 6 | Claude | `clasp create --type standalone --title "2714 Team Manager" --rootDir src`, then `clasp push`. Move the script file into the Shared Drive. Commit `.clasp.json`. | Created and pushed 2026-12-07. Moving into the Shared Drive still to do. |
-| 7 | manager@ | In the Apps Script editor, run `setupSheets` once and approve the permissions. It finds the Shared Drive, creates the folders, the Master and Restricted Sheets with every tab, and seeds `_config`. Safe to run again. | 2026-12-07 (ran in about 2.5 min) |
-| 8 | Greg or manager@ | Paste secrets in Project Settings > Script Properties (see below). Claude never sees the values. | |
+| 7 | manager@ | In the Apps Script editor, run `setupSheets` once and approve the permissions. It finds the Shared Drive, creates the folders, the Master and Restricted Sheets with every tab, and seeds `_config`. Safe to run again. | 2026-12-07 (ran in about 2.5 min). Re-run 2026-12-11. |
+| 8 | Greg or manager@ | Paste secrets in Project Settings > Script Properties (see below). Claude never sees the values. | `GIS_CLIENT_ID` set 2026-12-13 (not a secret). Discord and GitHub still to do. |
 | 9 | Claude | Create or adopt the three calendars (ask first) and record IDs on the Calendars tab. | |
 | 10 | Claude | Discord smoke test: post "Team Manager is connected" to #attendance-report, then delete it. | |
 
@@ -23,26 +23,32 @@ Pasted by a human:
 
 | Key | Where it comes from |
 | --- | --- |
-| `GIS_CLIENT_ID` | Google Cloud console for the script's project: APIs and Services > Credentials > Create OAuth client ID > Web application. See "Sign-in origin" below. |
+| `GIS_CLIENT_ID` | Set 2026-12-13. OAuth client "Team Manager web app" in Cloud project `team-manager-517700`. See "Google sign-in" below. |
 | `DISCORD_BOT_TOKEN` | Discord developer portal > 2714 Team Manager > Bot > Reset Token |
 | `DISCORD_CLIENT_SECRET` | Discord developer portal > OAuth2 |
 | `GITHUB_TOKEN` | Phase 2. Fine-grained token for the team org, Members read/write |
 | `ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY` | Phase 2, only if Education allows it |
 
-## Sign-in origin (needs checking on first deploy)
+## Google sign-in (done 2026-12-13)
 
-Google sign-in only works from origins listed on the OAuth client. Apps Script serves the page from a `*-script.googleusercontent.com` origin that is specific to the deployment. After the first web app deploy, open it, read the origin from the browser console error, and add it under "Authorized JavaScript origins" on the OAuth client. This step has not been tested yet; update this section once it works.
+- Cloud project `team-manager-517700` ("2714 Team Manager", org team2714.com), owned by manager@. It is used only for sign-in.
+- Google Auth Platform: app name "2714 Team Manager", audience External (parents use personal Gmail), support and contact email manager@.
+- OAuth client "Team Manager web app" (Web application). No JavaScript origins. One authorized redirect URI: the production `/exec` URL below. The client secret is not used anywhere and was not saved.
+- team2714.com accounts sign in automatically. Other accounts use the redirect.
+- **Publishing status is Testing.** Until it is published, only accounts on the Audience page's test user list (currently manager@) can use the redirect sign-in. Publishing needs a homepage and a privacy policy URL on the Branding page; team2714.com has no privacy policy page yet. No Google review is needed for the `openid email` scopes.
+- First admin: run `setupBootstrapAdmin` (server/setup.gs) from the editor as manager@. It adds manager@ to the Roles tab as manager and admin. Done 2026-12-13.
 
 ## Web app deployment
 
 Deploy > New deployment > Web app. Execute as: Me (manager@). Who has access: Anyone with a Google account.
 The manifest sets both, so `clasp create-deployment` gives the same result.
 
-Live deployment (version 1, 2026-12-11): https://script.google.com/macros/s/AKfycbxBZjCCT5_VzbywosSNUY7vXAwqPmQ4wORRWaGGrv1ur5ZGam4i5ralrn3RfdA4U2vn/exec
-To ship a new version to the same URL: push to GitHub, `clasp push`, then `clasp update-deployment AKfycbxBZjCCT5_VzbywosSNUY7vXAwqPmQ4wORRWaGGrv1ur5ZGam4i5ralrn3RfdA4U2vn`.
+Live deployment (created 2026-12-11, version 3 on 2026-12-13): https://script.google.com/macros/s/AKfycbxBZjCCT5_VzbywosSNUY7vXAwqPmQ4wORRWaGGrv1ur5ZGam4i5ralrn3RfdA4U2vn/exec
+To ship a new version to the same URL (never create a new deployment: the URL is the sign-in redirect URI): push to GitHub, `clasp push`, then `clasp update-deployment AKfycbxBZjCCT5_VzbywosSNUY7vXAwqPmQ4wORRWaGGrv1ur5ZGam4i5ralrn3RfdA4U2vn`.
 
 ## clasp notes
 
+- Google asks manager@ to re-verify clasp every so often (`invalid_grant` / `invalid_rapt`). Run `clasp login` again and approve as manager@.
 - clasp 3 uses `clasp create-script` (older docs say `clasp create`).
 - Creating a project overwrites `src/appsscript.json` with Google's default. Restore it with `git checkout -- src/appsscript.json` before `clasp push`.
 - Script ID is in `.clasp.json` (not a secret). Editor: https://script.google.com/d/1DtzQu4k-NOQ9Yjxw-MCvDMnJXJJ1XaBFy4vf8bhEVHjiIqXuSQOui8pQ/edit

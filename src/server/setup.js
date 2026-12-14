@@ -106,3 +106,16 @@ function setup_seedProjects_() {
     if (!hasMisc) db_insert('Projects', { name: 'Miscellaneous', archived: false }, 'system:setup');
   });
 }
+
+// Run once from the editor as manager@: gives the account running it the manager and admin roles,
+// so the first admin can sign in to the web app and grant everyone else access from there.
+function setupBootstrapAdmin() {
+  var email = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  if (!email) throw new Error('Could not tell which account is running this.');
+  db_withLock(function () {
+    var row = db_all('Roles').filter(function (r) { return String(r.email).toLowerCase() === email; })[0];
+    if (!row) db_insert('Roles', { email: email, person_id: '', roles: 'manager, admin' }, 'system:setup');
+    else if (parseList(row.roles).indexOf('admin') < 0) db_updateWhere('Roles', { email: row.email }, { roles: parseList(row.roles).concat(['manager', 'admin']).filter(function (r, i, a) { return a.indexOf(r) === i; }).join(', ') }, 'system:setup');
+  });
+  console.log('Roles: ' + email + ' is a manager and admin.');
+}
