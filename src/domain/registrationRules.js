@@ -44,7 +44,7 @@ function firstSeasonOptions(season) {
   return out;
 }
 
-var REG_SHIRT_SIZES = ['YS', 'YM', 'YL', 'S', 'M', 'L', 'XL', '2XL', '3XL'];
+var REG_SHIRT_SIZES = ['YS', 'YM', 'YL', 'XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'];
 var REG_EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 var REG_GITHUB_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 var REG_DISCORD_RE = /^[a-z0-9_.]{2,32}$/;
