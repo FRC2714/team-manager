@@ -170,3 +170,22 @@ function setupCalendars() {
     });
   });
 }
+
+// One-time copy of the upcoming events from the old team calendar (2026-12-13). Safe to rerun: skips titles already there.
+function setupCopyDecemberEvents() {
+  var loc = 'REV Robotics, 2941 Commodore Dr #110, Carrollton, TX 75007, USA';
+  var cal = {};
+  db_all('Calendars').forEach(function (r) { cal[r.role] = r.calendar_id; });
+  [
+    ['team_meeting', '2714 BBQ Team Meeting', '2026-12-15T18:00:00-06:00', '2026-12-15T21:00:00-06:00'],
+    ['informational', '2714 BBQ Induction Ceremony Setup', '2026-12-16T18:00:00-06:00', '2026-12-16T18:30:00-06:00'],
+    ['team_meeting', '2714 BBQ Induction Ceremony', '2026-12-16T18:30:00-06:00', '2026-12-16T20:30:00-06:00'],
+    ['team_meeting', '2714 BBQ Team Meeting', '2026-12-17T18:00:00-06:00', '2026-12-17T21:00:00-06:00']
+  ].forEach(function (e) {
+    var existing = Calendar.Events.list(cal[e[0]], { timeMin: e[2], timeMax: e[3], singleEvents: true }).items || [];
+    if (existing.some(function (x) { return x.summary === e[1]; })) { console.log('Already there: ' + e[1] + ' ' + e[2]); return; }
+    Calendar.Events.insert({ summary: e[1], location: loc, start: { dateTime: e[2], timeZone: 'America/Chicago' }, end: { dateTime: e[3], timeZone: 'America/Chicago' } }, cal[e[0]], { sendUpdates: 'none' });
+    console.log('Added to ' + e[0] + ': ' + e[1] + ' ' + e[2]);
+  });
+  calendarSync();
+}
