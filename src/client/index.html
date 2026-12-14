@@ -16,6 +16,7 @@
       <a href="#invite" data-roles="manager,admin">Invite family</a>
       <a href="#access" data-roles="manager,admin">Team access</a>
       <a href="#import" data-roles="manager,admin">Import roster</a>
+      <a href="#settings" data-roles="admin">Settings</a>
     </nav>
     <span id="who"></span>
   </header>
@@ -39,6 +40,7 @@
   <?!= include_('client/view-invite'); ?>
   <?!= include_('client/view-access'); ?>
   <?!= include_('client/view-import'); ?>
+  <?!= include_('client/view-settings'); ?>
   <script>
     boot();
   </script>

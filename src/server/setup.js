@@ -119,3 +119,16 @@ function setupBootstrapAdmin() {
   });
   console.log('Roles: ' + email + ' is a manager and admin.');
 }
+
+// Read-only status for setup: which Script Properties keys are set (names only, never values),
+// which _config keys are blank, and the calendars manager@ can see. Run from the editor.
+function setupStatus() {
+  var keys = ['DISCORD_BOT_TOKEN', 'DISCORD_CLIENT_SECRET', 'GITHUB_TOKEN', 'GIS_CLIENT_ID', 'MASTER_SHEET_ID', 'RESTRICTED_SHEET_ID', 'SHARED_DRIVE_ID'];
+  var props = PropertiesService.getScriptProperties();
+  console.log('Script Properties set: ' + keys.filter(function (k) { return !!props.getProperty(k); }).join(', '));
+  console.log('Script Properties missing: ' + keys.filter(function (k) { return !props.getProperty(k); }).join(', '));
+  var cfg = cfg_all();
+  console.log('_config blank: ' + Object.keys(cfg).filter(function (k) { return String(cfg[k]).trim() === ''; }).join(', '));
+  var cals = Calendar.CalendarList.list({ maxResults: 250 }).items || [];
+  cals.forEach(function (c) { console.log('Calendar: "' + c.summary + '" role=' + c.accessRole + (c.primary ? ' (primary)' : '')); });
+}

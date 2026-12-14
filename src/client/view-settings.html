@@ -1,0 +1,42 @@
+<script>
+  // Admins: team settings (_config) and which calendars the team uses. Secrets are not here.
+  VIEWS.settings = {
+    render: function () {
+      return api('api_settingsGet').then(function (d) {
+        VIEWS.settings.data = d;
+        var calOpts = function (cur) {
+          return '<option value="">Not set</option>' + d.calendars.map(function (c) {
+            return '<option value="' + esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + esc(c.name + (c.primary ? ' (manager@ personal)' : '') + ' · ' + c.access) + '</option>';
+          }).join('');
+        };
+        return '<section class="card"><h1>Settings</h1><p class="muted">Admins only. Secrets such as the Discord bot token are set in Apps Script Project Settings, not here.</p></section>' +
+          '<section class="card"><h2>Calendars</h2><p class="muted">Share each team calendar with manager@team2714.com (See all event details or Make changes to events), reload this page, then pick it here.</p>' +
+          '<table>' + d.roles.map(function (r) {
+            return '<tr><th>' + esc(r.label) + '</th><td><select data-role="' + r.role + '">' + calOpts(r.calendar_id) + '</select></td></tr>';
+          }).join('') + '</table><p id="cal-status" class="muted"></p></section>' +
+          '<section class="card"><h2>Team settings</h2><table>' + d.config.map(function (c) {
+            return '<tr><th><code>' + esc(c.key) + '</code></th><td><input data-key="' + esc(c.key) + '" value="' + esc(c.value) + '" size="44"></td>' +
+              '<td class="muted" data-saved="' + esc(c.key) + '"></td></tr>';
+          }).join('') + '</table><p class="muted">Changes save when you leave a box.</p></section>';
+      });
+    },
+    mount: function () {
+      document.querySelectorAll('select[data-role]').forEach(function (s) {
+        s.onchange = function () {
+          $('cal-status').textContent = 'Saving…';
+          api('api_calendarAssign', s.dataset.role, s.value).then(function () { $('cal-status').textContent = 'Saved.'; })
+            .catch(function (e) { $('cal-status').textContent = e.message; });
+        };
+      });
+      document.querySelectorAll('input[data-key]').forEach(function (inp) {
+        var orig = inp.value;
+        inp.onchange = function () {
+          var mark = document.querySelector('[data-saved="' + inp.dataset.key + '"]');
+          mark.textContent = 'Saving…';
+          api('api_settingsSet', inp.dataset.key, inp.value).then(function () { orig = inp.value; mark.textContent = 'Saved'; })
+            .catch(function (e) { inp.value = orig; mark.textContent = e.message; });
+        };
+      });
+    }
+  };
+</script>
