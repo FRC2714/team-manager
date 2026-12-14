@@ -13,6 +13,6 @@
 
 **Calendar page (everyone):** the next 60 days plus a collapsed past week. Mentor-only events show only to mentors and managers.
 - **RSVP:** students and mentors answer for themselves; parents answer for their active students. RSVP closes at the check-in cutoff (midnight after the event, or `cutoff_late_event_time` the next morning for events that end after midnight). Web and Discord answers merge: the most recent wins.
-- **Meals:** a family clicks "We will provide it". The page shows the headcount from RSVPs and, if anyone coming has allergies on file, only "N with dietary needs, see lead mentor". Allergy details are never shown. Managers can withdraw any family's signup.
+- **Meals:** a family clicks "We will bring it". The page shows the headcount from RSVPs and, if anyone coming has allergies on file, only "N with dietary needs, see lead mentor". Allergy details are never shown. Managers can withdraw any family's signup.
 
 **If the calendar looks stale:** check the Jobs tab for `calendarSync` rows and errors. Make sure the calendar is still shared with manager@.

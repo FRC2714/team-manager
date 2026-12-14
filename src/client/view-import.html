@@ -2,20 +2,17 @@
   // Managers: bring in the student roster from the team application form.
   VIEWS.import = {
     render: function () {
-      return Promise.resolve('<section class="card"><h1>Import roster</h1>' +
-        '<p>Open the application responses sheet, select everything including the header row, copy, and paste it below. ' +
-        'Or paste a CSV export. Students already on the roster are not duplicated; only their blank fields are filled in, so it is safe to run again. No emails are sent.</p>' +
-        '<p><textarea id="imp-text" rows="10" style="width:100%" placeholder="Paste here"></textarea></p>' +
-        '<p><button id="imp-preview">Preview</button> <button id="imp-go" class="primary" disabled>Import</button> ' +
-        '<span id="imp-status" class="muted"></span></p><div id="imp-result"></div></section>');
+      return Promise.resolve(uiHead('Import roster', 'Bring in students from the team application form. Safe to run again: existing students only get blank fields filled in. No emails are sent.') +
+        '<section class="card"><label class="field"><span>Application responses</span><textarea id="imp-text" rows="12" placeholder="Open the responses sheet, select everything including the header row, copy, and paste here. A CSV export works too."></textarea></label>' +
+        '<div class="actions"><button type="button" id="imp-preview">Preview</button><button type="button" id="imp-go" class="primary" disabled>Import</button><span id="imp-status" class="muted" aria-live="polite">Preview first. Nothing is saved until you click Import.</span></div></section><div id="imp-result"></div>');
     },
     mount: function () {
       function show(r) {
         var c = r.counts;
-        $('imp-result').innerHTML = '<p>' + (r.imported ? 'Imported: ' : 'Will import: ') + c.students + ' students, ' + c.guardians + ' guardians, ' +
-          c.households + ' families. Already on file: ' + c.skipped + (c.updated ? ' (' + c.updated + (r.imported ? ' had' : ' will have') + ' blank fields filled in)' : '') + '.</p>' +
-          (r.warnings.length ? '<ul>' + r.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '') +
-          (r.imported ? '<p><a href="#readiness">Open the readiness board</a></p>' : '');
+        $('imp-result').innerHTML = '<section class="card"><h2>' + (r.imported ? 'Imported' : 'This will be imported') + '</h2><div class="stats">' + uiStat('Students', c.students) + uiStat('Guardians', c.guardians) + uiStat('Families', c.households) + uiStat('Already on file', c.skipped) + '</div>' +
+          (c.updated ? '<p class="muted">' + c.updated + ' of those already on file ' + (r.imported ? 'had' : 'will have') + ' blank fields filled in.</p>' : '') +
+          (r.warnings.length ? '<div class="note warn"><strong>Check these</strong><ul>' + r.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>' : '') +
+          (r.imported ? '<p><a class="btn" href="#readiness">Open the readiness board</a></p>' : '') + '</section>';
       }
       function call(commit) {
         $('imp-preview').disabled = $('imp-go').disabled = true;

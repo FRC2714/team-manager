@@ -43,7 +43,7 @@
       }).join('') + '</select></label>';
   }
   function regCheck(path, label, rerender) {
-    return '<label class="check"><input type="checkbox" data-path="' + path + '"' + (regVal(path) === true ? ' checked' : '') + (rerender ? ' data-rerender' : '') + '> ' + label + '</label>';
+    return '<label class="check"><input type="checkbox" data-path="' + path + '"' + (regVal(path) === true ? ' checked' : '') + (rerender ? ' data-rerender' : '') + '><span>' + label + '</span></label>';
   }
   function regUpload(path, kind, label) {
     var done = !!regVal(path);
@@ -54,20 +54,19 @@
   function regHtml() {
     var f = REG.form, cfg = REG.cfg;
     var h = [];
-    h.push('<section class="card"><h1>Family registration, ' + esc(cfg.season) + ' season</h1>');
-    h.push('<p class="muted">One form for your whole family. ' + (cfg.registrationDue ? 'Please finish by ' + esc(cfg.registrationDue) + '. ' : '') +
-      'Medical and insurance details are kept in a separate file only team managers can open.</p>');
+    var head = uiHead('Family registration', cfg.season + ' season. One form for your whole family.' + (cfg.registrationDue ? ' Please finish by ' + niceDate(cfg.registrationDue) + '.' : ''));
+    var nav = [['family', 'Family'], ['guardians', 'Parents and guardians']].concat(f.students.map(function (s, i) { return ['student-' + i, s.first || 'Student ' + (i + 1)]; }), [['agreements', 'Agreements'], ['dues', 'Dues'], ['sign', 'Sign and submit']]);
     if (REG.errors.length) {
-      h.push('<div class="errors"><strong>Please fix these:</strong><ul>' + REG.errors.map(function (e) { return '<li>' + esc(e.message) + '</li>'; }).join('') + '</ul></div>');
+      h.push('<div class="note bad" id="reg-errors"><strong>Please fix these:</strong><ul>' + REG.errors.map(function (e) { return '<li>' + esc(e.message) + '</li>'; }).join('') + '</ul></div>');
     }
-    h.push('</section>');
+    h.push('<p class="note">Medical and insurance details are kept in a separate file that only team managers can open.</p>');
 
     // Family
-    h.push('<section class="card"><h2>Family</h2><div class="grid">' + regInput('household.address', 'Home address', { wide: true }) +
+    h.push('<section class="card" id="reg-family"><h2>Family</h2><div class="grid">' + regInput('household.address', 'Home address', { wide: true }) +
       regInput('household.preferred_language', 'Preferred language') + '</div></section>');
 
     // Guardians
-    h.push('<section class="card"><h2>Parents and guardians</h2><p class="muted">Each guardian signs in with the Google account entered here.</p>');
+    h.push('<section class="card" id="reg-guardians"><h2>Parents and guardians</h2><p class="muted">Each guardian signs in with the Google account entered here.</p>');
     f.guardians.forEach(function (g, i) {
       var p = 'guardians.' + i + '.';
       h.push('<fieldset><legend>Guardian ' + (i + 1) + (i === 0 ? ' (primary)' : '') + '</legend><div class="grid">' +
@@ -83,7 +82,7 @@
     // Students
     f.students.forEach(function (s, i) {
       var p = 'students.' + i + '.';
-      h.push('<section class="card"><h2>Student ' + (i + 1) + (s.first ? ': ' + esc(s.first) : '') + '</h2>');
+      h.push('<section class="card" id="reg-student-' + i + '"><h2>' + esc(s.first || 'Student ' + (i + 1)) + '</h2>');
       h.push('<div class="grid">' + regInput(p + 'first', 'First name') + regInput(p + 'last', 'Last name') +
         regInput(p + 'preferred_name', 'Preferred name', { optional: true }) + regInput(p + 'pronouns', 'Pronouns', { optional: true }) +
         regSelect(p + 'grad_year', 'Grade this school year', cfg.gradeOptions) + regSelect(p + 'first_season', 'Years on the team', cfg.firstSeasonOptions) +
@@ -123,25 +122,26 @@
 
     // Agreements
     var link = function (url, text) { return url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(text) + '</a>' : esc(text); };
-    h.push('<section class="card"><h2>Agreements</h2>' +
+    h.push('<section class="card" id="reg-agreements"><h2>Agreements</h2>' +
       '<p><strong>Media release.</strong> May the team use photos and video that include your student(s) on our website and social media?</p>' +
-      '<label class="check"><input type="radio" name="media" data-path="media_release" data-bool value="true"' + (f.media_release === true ? ' checked' : '') + '> Yes</label> ' +
-      '<label class="check"><input type="radio" name="media" data-path="media_release" data-bool value="false"' + (f.media_release === false ? ' checked' : '') + '> No</label>' +
-      '<div class="stack">' +
+      '<div class="pick"><label class="check"><input type="radio" name="media" data-path="media_release" data-bool value="true"' + (f.media_release === true ? ' checked' : '') + '> Yes</label>' +
+      '<label class="check"><input type="radio" name="media" data-path="media_release" data-bool value="false"' + (f.media_release === false ? ' checked' : '') + '> No</label></div>' +
+      '<div>' +
       regCheck('handbook_ack', 'We have read the ' + link(cfg.handbookUrl, 'team handbook') + '.') +
       regCheck('code_of_conduct_ack', 'We agree to the ' + link(cfg.codeOfConductUrl, 'code of conduct') + ', including: adults and students talk in team channels, not one-on-one direct messages.') +
       regCheck('medical_authorization', 'In an emergency, team adults may seek medical treatment for my student(s) if I cannot be reached.') +
       regCheck('travel_consent', 'My student(s) may travel with the team to competitions and events.') + '</div></section>');
 
     // Dues
-    h.push('<section class="card"><h2>Dues</h2><p>Dues are $' + esc(cfg.duesAmount) + ' per student this season, paid by Zelle to the team bank account.</p>' + regCheck('scholarship_request', 'We would like to ask about a scholarship. A manager will contact you privately.') + '</section>');
+    h.push('<section class="card" id="reg-dues"><h2>Dues</h2><p>Dues are $' + esc(cfg.duesAmount) + ' per student this season, paid by Zelle to the team bank account.</p>' + regCheck('scholarship_request', 'We would like to ask about a scholarship. A manager will contact you privately.') + '</section>');
 
     // Sign and submit
-    h.push('<section class="card"><h2>Sign</h2><div class="grid">' + regInput('signature', 'Type your full name to sign') + '</div>' +
-      '<p><button type="button" class="primary" data-action="submit">Submit registration</button> <span id="reg-status" class="muted"></span></p></section>');
-    return '<form id="reg-form" onsubmit="return false">' + h.join('') + '</form>';
+    h.push('<section class="card" id="reg-sign"><h2>Sign and submit</h2><div class="grid">' + regInput('signature', 'Type your full name to sign') + '</div>' +
+      '<p><button type="button" class="primary big" data-action="submit">Submit registration</button> <span id="reg-status" class="muted"></span></p></section>');
+    return head + '<div class="reg"><nav class="reg-nav" aria-label="Form sections">' + nav.map(function (n) { return '<button type="button" onclick="regJump(\'' + n[0] + '\')">' + esc(n[1]) + '</button>'; }).join('') + '</nav><form id="reg-form" class="stack" onsubmit="return false">' + h.join('') + '</form></div>';
   }
 
+  function regJump(id) { $('reg-' + id).scrollIntoView({ behavior: 'smooth' }); }
   function regRerender() {
     var y = window.scrollY;
     $('view').innerHTML = regHtml();
@@ -210,8 +210,7 @@
         window.scrollTo(0, 0);
         return;
       }
-      $('view').innerHTML = '<section class="card"><h1>Thank you!</h1><p>Your registration is saved. We emailed a confirmation with anything still left to do.</p>' +
-        '<p>New team accounts are set up by a manager within a few days.</p><p><a class="btn" href="#profile">See your checklist</a></p></section>';
+      $('view').innerHTML = uiEmpty('check', 'Thank you! Your registration is saved', 'We emailed a confirmation with anything still left to do. New team accounts are set up by a manager within a few days.') + '<p class="center"><a class="btn primary" href="#profile">See your checklist</a></p>';
       window.scrollTo(0, 0);
       return api('api_me').then(function (me) { state.me = me; });
     }).catch(function (e) {

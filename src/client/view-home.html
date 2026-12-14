@@ -1,0 +1,48 @@
+<script>
+  // Home: what needs you, the next few events with RSVP, checklists, and the team's readiness for staff.
+  function homePerson(p, isMe) {
+    var todo = p.checklist.filter(function (i) { return !i.ok; }), done = p.checklist.length - todo.length;
+    var href = '#profile' + (isMe ? '' : '/' + encodeURIComponent(p.person_id));
+    var h = '<section class="card"><div class="card-head"><h2>' + esc(isMe ? 'My checklist' : p.name) + '</h2><a href="' + href + '">' + (isMe ? 'Open profile' : 'Open') + '</a></div>';
+    if (p.checklist.length) {
+      h += uiBar(done / p.checklist.length * 100, todo.length ? '' : 'ok') + '<p class="muted">' + (todo.length ? done + ' of ' + p.checklist.length + ' done' + (p.due ? ', due ' + esc(niceDate(p.due)) : '') : 'Everything is done for this season.') + '</p>' +
+        (todo.length ? '<ul class="checklist">' + todo.slice(0, 6).map(function (i) { return '<li><i class="tick bad">' + icon('x') + '</i><span>' + esc(i.label) + '</span></li>'; }).join('') + '</ul>' : '');
+    }
+    if (p.needsDiscord) h += '<p class="note warn">Link your Discord so your check-in reactions count. <a href="' + href + '">Connect it on your profile</a></p>';
+    if (p.attendance && p.attendance.tracked) h += '<div class="stats">' + uiStat('Meetings attended', p.attendance.attended, 'of ' + p.attendance.tracked) + uiStat('Hours this season', p.attendance.hours) + '</div>';
+    return h + '</section>';
+  }
+  function homeRequests(list) {
+    if (!list.length) return '';
+    return '<section class="card"><h2>My open requests</h2><div class="rows">' + list.slice(0, 6).map(function (r) {
+      return '<a class="row" href="' + (r.kind === 'Purchase' ? '#purchases' : '#fab') + '"><span class="grow">' + esc(r.title) + '<small>' + esc(r.kind + ' ' + r.id) + '</small></span>' + uiPill(words(r.status), r.status === 'review' || r.status === 'submitted' ? 'warn' : 'info') + '</a>';
+    }).join('') + '</div></section>';
+  }
+  function homeReadinessCard(r) {
+    return '<section class="card"><div class="card-head"><h2>Season readiness</h2><a href="#readiness/gaps">Open the board</a></div>' +
+      '<div class="stats">' + uiStat('Students ready', r.ready, 'of ' + r.total) + '</div>' + uiBar(r.total ? r.ready / r.total * 100 : 0, 'ok') +
+      (r.gaps.length ? '<h3>Most common gaps</h3><div class="gaps">' + r.gaps.slice(0, 5).map(function (g) { return '<div><span>' + esc(g.label) + '</span>' + uiBar(g.count / r.total * 100) + '<b>' + g.count + '</b></div>'; }).join('') + '</div>' : '') + '</section>';
+  }
+  VIEWS.home = {
+    render: function () {
+      return api('api_home').then(function (d) {
+        calIndex(d.events);
+        state.calIsFamily = d.isFamily;
+        var me = d.me, staff = hasAnyRole(['mentor', 'manager', 'admin']);
+        var hour = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' }));
+        var hello = 'Good ' + (hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening') + (me && me.first ? ', ' + me.first : '');
+        var today = new Date().toLocaleDateString('en-US', { timeZone: 'America/Chicago', weekday: 'long', month: 'long', day: 'numeric' });
+        var side = (me && me.type === 'student' ? homePerson(me, true) : '') + d.students.map(function (s) { return homePerson(s, false); }).join('') +
+          (d.readiness ? homeReadinessCard(d.readiness) : '') + (me ? homeRequests(me.requests) : '');
+        var events = '<section class="card"><div class="card-head"><h2>Coming up</h2><a href="#calendar">Open calendar</a></div>' +
+          (d.events.length ? '<div class="evs">' + d.events.map(calEventHtml).join('') + '</div>' : uiEmpty('calendar', 'Nothing scheduled', 'New meetings show up here when they are added to the team calendar.')) + '</section>';
+        return uiHead(hello, today) +
+          (state.me.mentorViewOnly ? '<p class="note bad">Your Youth Protection screening has expired, so your access is view-only. Renew it on the FIRST dashboard.</p>' : '') +
+          (d.needsRegistration ? '<section class="card"><h2>Register your family</h2><p>Your family is not registered for this season yet. One form covers everyone.</p><p><a class="btn primary" href="#register">Start registration</a></p></section>' : '') +
+          (d.todos.length ? '<div class="todo">' + d.todos.map(function (t) { return '<a class="' + t.tone + '" href="' + t.href + '"><b>' + t.count + '</b><span>' + esc(t.label) + '</span></a>'; }).join('') + '</div>'
+            : staff ? '<p class="note ok">Nothing is waiting on you right now.</p>' : '') +
+          (side ? '<div class="split">' + events + '<div class="stack">' + side + '</div></div>' : events);
+      });
+    }
+  };
+</script>

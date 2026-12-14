@@ -1,33 +1,37 @@
 <script>
   // Managers: who has which role. Students and parents get access from the roster; this page is for
-  // mentors, leads, managers and admins. Leave the roles box empty to take all roles away.
+  // mentors, leads, managers and admins. Clear every role to take all access away.
+  var ACCESS_ROLES = [['student', 'Student', 'Own record, requests and RSVP'], ['student_lead', 'Student lead', 'Also triages requests and reviews fab jobs'], ['parent', 'Parent', 'Own family only'],
+    ['mentor', 'Mentor', 'Roster, readiness and all queues'], ['manager', 'Manager', 'Everything, including emergency cards and purchase approval'], ['admin', 'Admin', 'Manager access plus settings. Only an admin can change this one']];
+  var access = { rows: [] };
+  function accessSplit(s) { return String(s || '').split(',').map(function (r) { return r.trim(); }).filter(Boolean); }
+  function accessEdit(i) {
+    var row = i == null ? null : access.rows[i], have = row ? accessSplit(row.roles) : [], isAdmin = hasAnyRole(['admin']);
+    uiDialog({ title: row ? (row.name || row.email) : 'Give someone access', text: row ? row.email : '', fields: (row ? [] : [{ name: 'email', label: 'Google account email', type: 'email', required: true, placeholder: 'name@team2714.com' }])
+      .concat(ACCESS_ROLES.map(function (r) { return { name: 'role_' + r[0], label: r[1], type: 'checkbox', hint: r[2], value: have.indexOf(r[0]) >= 0, disabled: r[0] === 'admin' && !isAdmin }; })) }).then(function (v) {
+      if (!v) return;
+      var save = function () {
+        // The server takes the roles box as text, so a blank list removes all access.
+        act(api('api_rolesSet', row ? row.email : v.email, ACCESS_ROLES.filter(function (r) { return v['role_' + r[0]]; }).map(function (r) { return r[0]; }).join(', ')), 'Access saved');
+      };
+      if (row && !ACCESS_ROLES.some(function (r) { return v['role_' + r[0]]; })) return uiConfirm('Remove all access?', row.email + ' will lose every role listed here.', 'Remove access', true).then(function (ok) { if (ok) save(); });
+      // Saving replaces the whole list, so someone who already has roles is edited, never overwritten by accident.
+      var at = row ? -1 : access.rows.map(function (r) { return String(r.email).toLowerCase(); }).indexOf(v.email.toLowerCase());
+      if (at >= 0) { toast(v.email + ' already has access. Edit it here', 'bad'); return accessEdit(at); }
+      save();
+    });
+  }
   VIEWS.access = {
     render: function () {
       return api('api_rolesList').then(function (rows) {
-        return '<section class="card"><h1>Team access</h1>' +
-          '<p>Give someone a role by their Google account email. Roles: student, student_lead, parent, mentor, manager, admin. ' +
-          'Students and parents on the roster get access automatically.</p>' +
-          '<p><input id="acc-email" type="email" placeholder="name@team2714.com" size="28"> ' +
-          '<input id="acc-roles" type="text" placeholder="mentor" size="22"> <button id="acc-save" class="primary">Save</button> ' +
-          '<span id="acc-status" class="muted"></span></p></section>' +
-          '<section class="card"><h2>People with roles (' + rows.length + ')</h2>' + (rows.length ? '<table><tr><th>Email</th><th>Name</th><th>Roles</th><th></th></tr>' +
-            rows.map(function (r) {
-              return '<tr><td>' + esc(r.email) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.roles) + '</td>' +
-                '<td><button type="button" data-email="' + esc(r.email) + '" data-roles="' + esc(r.roles) + '">Edit</button></td></tr>';
-            }).join('') + '</table>' : '<p class="muted">None yet.</p>') + '</section>';
+        access.rows = rows;
+        var tone = { admin: 'bad', manager: 'hot', mentor: 'info', student_lead: 'ok' };
+        return uiHead('Team access', 'Roles by Google account email. Students and parents on the roster get access automatically.', '<button type="button" class="primary" onclick="accessEdit(null)">' + icon('plus') + 'Give access</button>') +
+          '<section class="card"><h2>People with roles (' + rows.length + ')</h2>' + (rows.length ? '<div class="rows">' + rows.map(function (r, i) {
+            return '<div class="row">' + uiAvatar(r.name || r.email) + '<span class="grow"><strong>' + esc(r.name || r.email) + '</strong>' + (r.name ? '<small>' + esc(r.email) + '</small>' : '') + '</span><span class="actions">' +
+              accessSplit(r.roles).map(function (x) { return uiPill(words(x), tone[x]); }).join('') + '</span><button type="button" onclick="accessEdit(' + i + ')">Edit</button></div>';
+          }).join('') + '</div>' : '<p class="muted">None yet.</p>') + '</section>';
       });
-    },
-    mount: function () {
-      document.querySelectorAll('button[data-email]').forEach(function (b) {
-        b.onclick = function () { $('acc-email').value = b.dataset.email; $('acc-roles').value = b.dataset.roles; $('acc-roles').focus(); };
-      });
-      $('acc-save').onclick = function () {
-        var btn = this;
-        btn.disabled = true;
-        $('acc-status').textContent = 'Saving…';
-        api('api_rolesSet', $('acc-email').value, $('acc-roles').value).then(function () { route(); })
-          .catch(function (e) { btn.disabled = false; $('acc-status').textContent = e.message; });
-      };
     }
   };
 </script>

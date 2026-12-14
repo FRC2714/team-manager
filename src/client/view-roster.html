@@ -11,20 +11,30 @@
     ['g2_first', 'Guardian 2 first'], ['g2_last', 'Guardian 2 last'], ['g2_email', 'Guardian 2 email'], ['g2_phone', 'Guardian 2 phone']
   ];
 
+  // Column sets, so the table does not have to be scrolled sideways for everyday lookups. Search always covers every column.
+  var ROSTER_SETS = {
+    team: ['grade', 'grad_year', 'years_on_team', 'school', 'subteam', 'shirt_size', 'team_email', 'phone'],
+    guardians: ['g1_first', 'g1_last', 'g1_email', 'g1_phone', 'g2_first', 'g2_last', 'g2_email', 'g2_phone'],
+    accounts: ['team_email', 'personal_email', 'phone', 'discord', 'github'],
+    interests: ['subteam', 'subteam_interest', 'leadership_interest', 'prior_robotics', 'years_on_team']
+  };
+  function rosterCols() {
+    var set = ROSTER_SETS[VIEWS.roster.set];
+    return ROSTER_COLS.filter(function (c, i) { return i < 2 || !set || set.indexOf(c[0]) >= 0; });
+  }
+  function rosterSet(v) { VIEWS.roster.set = v; $('ros-tabs').innerHTML = rosterTabs(); VIEWS.roster.draw(); }
+  function rosterTabs() { return uiTabs([['team', 'Team info'], ['guardians', 'Guardians'], ['accounts', 'Contact and accounts'], ['interests', 'Interests'], ['all', 'All columns']], VIEWS.roster.set, 'Columns', 'rosterSet'); }
+
   VIEWS.roster = {
     sort: { key: 'last', dir: 1 },
+    set: 'team',
     render: function () {
       return api('api_roster').then(function (d) {
         VIEWS.roster.rows = d.rows;
-        var shirts = d.shirts.map(function (s) { return esc(s.size) + ': ' + s.count; }).join(' · ');
-        return '<section class="card wide"><h1>Roster</h1><p class="muted">' + d.rows.length + ' active students, ' + esc(d.season) + ' season. ' +
-          'Click a column header to sort. Medical and dietary details are not shown here.</p>' +
-          '<p><strong>Shirt sizes:</strong> ' + (shirts || 'none yet') + '</p>' +
-          '<p><input id="ros-filter" type="search" placeholder="Search any column: name, school, email, phone…" size="44"> ' +
-          '<span id="ros-count" class="muted"></span></p>' +
-          '<div class="scroll roster-wrap"><table class="roster"><thead><tr>' +
-          ROSTER_COLS.map(function (c) { return '<th data-key="' + c[0] + '" tabindex="0">' + esc(c[1]) + '<span class="arrow"></span></th>'; }).join('') +
-          '</tr></thead><tbody id="ros-body"></tbody></table></div></section>';
+        return uiHead('Roster', d.rows.length + ' active students, ' + d.season + ' season. Medical and dietary details are never shown here.') +
+          (d.shirts.length ? '<div class="sizes" aria-label="Shirt sizes">' + d.shirts.map(function (x) { return '<span>' + esc(x.size) + '<b>' + x.count + '</b></span>'; }).join('') + '</div>' : '') +
+          '<div class="actions"><label class="search">' + icon('search') + '<input id="ros-filter" type="search" aria-label="Search any column" placeholder="Name, school, email, phone"></label><span id="ros-count" class="muted" aria-live="polite"></span></div>' +
+          '<div id="ros-tabs">' + rosterTabs() + '</div><section class="card flush"><div class="roster-wrap"><table class="roster"><thead id="ros-head"></thead><tbody id="ros-body"></tbody></table></div></section>';
       });
     },
     mount: function () {
@@ -42,6 +52,7 @@
         return c * view.sort.dir || String(a.last).localeCompare(String(b.last)) || String(a.first).localeCompare(String(b.first));
       }
       function draw() {
+        var cols = rosterCols();
         var words = $('ros-filter').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         var rows = view.rows.filter(function (r) {
           var hay = ROSTER_COLS.map(function (c) { return val(r, c[0]); }).join(' ').toLowerCase();
@@ -50,7 +61,7 @@
         }).sort(cmp);
         $('ros-count').textContent = rows.length + ' of ' + view.rows.length + ' shown';
         $('ros-body').innerHTML = rows.map(function (r) {
-          return '<tr>' + ROSTER_COLS.map(function (c, i) {
+          return '<tr>' + cols.map(function (c, i) {
             var v = esc(val(r, c[0]));
             if (i < 2) v = '<a href="#profile/' + encodeURIComponent(r.person_id) + '">' + v + '</a>';
             else if (/email$/.test(c[0]) && v) v = '<a href="mailto:' + v + '" target="_top">' + v + '</a>';
@@ -58,19 +69,22 @@
             return '<td>' + v + '</td>';
           }).join('') + '</tr>';
         }).join('');
-        document.querySelectorAll('table.roster th').forEach(function (th) {
-          th.querySelector('.arrow').textContent = th.dataset.key === view.sort.key ? (view.sort.dir > 0 ? ' ▲' : ' ▼') : '';
-          th.setAttribute('aria-sort', th.dataset.key === view.sort.key ? (view.sort.dir > 0 ? 'ascending' : 'descending') : 'none');
-        });
+        $('ros-head').innerHTML = '<tr>' + cols.map(function (c) {
+          var on = c[0] === view.sort.key;
+          return '<th data-key="' + c[0] + '" tabindex="0" aria-sort="' + (on ? (view.sort.dir > 0 ? 'ascending' : 'descending') : 'none') + '">' + esc(c[1]) + (on ? (view.sort.dir > 0 ? ' ▲' : ' ▼') : '') + '</th>';
+        }).join('') + '</tr>';
       }
-      document.querySelectorAll('table.roster th').forEach(function (th) {
-        function go() {
-          view.sort = { key: th.dataset.key, dir: view.sort.key === th.dataset.key ? -view.sort.dir : 1 };
-          draw();
-        }
-        th.onclick = go;
-        th.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
-      });
+      view.draw = draw;
+      function go(ev) {
+        var th = ev.target.closest('th');
+        if (!th || (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ')) return;
+        ev.preventDefault();
+        view.sort = { key: th.dataset.key, dir: view.sort.key === th.dataset.key ? -view.sort.dir : 1 };
+        draw();
+        $('ros-head').querySelector('[data-key="' + view.sort.key + '"]').focus();
+      }
+      $('ros-head').onclick = go;
+      $('ros-head').onkeydown = go;
       $('ros-filter').oninput = draw;
       draw();
     }

@@ -4,7 +4,7 @@ Page: **Fab queue** in the team app. Data: FabJobs, Projects, Machines, StatusHi
 
 ## Setup (mentors)
 1. **Machines** tab: "Add a machine" for each printer, router, laser and lathe. Processes is a comma list (for example `3D print` or `Laser`). Jobs are matched to machines by process name, so spell them the same way everywhere.
-2. "Add trained operator" on each machine. Only trained people can claim that machine's jobs.
+2. "Add operator" on each machine. Only trained people can claim that machine's jobs.
 3. Projects: leads add them on the Release page. Miscellaneous is built in and cannot be removed.
 4. #fab posts need `_config` `discord_channel_fab` set to a channel ID (and `discord_posting` on). While it is blank the board works and nothing is posted.
 
@@ -16,11 +16,11 @@ Release a part asks for an Onshape **version** link (with /v/ in it), part numbe
 The Onshape API is not used yet (Education edition). Part number and material are typed by hand and review catches mistakes.
 
 ## Queue order for a machine
-Mentor-positioned jobs first ("Queue on" a machine with a position), then jobs assigned to the machine, then process-queue jobs ("any machine"), each oldest release first then due date. A machine that is down shows no queue and cannot take jobs.
+Mentor-positioned jobs first ("Set queue" on the job card), then jobs assigned to the machine, then process-queue jobs ("any machine"), each oldest release first then due date. A machine that is down shows no queue and cannot take jobs.
 
 ## Moves
 - **Claim** (backlog to in progress): trained operator, one claimant. A lead can claim for someone else at a shared station.
-- **Unclaim** returns it to backlog. **Done, to review** sends it to review.
+- **Unclaim** returns it to backlog. **Send to review** sends it to review.
 - **Accept** (leads and mentors) needs the bin location. **Send back** needs a reason the designer sees; it returns to in progress (or backlog if nobody was running it).
 - Every move writes StatusHistory. Job `fabNotifications` (every 15 minutes) posts moves to #fab, mentioning the designer, and posts when a machine goes down or comes back.
 

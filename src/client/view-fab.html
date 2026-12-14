@@ -1,169 +1,189 @@
 <script>
   // Fab queue: #fab (board), #fab/release, #fab/machines, #fab/station/M-0001, #fab/metrics.
-  var fab = { d: null };
-  var FAB_COLS = [['backlog', 'Backlog'], ['in_progress', 'In progress'], ['review', 'Review'], ['done', 'Done']];
+  var fab = { d: null, at: 0 };
+  var FAB_COLS = [['backlog', 'Backlog', 'Nothing waiting'], ['in_progress', 'In progress', 'Nothing running'], ['review', 'Review', 'Nothing to check'], ['done', 'Done', 'Nothing in the last 14 days']];
   function fabMachine(id) { return fab.d.machines.filter(function (m) { return m.machine_id === id; })[0]; }
   function fabProject(id) { var p = fab.d.projects.filter(function (x) { return x.project_id === id; })[0]; return p ? p.name : ''; }
-  function fabTabs(active) {
-    var t = [['', 'Board'], ['release', 'Release a part'], ['machines', 'Machines']].concat(fab.d.isMentor ? [['metrics', 'Metrics']] : []);
-    return '<p class="pfilter">' + t.map(function (x) { return '<a class="btn' + (x[0] === active ? ' primary' : '') + '" href="#fab' + (x[0] ? '/' + x[0] : '') + '">' + x[1] + '</a>'; }).join(' ') +
-      ' <span class="muted">Station: </span>' + fab.d.machines.map(function (m) { return '<a class="btn" href="#fab/station/' + encodeURIComponent(m.machine_id) + '">' + esc(m.name) + '</a>'; }).join(' ') + '</p>';
+  function fabJob(id) { return fab.d.jobs.filter(function (x) { return x.job_id === id; })[0]; }
+  function fabTone(process) { var p = String(process).toLowerCase(); return /print/.test(p) ? 'hot' : /laser/.test(p) ? 'info' : /cnc|mill|router/.test(p) ? 'plum' : /lathe/.test(p) ? 'ok' : ''; }
+  function fabHead(title, sub, active) {
+    var t = [['', 'Board', '#fab'], ['machines', 'Machines', '#fab/machines']].concat(fab.d.isMentor ? [['metrics', 'Metrics', '#fab/metrics']] : []);
+    return uiHead(title, sub, uiTabs(t, active, 'Fab pages') + '<a class="btn primary" href="#fab/release">' + icon('plus') + 'Release a part</a>');
+  }
+  function fabMachineState(m) {
+    var run = fab.d.jobs.filter(function (j) { return j.status === 'in_progress' && j.machine_id === m.machine_id; }).length;
+    return m.status === 'maintenance' ? ['down', 'Down' + (m.maintenance_note ? ': ' + m.maintenance_note : '')] : [run ? 'run' : '', (run ? 'Running' : 'Idle') + (m.queue.length ? ', ' + m.queue.length + ' waiting' : '')];
+  }
+  function fabStrip() {
+    if (!fab.d.machines.length) return '';
+    return '<nav class="machines" aria-label="Machine stations">' + fab.d.machines.map(function (m) {
+      var s = fabMachineState(m), text = s[1].length > 34 ? s[1].slice(0, 32) + '…' : s[1];
+      return '<a href="#fab/station/' + encodeURIComponent(m.machine_id) + '"><i class="dot ' + s[0] + '"></i><span>' + esc(m.name) + '<small>' + esc(text) + '</small></span></a>';
+    }).join('') + '</nav>';
   }
   function fabCard(j) {
-    var m = fabMachine(j.machine_id);
-    var acts = [];
-    if (j.status === 'backlog') acts.push('<button onclick="fabClaim(\'' + esc(j.job_id) + '\')">Claim</button>');
-    if (j.status === 'in_progress' && (j.assignee_id === fab.d.me || fab.d.isLead)) acts.push('<button onclick="fabMove(\'' + esc(j.job_id) + '\',\'finish\')">Done, to review</button>', '<button onclick="fabMove(\'' + esc(j.job_id) + '\',\'unclaim\')">Unclaim</button>');
-    if (j.status === 'review' && fab.d.isLead) acts.push('<button class="primary" onclick="fabAccept(\'' + esc(j.job_id) + '\')">Accept</button>', '<button onclick="fabSendBack(\'' + esc(j.job_id) + '\')">Send back</button>');
-    if (j.status === 'backlog' && fab.d.isMentor) acts.push('<button onclick="fabPlace(\'' + esc(j.job_id) + '\')">Queue on</button>');
-    return '<div class="fcard' + (j.mine ? ' mine' : '') + '"><div><strong>' + esc(j.job_id) + '</strong> ' + esc(j.name) + (j.qty > 1 ? ' x' + esc(j.qty) : '') + '</div>' +
-      '<div class="muted">' + esc(j.process) + ' · ' + esc(m ? m.name + (j.queue_position ? ' #' + j.queue_position : '') : 'any machine') + ' · ' + esc(fabProject(j.project_id)) + '</div>' +
-      '<div>' + esc(j.material) + (j.color ? ', ' + esc(j.color) : '') + (j.part_number ? ' · ' + esc(j.part_number) : '') + (j.due ? ' · due ' + esc(j.due) : '') + '</div>' +
-      (j.assignee ? '<div>Running: ' + esc(j.assignee) + '</div>' : '') + '<div class="muted">By ' + esc(j.requester) + ', released ' + esc(j.released) + '</div>' +
-      (j.send_back_reason && j.status !== 'done' ? '<div class="error">Sent back: ' + esc(j.send_back_reason) + '</div>' : '') +
-      (j.bin_location && j.status === 'done' ? '<div>Bin ' + esc(j.bin_location) + '</div>' : '') +
-      (j.designer_notes ? '<div class="pre">' + esc(j.designer_notes) + '</div>' : '') +
-      '<div>' + (j.onshape_url ? '<a href="' + esc(j.onshape_url) + '" target="_blank" rel="noopener">Onshape</a> ' : '') + (j.file_folder ? '<a href="' + esc(j.file_folder) + '" target="_blank" rel="noopener">Files</a>' : '') + '</div>' +
-      (acts.length ? '<p>' + acts.join(' ') + '</p>' : '') + '</div>';
+    var m = fabMachine(j.machine_id), id = esc(j.job_id), acts = [];
+    if (j.status === 'backlog') acts.push('<button type="button" class="primary" onclick="fabClaim(\'' + id + '\')">Claim</button>');
+    if (j.status === 'in_progress' && (j.assignee_id === fab.d.me || fab.d.isLead)) acts.push('<button type="button" class="primary" onclick="fabMove(\'' + id + '\',\'finish\',null,\'Sent to review\')">Send to review</button>', '<button type="button" onclick="fabMove(\'' + id + '\',\'unclaim\',null,\'Back in the backlog\')">Unclaim</button>');
+    if (j.status === 'review' && fab.d.isLead) acts.push('<button type="button" class="primary" onclick="fabAccept(\'' + id + '\')">Accept</button>', '<button type="button" onclick="fabSendBack(\'' + id + '\')">Send back</button>');
+    if (j.status === 'backlog' && fab.d.isMentor) acts.push('<button type="button" onclick="fabPlace(\'' + id + '\')">Set queue</button>');
+    var late = j.due && j.status !== 'done' && j.due < ymdTeam(Date.now());
+    var links = (j.onshape_url ? '<a href="' + esc(j.onshape_url) + '" target="_blank" rel="noopener">Onshape</a>' : '') + (j.onshape_url && j.file_folder ? ' · ' : '') + (j.file_folder ? '<a href="' + esc(j.file_folder) + '" target="_blank" rel="noopener">Files</a>' : '');
+    return '<article class="fcard' + (j.mine ? ' mine' : '') + '"><div class="tags">' + uiPill(j.process, fabTone(j.process)) + (j.priority === 'high' ? uiPill('High priority', 'bad') : '') + (j.mine ? uiPill('Yours') : '') + '<small>' + id + '</small></div>' +
+      '<h3>' + esc(j.name) + (j.qty > 1 ? ' x' + esc(j.qty) : '') + '</h3>' +
+      '<div class="muted">' + esc([fabProject(j.project_id), j.material + (j.color ? ', ' + j.color : ''), j.part_number].filter(Boolean).join(' · ')) + '</div>' +
+      '<div>' + esc(m ? m.name + (j.queue_position ? ', number ' + j.queue_position + ' in line' : '') : 'Any machine') + (j.due ? ' · <span class="' + (late ? 'error' : '') + '">' + (late ? 'Was due ' : 'Due ') + esc(niceDate(j.due)) + '</span>' : '') + '</div>' +
+      (j.assignee ? '<div>' + (j.status === 'done' ? 'Made by ' : 'Claimed by ') + '<strong>' + esc(j.assignee) + '</strong></div>' : '') +
+      (j.send_back_reason && j.status !== 'done' ? '<div class="note bad">Sent back: ' + esc(j.send_back_reason) + '</div>' : '') +
+      (j.bin_location && j.status === 'done' ? '<div class="note ok">In bin ' + esc(j.bin_location) + '</div>' : '') +
+      (j.designer_notes ? '<details><summary>Notes</summary><div class="pre">' + esc(j.designer_notes) + '</div></details>' : '') +
+      '<div class="muted">' + esc(j.requester) + ', ' + esc(niceDate(j.released)) + (links ? ' · ' + links : '') + '</div>' + (acts.length ? '<div class="actions">' + acts.join('') + '</div>' : '') + '</article>';
   }
-  function fabAfter(p) { return p.then(function () { route(); }).catch(function (e) { alert(e.message); }); }
-  function fabMove(id, action, fields) { return fabAfter(api('api_fabMove', id, action, fields || {})); }
+  function fabMove(id, action, fields, msg) { return act(api('api_fabMove', id, action, fields || {}), msg); }
   function fabClaim(id) {
-    var j = fab.d.jobs.filter(function (x) { return x.job_id === id; })[0];
+    var j = fabJob(id);
     var ok = fab.d.machines.filter(function (m) { return m.status !== 'maintenance' && m.processes.toLowerCase().split(/\s*,\s*/).indexOf(j.process.toLowerCase()) >= 0 && (!j.machine_id || j.machine_id === m.machine_id); });
-    if (!ok.length) return alert('No machine that does ' + j.process + ' is up right now.');
-    var mine = ok.filter(function (m) { return fab.d.trained.indexOf(m.machine_id) >= 0; });
-    var pick = (mine.length ? mine : ok)[0];
-    if (ok.length > 1) {
-      var name = prompt('Which machine? ' + ok.map(function (m) { return m.name; }).join(', '), pick.name);
-      if (!name) return;
-      pick = ok.filter(function (m) { return m.name.toLowerCase() === name.trim().toLowerCase(); })[0];
-      if (!pick) return alert('No machine by that name.');
-    }
-    fabMove(id, 'claim', { machine_id: pick.machine_id });
+    if (!ok.length) return toast('No machine that does ' + j.process + ' is up right now.', 'bad');
+    var trained = function (m) { return fab.d.trained.indexOf(m.machine_id) >= 0; };
+    var pick = (ok.filter(trained)[0] || ok[0]).machine_id;
+    if (ok.length === 1) return fabMove(id, 'claim', { machine_id: pick }, 'Claimed. It is yours');
+    uiDialog({ title: 'Claim ' + j.name, ok: 'Claim', fields: [{ name: 'machine_id', label: 'Machine', type: 'select', value: pick, options: ok.map(function (m) { return [m.machine_id, m.name + (trained(m) ? '' : ' (you are not marked as trained)')]; }) }] })
+      .then(function (v) { if (v) fabMove(id, 'claim', v, 'Claimed. It is yours'); });
   }
-  function fabAccept(id) { var b = prompt('Which bin are the parts in?'); if (b) fabMove(id, 'accept', { bin_location: b }); }
-  function fabSendBack(id) { var r = prompt('What needs fixing? The designer sees this.'); if (r) fabMove(id, 'send_back', { reason: r }); }
+  function fabAccept(id) {
+    uiDialog({ title: 'Accept ' + fabJob(id).name, ok: 'Accept', fields: [{ name: 'bin_location', label: 'Which bin are the parts in?', required: true, placeholder: 'B-04' }] }).then(function (v) { if (v) fabMove(id, 'accept', v, 'Accepted'); });
+  }
+  function fabSendBack(id) {
+    uiDialog({ title: 'Send back ' + fabJob(id).name, ok: 'Send back', danger: true, fields: [{ name: 'reason', label: 'What needs fixing?', type: 'textarea', required: true, hint: 'The designer sees this.' }] }).then(function (v) { if (v) fabMove(id, 'send_back', v, 'Sent back'); });
+  }
   function fabPlace(id) {
-    var name = prompt('Machine name (blank for the process queue): ' + fab.d.machines.map(function (m) { return m.name; }).join(', '));
-    if (name === null) return;
-    var m = fab.d.machines.filter(function (x) { return x.name.toLowerCase() === name.trim().toLowerCase(); })[0];
-    if (name.trim() && !m) return alert('No machine by that name.');
-    var pos = m ? prompt('Position in ' + m.name + '\'s queue (1 = next; blank = after positioned jobs)', '') : '';
-    if (pos === null) return;
-    fabAfter(api('api_fabPosition', id, m ? m.machine_id : '', pos));
+    var j = fabJob(id);
+    uiDialog({ title: 'Queue for ' + j.name, fields: [
+      { name: 'machine_id', label: 'Machine', type: 'select', value: j.machine_id, options: [['', 'Any machine that can do it']].concat(fab.d.machines.map(function (m) { return [m.machine_id, m.name]; })) },
+      { name: 'position', label: 'Place in line', type: 'number', min: 1, value: j.queue_position || '', hint: '1 is next. Leave blank to go after the jobs that have a place.' }] })
+      .then(function (v) { if (v) act(api('api_fabPosition', id, v.machine_id, v.machine_id ? v.position : ''), 'Queue updated'); });
   }
 
   function fabBoard() {
-    var cols = FAB_COLS.map(function (c) {
+    return fabHead('Fab queue', 'Released from Onshape, claimed at the machine, checked before it is done.', '') + fabStrip() + '<div class="fboard">' + FAB_COLS.map(function (c) {
       var list = fab.d.jobs.filter(function (j) { return j.status === c[0]; });
-      return '<div class="fcol"><h3>' + c[1] + ' (' + list.length + ')</h3>' + (list.map(fabCard).join('') || '<p class="muted">Empty</p>') + '</div>';
-    }).join('');
-    return '<section class="card wide"><h1>Fab queue</h1>' + fabTabs('') + '<div class="fboard">' + cols + '</div><p class="muted">Done shows the last 14 days.</p></section>';
+      return '<section class="fcol"><h2>' + c[1] + '<span>' + list.length + '</span></h2>' + (list.map(fabCard).join('') || '<p class="muted">' + c[2] + '</p>') + '</section>';
+    }).join('') + '</div><p class="muted"><small>Done shows the last 14 days. Pick a machine above to open its station page.</small></p>';
   }
 
   function fabRelease() {
     var d = fab.d;
     var opt = function (list, v, l) { return '<option value="">Choose</option>' + list.map(function (x) { return '<option value="' + esc(x[v] || x) + '">' + esc(x[l] || x) + '</option>'; }).join(''); };
-    var f = function (n, label, html, wide) { return '<label class="field' + (wide ? ' wide' : '') + '">' + label + html + '<span class="error" id="fe-' + n + '"></span></label>'; };
-    return '<section class="card wide"><h1>Release a part</h1>' + fabTabs('release') +
-      '<p class="muted">Link to a saved version in Onshape (the link has /v/ in it, not /w/). Part number and material must be set.' +
-      (d.laserMaterials.length ? ' Laser materials allowed: ' + esc(d.laserMaterials.join(', ')) + '.' : '') + '</p>' +
-      '<form id="fab-form" class="grid" onsubmit="fabSubmit(event)">' +
-      f('name', 'Part name', '<input name="name">') + f('part_number', 'Part number', '<input name="part_number">') +
+    var f = function (n, label, html, wide) { return '<label class="field' + (wide ? ' wide' : '') + '"><span>' + label + '</span>' + html + '<span class="error" id="fe-' + n + '"></span></label>'; };
+    return uiHead('Release a part', 'Part number and material must be set in Onshape first.', '<a class="btn" href="#fab">Back to the board</a>') +
+      '<div class="split"><form id="fab-form" class="card" onsubmit="fabSubmit(event)"><div class="grid">' +
       f('onshape_url', 'Onshape version link', '<input name="onshape_url" placeholder="https://cad.onshape.com/documents/.../v/...">', true) +
+      f('name', 'Part name', '<input name="name">') + f('part_number', 'Part number', '<input name="part_number">') +
       f('project_id', 'Project', '<select name="project_id">' + opt(d.projects, 'project_id', 'name') + '</select>') +
       f('process', 'Process', d.processes.length ? '<select name="process">' + opt(d.processes) + '</select>' : '<input name="process">') +
-      f('machine_id', 'Machine (blank = any that can do it)', '<select name="machine_id"><option value="">Any</option>' + d.machines.map(function (m) { return '<option value="' + esc(m.machine_id) + '">' + esc(m.name) + '</option>'; }).join('') + '</select>') +
+      f('machine_id', 'Machine', '<select name="machine_id"><option value="">Any that can do it</option>' + d.machines.map(function (m) { return '<option value="' + esc(m.machine_id) + '">' + esc(m.name) + '</option>'; }).join('') + '</select>') +
       f('qty', 'Quantity', '<input name="qty" type="number" min="1" value="1">') + f('material', 'Material', '<input name="material">') + f('color', 'Color', '<input name="color">') +
       f('due', 'Due', '<input name="due" type="date">') + f('priority', 'Priority', '<select name="priority"><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></select>') +
       f('file_folder', 'Files link (DXF, STL, toolpaths)', '<input name="file_folder" placeholder="https://drive.google.com/...">', true) +
       f('designer_notes', 'Notes for the operator', '<textarea name="designer_notes" rows="3"></textarea>', true) +
-      '<div class="field wide"><div id="fab-checks"></div><button class="primary" type="submit">Release</button></div></form>' +
-      (d.isLead ? '<h3>Projects</h3><ul>' + d.projects.map(function (p) { return '<li>' + esc(p.name) + (p.name !== 'Miscellaneous' ? ' <button class="link" onclick="fabArchive(\'' + esc(p.project_id) + '\')">archive</button>' : '') + '</li>'; }).join('') +
-        '</ul><p><input id="fab-newproj" placeholder="New project"> <button onclick="fabAddProject()">Add</button></p>' : '') + '</section>';
+      '</div><div id="fab-checks" aria-live="polite"></div><button class="primary big" type="submit">Release</button></form>' +
+      '<div class="stack"><section class="card"><h2>What gets checked</h2><ul class="checklist">' +
+      ['The link is a saved version (it has /v/ in it, not /w/)', 'Part number is set', 'Material is set and real', 'The part is not already on the board'].map(function (t) { return '<li><i class="tick">' + icon('check') + '</i><span>' + t + '</span></li>'; }).join('') + '</ul>' +
+      (d.laserMaterials.length ? '<p class="note warn"><strong>Laser materials allowed:</strong> ' + esc(d.laserMaterials.join(', ')) + '</p>' : '') + '</section>' +
+      (d.isLead ? '<section class="card"><div class="card-head"><h2>Projects</h2><button type="button" onclick="fabAddProject()">' + icon('plus') + 'Add</button></div><div class="rows">' + d.projects.map(function (p) {
+        return '<div class="row"><span class="grow">' + esc(p.name) + '</span>' + (p.name !== 'Miscellaneous' ? '<button type="button" class="link" onclick="fabArchive(\'' + esc(p.project_id) + '\')">Archive</button>' : '') + '</div>';
+      }).join('') + '</div></section>' : '') + '</div></div>';
   }
   function fabSubmit(ev) {
     ev.preventDefault();
-    var input = {};
-    Array.prototype.forEach.call($('fab-form').elements, function (el) { if (el.name) input[el.name] = el.value; });
-    document.querySelectorAll('#fab-form .error').forEach(function (e) { e.textContent = ''; });
+    var form = $('fab-form'), input = {}, btn = form.querySelector('[type=submit]');
+    Array.prototype.forEach.call(form.elements, function (el) { if (el.name) input[el.name] = el.value; });
+    form.querySelectorAll('.error').forEach(function (e) { e.textContent = ''; });
+    $('fab-checks').innerHTML = '';
+    btn.disabled = true;
     api('api_fabRelease', input).then(function (r) {
-      if (r.errors) return Object.keys(r.errors).forEach(function (k) { var e = $('fe-' + k); if (e) e.textContent = r.errors[k]; });
-      var list = (r.checks || []).map(function (c) { return '<li class="' + (c.ok ? 'ok' : 'bad') + '">' + (c.ok ? '✓ ' : c.level === 'block' ? '✗ ' : '! ') + esc(c.msg) + '</li>'; }).join('');
-      $('fab-checks').innerHTML = '<ul class="checklist">' + list + '</ul>' + (r.job_id ? '<p><strong>Released as ' + esc(r.job_id) + '.</strong> <a href="#fab">See the board</a></p>' : '<p class="error">Fix the items marked ✗, then release again.</p>');
-      if (r.job_id) $('fab-form').reset();
-    }).catch(function (e) { alert(e.message); });
+      fab.at = 0;
+      if (r.errors) return formErrors(form, 'fe-', r.errors);
+      $('fab-checks').innerHTML = '<ul class="checklist">' + (r.checks || []).map(function (c) {
+        return '<li><i class="tick ' + (c.ok ? '' : c.level === 'block' ? 'bad' : 'warn') + '">' + icon(c.ok ? 'check' : c.level === 'block' ? 'x' : 'alert') + '</i><span>' + esc(c.msg) + '</span></li>';
+      }).join('') + '</ul>' + (r.job_id ? '<p class="note ok"><strong>Released as ' + esc(r.job_id) + '.</strong> <a href="#fab">See the board</a></p>' : '<p class="note bad">Not released yet. Fix the items marked with a red cross, then release again.</p>');
+      if (r.job_id) form.reset();
+    }).catch(toastError).then(function () { btn.disabled = false; });
   }
-  function fabArchive(id) { if (confirm('Archive this project?')) fabAfter(api('api_fabProject', '', id)); }
-  function fabAddProject() { fabAfter(api('api_fabProject', $('fab-newproj').value, '')); }
+  function fabArchive(id) { uiConfirm('Archive this project?', 'It will no longer show in the project list. Its jobs stay on record.', 'Archive').then(function (ok) { if (ok) act(api('api_fabProject', '', id), 'Project archived'); }); }
+  function fabAddProject() { uiDialog({ title: 'New project', ok: 'Add', fields: [{ name: 'name', label: 'Project name', required: true }] }).then(function (v) { if (v) act(api('api_fabProject', v.name, ''), 'Project added'); }); }
 
   function fabMachines() {
     var d = fab.d;
-    var rows = d.machines.map(function (m) {
-      var ops = m.operators.map(function (o) { return esc(o.name) + (d.isMentor ? ' <button class="link" onclick="fabTrain(\'' + esc(m.machine_id) + '\',\'' + esc(o.person_id) + '\',false)">remove</button>' : ''); }).join(', ');
-      return '<section class="card"><h2>' + esc(m.name) + ' <span class="pill ' + (m.status === 'maintenance' ? 'bad' : 'ok') + '">' + (m.status === 'maintenance' ? 'Down' : 'Up') + '</span></h2>' +
-        '<p>' + esc(m.processes) + (m.location ? ' · ' + esc(m.location) : '') + ' · ' + m.queue.length + ' in queue' + (m.howto_link ? ' · <a href="' + esc(m.howto_link) + '" target="_blank" rel="noopener">How-to</a>' : '') + '</p>' +
-        (m.maintenance_note ? '<p class="error">' + esc(m.maintenance_note) + '</p>' : '') +
-        '<p>Trained: ' + (ops || '<span class="muted">nobody yet</span>') + '</p>' +
-        '<p>' + (m.status === 'maintenance' ? (d.isLead ? '<button onclick="fabStatus(\'' + esc(m.machine_id) + '\',\'up\')">Back in service</button>' : '') : '<button onclick="fabStatus(\'' + esc(m.machine_id) + '\',\'maintenance\')">Report a problem</button>') +
-        (d.isMentor ? ' <button onclick="fabTrainAdd(\'' + esc(m.machine_id) + '\')">Add trained operator</button> <button onclick="fabEdit(\'' + esc(m.machine_id) + '\')">Edit</button>' : '') + '</p></section>';
-    }).join('');
-    return '<section class="card wide"><h1>Machines</h1>' + fabTabs('machines') + (d.isMentor ? '<p><button onclick="fabEdit(\'\')">Add a machine</button></p>' : '') + '</section>' + (rows || '<p class="muted">No machines yet.</p>');
+    return fabHead('Machines', 'Status, training and how-to links.', 'machines') + (d.isMentor ? '<p><button type="button" onclick="fabEdit(\'\')">' + icon('plus') + 'Add a machine</button></p>' : '') +
+      (d.machines.length ? '<div class="machine-grid">' + d.machines.map(function (m) {
+        var id = esc(m.machine_id), down = m.status === 'maintenance', s = fabMachineState(m);
+        return '<section class="card"><div class="card-head"><h2>' + esc(m.name) + '</h2>' + uiPill(down ? 'Down' : s[1], down ? 'bad' : s[0] ? 'hot' : 'ok') + '</div>' +
+          '<p class="muted">' + esc(m.processes) + (m.location ? ' · ' + esc(m.location) : '') + (m.howto_link ? ' · <a href="' + esc(m.howto_link) + '" target="_blank" rel="noopener">How-to</a>' : '') + '</p>' +
+          (down && m.maintenance_note ? '<p class="note bad">' + esc(m.maintenance_note) + '</p>' : '') +
+          '<div><h3 style="margin-bottom:6px">Trained operators</h3>' + (m.operators.map(function (o) {
+            return '<span class="op">' + esc(o.name) + (d.isMentor ? '<button type="button" aria-label="Remove ' + esc(o.name) + '" onclick="fabTrain(\'' + id + '\',\'' + esc(o.person_id) + '\',false)">' + icon('x') + '</button>' : '') + '</span>';
+          }).join('') || '<span class="muted">Nobody yet</span>') + '</div>' +
+          '<div class="actions"><a class="btn" href="#fab/station/' + encodeURIComponent(m.machine_id) + '">Station</a>' +
+          (down ? (d.isLead ? '<button type="button" class="primary" onclick="fabStatus(\'' + id + '\',\'up\')">Back in service</button>' : '') : '<button type="button" onclick="fabStatus(\'' + id + '\',\'maintenance\')">Report a problem</button>') +
+          (d.isMentor ? '<button type="button" onclick="fabTrainAdd(\'' + id + '\')">Add operator</button><button type="button" onclick="fabEdit(\'' + id + '\')">Edit</button>' : '') + '</div></section>';
+      }).join('') + '</div>' : uiEmpty('wrench', 'No machines yet', d.isMentor ? 'Add the first machine to start taking jobs.' : 'A mentor can add them here.'));
   }
   function fabStatus(id, st) {
-    var note = st === 'maintenance' ? prompt('What is wrong with it?') : '';
-    if (st === 'maintenance' && !note) return;
-    fabAfter(api('api_fabMachineStatus', id, st, note));
+    if (st === 'up') return act(api('api_fabMachineStatus', id, st, ''), 'Machine is back in service');
+    uiDialog({ title: 'Report a problem', text: 'This marks ' + fabMachine(id).name + ' as down and pauses its queue.', ok: 'Mark as down', danger: true, fields: [{ name: 'note', label: 'What is wrong with it?', type: 'textarea', required: true }] })
+      .then(function (v) { if (v) act(api('api_fabMachineStatus', id, st, v.note), 'Marked as down'); });
   }
   function fabEdit(id) {
     var m = id ? fabMachine(id) : {};
-    var name = prompt('Machine name', m.name || ''); if (!name) return;
-    var procs = prompt('Processes it does (comma list, e.g. 3D print or CNC router, Laser)', m.processes || ''); if (!procs) return;
-    var loc = prompt('Location', m.location || ''); if (loc === null) return;
-    var how = prompt('How-to link (optional)', m.howto_link || ''); if (how === null) return;
-    fabAfter(api('api_fabMachineSave', { machine_id: id, name: name, processes: procs, location: loc, howto_link: how }));
+    uiDialog({ title: id ? 'Edit ' + m.name : 'Add a machine', fields: [{ name: 'name', label: 'Name', value: m.name, required: true },
+      { name: 'processes', label: 'Processes it does', value: m.processes, required: true, hint: 'Separate with commas, like: 3D print, Laser' },
+      { name: 'location', label: 'Location', value: m.location }, { name: 'howto_link', label: 'How-to link', type: 'url', value: m.howto_link }] })
+      .then(function (v) { if (v) act(api('api_fabMachineSave', Object.assign({ machine_id: id }, v)), 'Machine saved'); });
   }
   function fabTrainAdd(id) {
-    var name = prompt('Name of the person trained on this machine'); if (!name) return;
-    var n = name.trim().toLowerCase();
-    var hits = fab.d.people.filter(function (p) { return p.name.toLowerCase().indexOf(n) >= 0; });
-    if (hits.length !== 1) return alert(hits.length ? 'More than one match: ' + hits.slice(0, 8).map(function (p) { return p.name; }).join(', ') : 'No one by that name.');
-    fabTrain(id, hits[0].person_id, true);
+    var have = fabMachine(id).operators.map(function (o) { return o.person_id; });
+    uiDialog({ title: 'Trained on ' + fabMachine(id).name, ok: 'Add', fields: [{ name: 'person_id', label: 'Person', type: 'select', required: true,
+      options: [['', 'Choose']].concat(fab.d.people.filter(function (p) { return have.indexOf(p.person_id) < 0; }).map(function (p) { return [p.person_id, p.name]; })) }] })
+      .then(function (v) { if (v) fabTrain(id, v.person_id, true); });
   }
-  function fabTrain(mid, pid, on) { fabAfter(api('api_fabTrain', mid, pid, on)); }
+  function fabTrain(mid, pid, on) { act(api('api_fabTrain', mid, pid, on), on ? 'Operator added' : 'Operator removed'); }
 
   function fabStation(id) {
     var m = fabMachine(id);
-    if (!m) return '<section class="card"><p class="error">Unknown machine.</p></section>';
-    var byId = {}; fab.d.jobs.forEach(function (j) { byId[j.job_id] = j; });
+    if (!m) return uiEmpty('wrench', 'Unknown machine', 'Pick a machine from the fab queue.');
     var running = fab.d.jobs.filter(function (j) { return j.status === 'in_progress' && j.machine_id === id; });
-    var next = m.queue.map(function (x) { return byId[x]; }).filter(Boolean);
+    var next = m.queue.map(fabJob).filter(Boolean);
+    var spec = function (label, v) { return v ? '<span>' + label + '<b>' + esc(v) + '</b></span>' : ''; };
     var big = function (j) {
-      return '<div class="station"><h2>' + esc(j.job_id) + ' ' + esc(j.name) + '</h2><p class="big">Qty ' + esc(j.qty) + ' · ' + esc(j.material) + (j.color ? ', ' + esc(j.color) : '') + '</p>' +
-        (j.designer_notes ? '<p class="pre">' + esc(j.designer_notes) + '</p>' : '') + (j.file_folder ? '<p><a href="' + esc(j.file_folder) + '" target="_blank" rel="noopener">Files</a></p>' : '') +
-        (j.send_back_reason ? '<p class="error">Sent back: ' + esc(j.send_back_reason) + '</p>' : '') +
-        (j.status === 'backlog' ? '<button class="primary big" onclick="fabMove(\'' + esc(j.job_id) + '\',\'claim\',{machine_id:\'' + esc(id) + '\'})">Claim</button>'
-          : '<p>Running: ' + esc(j.assignee) + '</p><button class="primary big" onclick="fabMove(\'' + esc(j.job_id) + '\',\'finish\')">Done</button>') + '</div>';
+      var jid = esc(j.job_id), waiting = j.status === 'backlog';
+      return '<section class="station' + (waiting ? '' : ' run') + '"><div class="actions">' + uiPill(waiting ? 'Next up' : 'Running: ' + j.assignee, waiting ? '' : 'hot') + uiPill(j.process, fabTone(j.process)) + '<span class="muted">' + jid + '</span></div><h2>' + esc(j.name) + '</h2>' +
+        '<div class="specs">' + spec('Quantity', j.qty) + spec('Material', j.material) + spec('Color', j.color) + spec('Due', niceDate(j.due)) + '</div>' +
+        (j.send_back_reason ? '<p class="note bad">Sent back: ' + esc(j.send_back_reason) + '</p>' : '') + (j.designer_notes ? '<p class="note pre">' + esc(j.designer_notes) + '</p>' : '') +
+        '<div class="actions">' + (waiting ? '<button type="button" class="primary" onclick="fabMove(\'' + jid + '\',\'claim\',{machine_id:\'' + esc(id) + '\'},\'Claimed. It is yours\')">Claim</button>'
+          : '<button type="button" class="primary" onclick="fabMove(\'' + jid + '\',\'finish\',null,\'Sent to review\')">Done</button>') + (j.file_folder ? '<a class="btn big" href="' + esc(j.file_folder) + '" target="_blank" rel="noopener">Open files</a>' : '') + '</div></section>';
     };
-    return '<section class="card wide"><h1>' + esc(m.name) + (m.status === 'maintenance' ? ' <span class="pill bad">Down</span>' : '') + '</h1>' + fabTabs('station') +
-      (m.howto_link ? '<p><a href="' + esc(m.howto_link) + '" target="_blank" rel="noopener">How-to for this machine</a></p>' : '') +
-      (m.status === 'maintenance' ? '<p class="error">' + esc(m.maintenance_note) + '</p>' : '') +
-      running.map(big).join('') + (next[0] ? '<h3>Next up</h3>' + big(next[0]) : running.length ? '' : '<p class="muted">Nothing queued for this machine.</p>') +
-      (next.length > 1 ? '<h3>After that</h3><ol>' + next.slice(1, 8).map(function (j) { return '<li>' + esc(j.job_id) + ' ' + esc(j.name) + ' x' + esc(j.qty) + '</li>'; }).join('') + '</ol>' : '') + '</section>';
+    return uiHead(m.name, [m.processes, m.location].filter(Boolean).join(' · '), (m.howto_link ? '<a class="btn" href="' + esc(m.howto_link) + '" target="_blank" rel="noopener">How-to</a>' : '') + '<a class="btn" href="#fab">Full board</a>') + fabStrip() +
+      (m.status === 'maintenance' ? '<p class="note bad"><strong>This machine is down.</strong> ' + esc(m.maintenance_note) + '</p>' : '') +
+      running.map(big).join('') + (next[0] ? big(next[0]) : running.length ? '' : uiEmpty('check', 'Nothing queued', 'There are no jobs waiting for this machine.')) +
+      (next.length > 1 ? '<section class="card"><h2>After that</h2><div class="rows">' + next.slice(1, 8).map(function (j) { return '<div class="row"><span class="grow">' + esc(j.name) + '<small>' + esc(j.job_id + ' · ' + j.material) + '</small></span>x' + esc(j.qty) + '</div>'; }).join('') + '</div></section>' : '');
   }
 
   function fabMetricsView() {
-    var m = fab.d.metrics || { processes: [], partsPerWeek: [] };
-    return '<section class="card wide"><h1>Fab metrics</h1>' + fabTabs('metrics') +
-      '<table><thead><tr><th>Process</th><th>Jobs done</th><th>Avg release to done</th><th>Send-back rate</th></tr></thead><tbody>' +
-      (m.processes.map(function (p) { return '<tr><td>' + esc(p.process) + '</td><td>' + p.done + '</td><td>' + (p.avgHoursToDone == null ? '' : p.avgHoursToDone + ' hrs') + '</td><td>' + (p.sendBackRate == null ? '' : p.sendBackRate + '%') + '</td></tr>'; }).join('') || '<tr><td colspan="4" class="muted">No finished jobs yet.</td></tr>') +
-      '</tbody></table><h3>Parts done per week</h3><ul>' + (m.partsPerWeek.map(function (w) { return '<li>' + esc(w.week) + ': ' + w.parts + '</li>'; }).join('') || '<li class="muted">None yet</li>') + '</ul></section>';
+    var m = fab.d.metrics || { processes: [], partsPerWeek: [] }, weeks = m.partsPerWeek.slice(-12);
+    var top = Math.max.apply(null, weeks.map(function (w) { return w.parts; }).concat(1));
+    return fabHead('Fab metrics', 'How fast parts get made, and how often they come back.', 'metrics') +
+      '<div class="split even"><section class="card"><h2>Parts done per week</h2>' + (weeks.length ? '<div class="cols">' + weeks.map(function (w) { return '<div><b>' + w.parts + '</b><i style="height:' + Math.round(w.parts / top * 75) + '%"></i>' + esc(String(w.week).replace(/^\d{4}-/, '')) + '</div>'; }).join('') + '</div>' : '<p class="muted">No finished parts yet.</p>') + '</section>' +
+      '<section class="card"><h2>By process</h2>' + (m.processes.length ? '<div class="scroll"><table><thead><tr><th>Process</th><th class="num">Done</th><th class="num">Avg hours</th><th class="num">Sent back</th></tr></thead><tbody>' +
+        m.processes.map(function (p) { return '<tr><td>' + esc(p.process) + '</td><td class="num">' + p.done + '</td><td class="num">' + (p.avgHoursToDone == null ? '' : p.avgHoursToDone) + '</td><td class="num">' + (p.sendBackRate == null ? '' : p.sendBackRate + '%') + '</td></tr>'; }).join('') +
+        '</tbody></table></div><p class="muted"><small>Average hours run from release to done.</small></p>' : '<p class="muted">No finished jobs yet.</p>') + '</section></div>';
   }
 
   VIEWS.fab = {
-    render: function (arg) {
-      return api('api_fab').then(function (d) {
+    render: function (arg, fresh) {
+      // Moving between fab pages reuses data loaded in the last 30 seconds; any change reloads it.
+      var load = !fresh && fab.d && Date.now() - fab.at < 30000 ? Promise.resolve(fab.d) : api('api_fab').then(function (d) { fab.at = Date.now(); return d; });
+      return load.then(function (d) {
         fab.d = d;
         var parts = String(arg || '').split('/');
         if (parts[0] === 'release') return fabRelease();

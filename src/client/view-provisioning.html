@@ -5,47 +5,46 @@
   function provSel() { return Array.prototype.map.call(document.querySelectorAll('.provchk:checked'), function (c) { return c.value; }); }
   function provAll(on) { document.querySelectorAll('.provchk').forEach(function (c) { c.checked = on; }); }
   function provDecide(decision) {
-    var ids = provSel(); if (!ids.length) return alert('Tick at least one row.');
+    var ids = provSel(); if (!ids.length) return toast('Tick at least one row.', 'bad');
     var removals = prov.d.open.filter(function (r) { return ids.indexOf(r.prov_id) >= 0 && /^remove/.test(r.action); }).length;
-    if (decision === 'approve' && removals && !confirm('This approves ' + removals + ' removal(s). Removed people lose that access when you click Run approved. Continue?')) return;
-    api('api_provDecide', ids, decision).then(function () { route(); }).catch(function (e) { alert(e.message); });
+    var go = function () { act(api('api_provDecide', ids, decision), ids.length + (decision === 'approve' ? ' approved. Click Run approved to apply' : ' skipped')); };
+    if (decision !== 'approve' || !removals) return go();
+    uiConfirm('Approve ' + removals + (removals === 1 ? ' removal?' : ' removals?'), 'Removed people lose that access when you click Run approved.', 'Approve', true).then(function (ok) { if (ok) go(); });
   }
-  function provRun() {
-    $('prov-msg').textContent = 'Running...';
-    api('api_provRun').then(function (r) {
-      $('prov-msg').textContent = r.done + ' done, ' + r.failed + ' failed' + (r.left ? ', ' + r.left + ' still waiting (click again)' : '') + '.';
-      setTimeout(route, 1500);
-    }).catch(function (e) { $('prov-msg').textContent = e.message; });
+  function provLong(btn, endpoint, busyText, done) {
+    var old = btn.textContent;
+    btn.disabled = true; btn.textContent = busyText;
+    api(endpoint).then(function (r) { done(r); return refresh(); }).catch(function (e) { btn.disabled = false; btn.textContent = old; toastError(e); });
   }
-  function provCheck() {
-    $('prov-msg').textContent = 'Checking Groups, Discord and GitHub...';
-    api('api_provCheckNow').then(function (r) {
-      $('prov-msg').textContent = r.added + ' new, ' + r.stale + ' no longer needed.' + (r.errors.length ? ' Could not read: ' + r.errors.join('; ') : '');
-      setTimeout(route, 2500);
-    }).catch(function (e) { $('prov-msg').textContent = e.message; });
+  function provRun(btn) {
+    provLong(btn, 'api_provRun', 'Running…', function (r) { toast(r.done + ' done, ' + r.failed + ' failed' + (r.left ? ', ' + r.left + ' still waiting (click again)' : ''), r.failed ? 'bad' : 'ok'); });
   }
-  function provOnshape(id) { api('api_onshapeDone', id).then(function () { route(); }).catch(function (e) { alert(e.message); }); }
+  function provCheck(btn) {
+    provLong(btn, 'api_provCheckNow', 'Checking…', function (r) { toast(r.added + ' new, ' + r.stale + ' no longer needed' + (r.errors.length ? '. Could not read: ' + r.errors.join('; ') : ''), r.errors.length ? 'bad' : 'ok'); });
+  }
+  function provOnshape(id) { act(api('api_onshapeDone', id), 'Marked as added'); }
   function provRow(r, check) {
-    return '<tr>' + (check ? '<td><input type="checkbox" class="provchk" value="' + esc(r.prov_id) + '"></td>' : '') + '<td>' + esc(r.person) + '</td><td>' + esc(r.service) + '</td><td>' +
-      esc(PROV_ACTION[r.action] || r.action) + '</td><td>' + esc(r.target) + (r.member ? ' <span class="muted">' + esc(r.member) + '</span>' : '') + '</td><td>' +
-      (check ? '<span class="pill ' + (r.status === 'approved' ? 'ok' : '') + '">' + esc(r.status) + '</span> ' : '') + '<span class="muted">' + esc(check ? r.reason : r.result) + '</span></td>' +
-      (check ? '' : '<td>' + (r.status === 'done' ? '<span class="pill ok">done</span>' : '<span class="pill bad">failed</span>') + ' ' + esc(r.updated) + '</td>') + '</tr>';
+    var change = '<td><span class="' + (/^remove/.test(r.action) ? 'error' : '') + '">' + esc(PROV_ACTION[r.action] || r.action) + '</span> <strong>' + esc(r.target) + '</strong>' + (r.member ? '<br><small class="muted">' + esc(r.member) + '</small>' : '') + '</td>';
+    return '<tr>' + (check ? '<td><input type="checkbox" class="provchk" aria-label="Select ' + esc(r.person) + '" value="' + esc(r.prov_id) + '"></td>' : '') + '<td><strong>' + esc(r.person) + '</strong></td><td>' + esc(words(r.service)) + '</td>' + change +
+      '<td class="muted">' + esc(check ? r.reason : r.result) + '</td><td>' + (check ? uiPill(words(r.status), r.status === 'approved' ? 'ok' : 'warn') : uiPill(words(r.status), r.status === 'done' ? 'ok' : 'bad')) + (check ? '' : '</td><td class="muted">' + esc(niceDate(r.updated))) + '</td></tr>';
   }
   VIEWS.provisioning = {
     render: function () {
       return api('api_provisioning').then(function (d) {
         prov.d = d;
         var lr = d.lastRun || {};
-        var open = d.open.length ? '<table><thead><tr><th><input type="checkbox" onclick="provAll(this.checked)"></th><th>Person</th><th>Service</th><th>Change</th><th>Target</th><th>Why</th></tr></thead><tbody>' +
-          d.open.map(function (r) { return provRow(r, true); }).join('') + '</tbody></table>' +
-          '<p><button onclick="provDecide(\'approve\')">Approve ticked</button> <button onclick="provDecide(\'skip\')">Skip ticked</button> <button class="primary" onclick="provRun()">Run approved</button></p>' : '<p class="muted">Nothing waiting.</p>';
-        var onshape = d.onshape.length ? '<ul>' + d.onshape.map(function (o) { return '<li>' + esc(o.name) + ' (' + esc(o.type) + (o.subteam ? ', ' + esc(o.subteam) : '') + '): ' + esc(o.email) + ' <button onclick="provOnshape(\'' + esc(o.account_id) + '\')">Added in Onshape</button></li>'; }).join('') + '</ul>' : '<p class="muted">No one waiting for Onshape access.</p>';
-        return '<section class="card wide"><h1>Accounts queue</h1>' +
-          '<p class="muted">Each night the system compares the roster with Google Groups, Discord roles' + (d.githubReady ? ' and GitHub' : ' (GitHub is off until GITHUB_TOKEN is set)') + ' and lists the differences here. Nothing changes until a manager approves a row and clicks Run approved. Removals always need approval.</p>' +
-          '<p>Last check: ' + esc(lr.at ? new Date(lr.at).toLocaleString() : 'never') + (lr.errors && lr.errors.length ? ' <span class="error">Could not read: ' + esc(lr.errors.join('; ')) + '</span>' : '') +
-          ' <button onclick="provCheck()">Check now</button> <span id="prov-msg" class="muted" aria-live="polite"></span></p>' + open + '</section>' +
+        var approved = d.open.filter(function (r) { return r.status === 'approved'; }).length;
+        var open = d.open.length ? '<div class="scroll"><table class="tall"><thead><tr><th><input type="checkbox" aria-label="Select all" onclick="provAll(this.checked)"></th><th>Person</th><th>Service</th><th>Change</th><th>Why</th><th>Status</th></tr></thead><tbody>' +
+          d.open.map(function (r) { return provRow(r, true); }).join('') + '</tbody></table></div>' : uiEmpty('check', 'Nothing waiting', 'Access matches the roster.');
+        var onshape = d.onshape.length ? '<div class="rows">' + d.onshape.map(function (o) {
+          return '<div class="row"><span class="grow"><strong>' + esc(o.name) + '</strong><small>' + esc([o.email, words(o.type), o.subteam].filter(Boolean).join(' · ')) + '</small></span><button type="button" onclick="provOnshape(\'' + esc(o.account_id) + '\')">Added in Onshape</button></div>';
+        }).join('') + '</div>' : '<p class="muted">No one is waiting for Onshape access.</p>';
+        return uiHead('Accounts queue', 'Each night the roster is compared with Google Groups, Discord roles' + (d.githubReady ? ' and GitHub' : ' (GitHub is off until GITHUB_TOKEN is set)') + '. Nothing changes until a manager approves a row and runs it.', '<button type="button" onclick="provCheck(this)">Check now</button>') +
+          (lr.errors && lr.errors.length ? '<p class="note bad">The last check could not read: ' + esc(lr.errors.join('; ')) + '</p>' : '') +
+          '<section class="card flush"><div class="card-head" style="padding-bottom:14px"><div><h2>Waiting (' + d.open.length + ')</h2><small class="muted">Last check: ' + esc(lr.at ? new Date(lr.at).toLocaleString('en-US', { timeZone: 'America/Chicago', dateStyle: 'medium', timeStyle: 'short' }) : 'never') + '</small></div>' +
+          (d.open.length ? '<div class="actions"><button type="button" onclick="provDecide(\'skip\')">Skip ticked</button><button type="button" onclick="provDecide(\'approve\')">Approve ticked</button><button type="button" class="primary" onclick="provRun(this)"' + (approved ? '' : ' disabled') + '>Run approved (' + approved + ')</button></div>' : '') + '</div>' + open + '</section>' +
           '<section class="card"><h2>Onshape checklist</h2><p class="muted">Onshape Education has no API for this. Add each person to the team in Onshape, then mark them done.</p>' + onshape + '</section>' +
-          '<section class="card wide"><h2>Recent results</h2>' + (d.recent.length ? '<table><tbody>' + d.recent.map(function (r) { return provRow(r, false); }).join('') + '</tbody></table>' : '<p class="muted">None yet.</p>') + '</section>';
+          '<details class="card"><summary>Recent results (' + d.recent.length + ')</summary>' + (d.recent.length ? '<div class="scroll"><table class="tall"><thead><tr><th>Person</th><th>Service</th><th>Change</th><th>Result</th><th>Status</th><th>Date</th></tr></thead><tbody>' + d.recent.map(function (r) { return provRow(r, false); }).join('') + '</tbody></table></div>' : '<p class="muted">None yet.</p>') + '</details>';
       });
     }
   };

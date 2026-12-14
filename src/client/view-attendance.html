@@ -1,11 +1,14 @@
 <script>
   // Managers: Discord check-in posts, their status, and reruns of failed cutoffs.
   function attRerun(postId, force) {
-    if (force && !confirm('Close this post even though some people who reacted are not on the roster? They will be listed as unknown in the report.')) return;
-    api('api_rerunCutoff', postId, force).then(function (r) {
-      if (!r.ok) alert('Still failing: ' + (r.last_error || r.status));
-      route();
-    }).catch(function (e) { alert(e.message); });
+    var run = function () {
+      api('api_rerunCutoff', postId, force).then(function (r) {
+        if (r.ok) toast('Attendance closed'); else toast('Still failing: ' + (r.last_error || r.status), 'bad');
+        return refresh();
+      }).catch(toastError);
+    };
+    if (!force) return run();
+    uiConfirm('Close this post anyway?', 'Some people who reacted are not on the roster. They will be listed as unknown in the report.', 'Close anyway', true).then(function (ok) { if (ok) run(); });
   }
   function attMatch() {
     var b = $('att-match'), out = $('att-match-out');
@@ -18,18 +21,18 @@
   VIEWS.attendance = {
     render: function () {
       return api('api_checkinPosts').then(function (d) {
-        var state1 = !d.tokenSet ? '<p class="error">Discord is not connected yet: DISCORD_BOT_TOKEN is not in Script Properties.</p>'
-          : !d.discordOn ? '<p class="error">Discord posting is off. Set discord_posting to "on" on the Settings page when ChronicleBot is retired.</p>'
-          : '<p class="muted">Discord posting is on. Check-ins post automatically; attendance closes at each cutoff.</p>';
+        var tones = { open: 'info', closed: 'ok', failed: 'bad', cancelled: '' };
+        var banner = !d.tokenSet ? '<p class="note bad">Discord is not connected yet: DISCORD_BOT_TOKEN is not in Script Properties.</p>'
+          : !d.discordOn ? '<p class="note warn">Discord posting is off. Set discord_posting to "on" on the Settings page to start check-in posts.</p>'
+          : '<p class="note ok">Discord posting is on. Check-ins post automatically, and attendance closes at each cutoff.</p>';
         var rows = d.posts.map(function (p) {
-          var actions = p.status === 'failed' ? '<button onclick="attRerun(\'' + esc(p.post_id) + '\', false)">Rerun</button> ' +
-            '<button onclick="attRerun(\'' + esc(p.post_id) + '\', true)">Close anyway</button>' : '';
-          return '<tr><td>' + esc(p.title) + '</td><td>' + esc(p.when) + '</td><td>' + esc(p.status) + (p.last_error ? '<br><span class="error">' + esc(p.last_error) + '</span>' : '') +
-            '</td><td>' + esc(p.cutoff) + '</td><td>' + (p.link ? '<a href="' + esc(p.link) + '" target="_blank" rel="noopener">Post</a>' : '') + '</td><td>' + actions + '</td></tr>';
+          var id = esc(p.post_id);
+          return '<tr><td><strong>' + esc(p.title) + '</strong>' + (p.last_error ? '<br><small class="error">' + esc(p.last_error) + '</small>' : '') + '</td><td>' + esc(p.when) + '</td><td>' + uiPill(words(p.status), tones[p.status]) + '</td><td>' + esc(p.cutoff) + '</td>' +
+            '<td>' + (p.link ? '<a href="' + esc(p.link) + '" target="_blank" rel="noopener">View post</a>' : '') + '</td><td><div class="actions">' + (p.status === 'failed' ? '<button type="button" class="primary" onclick="attRerun(\'' + id + '\', false)">Rerun</button><button type="button" onclick="attRerun(\'' + id + '\', true)">Close anyway</button>' : '') + '</div></td></tr>';
         }).join('');
-        return '<section class="card wide"><h1>Attendance</h1>' + state1 +
-          (rows ? '<table><thead><tr><th>Event</th><th>When</th><th>Status</th><th>Closes</th><th>Discord</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p>No check-in posts yet.</p>') +
-          '<h2>Discord links</h2><p><button id="att-match" onclick="attMatch()">Link Discord accounts by username</button></p><p id="att-match-out" class="muted"></p></section>';
+        return uiHead('Attendance', 'Discord check-in posts and their cutoffs.') + banner +
+          '<section class="card flush">' + (rows ? '<div class="scroll"><table class="tall"><thead><tr><th>Event</th><th>When</th><th>Status</th><th>Closes</th><th>Discord</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : uiEmpty('clock', 'No check-in posts yet', 'They appear here once the bot posts the first one.')) + '</section>' +
+          '<section class="card"><h2>Discord links</h2><p class="muted">Matches roster handles to Discord members, so reactions count for the right person.</p><p><button type="button" id="att-match" onclick="attMatch()">Link Discord accounts by username</button></p><p id="att-match-out" class="muted" aria-live="polite"></p></section>';
       });
     }
   };

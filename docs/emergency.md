@@ -10,4 +10,4 @@
 
 **Printed copies:** treat as confidential. Collect and shred after the event. The automatic trip packet (built 3 days before travel, expires 48 hours after) is Phase 3.
 
-**If something is wrong on a card:** the family fixes it in registration ("Update family registration" on their profile), or a manager edits the Emergency, Insurance or Consent tab in the Restricted Sheet.
+**If something is wrong on a card:** the family fixes it in registration ("Update family info" on their profile), or a manager edits the Emergency, Insurance or Consent tab in the Restricted Sheet.

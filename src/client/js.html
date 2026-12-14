@@ -12,6 +12,7 @@
   // Calls a server endpoint with the session id first. Resolves with res.data, rejects with a readable message.
   function api(name) {
     var args = Array.prototype.slice.call(arguments, 1);
+    setBusy(1);
     return new Promise(function (resolve, reject) {
       google.script.run
         .withSuccessHandler(function (res) {
@@ -20,12 +21,14 @@
           reject(new Error(res.error === 'FORBIDDEN' ? 'You do not have access to that.' : res.error));
         })
         .withFailureHandler(function (e) { reject(new Error('Could not reach the server. Check your connection and try again.')); })[name].apply(null, [state.sessionId].concat(args));
-    });
+    }).then(function (v) { setBusy(-1); return v; }, function (e) { setBusy(-1); throw e; });
   }
 
   function setSession(id) { state.sessionId = id; if (id) sessionStorage.setItem('sid', id); else sessionStorage.removeItem('sid'); }
 
   function handleAuthError(err) {
+    routeSeq++; // a page still loading must not draw over the sign-in page
+    state.me = null;
     if (err === 'NOT_ON_ROSTER') return showNotOnRoster();
     setSession('');
     showSignIn('Your sign-in expired. Please sign in again.');
@@ -47,17 +50,23 @@
     });
   }
 
+  // Signed-out pages: one centered panel, no navigation.
+  function showGate(html) {
+    document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
+    document.body.classList.add('out');
+    toggleMenu(false);
+    $('view').innerHTML = '<section class="gate"><div class="gate-mark"><b>2714</b><span>BBQ Robotics</span></div><div class="gate-body">' + html + '</div></section>';
+  }
+
   function showSignIn(msg) {
-    $('nav').hidden = true; $('who').textContent = '';
-    var button = APP.signInUrl
-      ? '<p><a class="btn" href="' + esc(APP.signInUrl) + '" target="_top">Sign in with Google</a></p>'
-      : '<p class="error">Sign-in is not set up yet (GIS_CLIENT_ID missing).</p>';
-    $('view').innerHTML = '<section class="card"><h1>Sign in</h1><p>Students use your team2714.com account. Parents use the Google account on your family’s registration.</p>' + button +
-      '<p id="signin-error" class="error"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</p></section>';
+    showGate('<h1>Sign in</h1><p>Students use your team2714.com account. Parents use the Google account on your family’s registration.</p>' +
+      (msg ? '<p id="signin-error" class="note bad">' + esc(msg) + '</p>' : '') +
+      (APP.signInUrl ? '<p><a class="btn primary big" href="' + esc(APP.signInUrl) + '" target="_top">Sign in with Google</a></p>'
+        : '<p class="note bad">Sign-in is not set up yet (GIS_CLIENT_ID missing).</p>'));
   }
 
   function finishSignIn(idToken) {
-    $('view').innerHTML = '<section class="card"><p class="muted">Signing in…</p></section>';
+    showGate('<p class="muted">Signing in…</p>');
     google.script.run.withSuccessHandler(function (res) {
       if (!res || !res.ok) return showSignIn('Sign-in failed. Try again.');
       sessionStorage.removeItem('noauto');
@@ -69,8 +78,9 @@
   }
 
   function showNotOnRoster() {
-    $('nav').hidden = true;
-    $('view').innerHTML = '<section class="card"><h1>You are not on the roster</h1><p>This account is not linked to a team member or family. If you think that is a mistake, email <a href="mailto:' + esc(APP.contactEmail) + '" target="_top">' + esc(APP.contactEmail) + '</a> and tell us which Google account you used.</p><p><button onclick="signOut()">Use a different account</button></p></section>';
+    var mail = esc(APP.contactEmail);
+    showGate('<h1>You are not on the roster</h1><p>This account is not linked to a team member or family. If you think that is a mistake, email <a href="mailto:' + mail + '" target="_top">' + mail +
+      '</a> and tell us which Google account you used.</p><p><button type="button" onclick="signOut()">Use a different account</button></p>');
   }
 
   // Signing out also stops automatic team-account sign-in for this tab, so a different account can be used.
@@ -82,38 +92,68 @@
     showSignIn();
   }
 
+  // Navigation. roles: who sees the link (blank = everyone). The server checks roles again on every call.
+  var STAFF = 'mentor,manager,admin', BUILDERS = 'student,student_lead,mentor,manager,admin', MANAGERS = 'manager,admin';
+  var NAV = [
+    ['', [['home', 'Home', 'home'], ['calendar', 'Calendar', 'calendar'], ['profile', 'My profile', 'user'], ['register', 'Registration', 'form', 'parent,manager,admin']]],
+    ['Build', [['fab', 'Fab queue', 'wrench', BUILDERS], ['purchases', 'Purchases', 'cart', BUILDERS]]],
+    ['Team', [['roster', 'Roster', 'users', STAFF], ['readiness', 'Readiness', 'checks', STAFF], ['kiosk', 'Shop check-in', 'tablet', STAFF],
+      ['attendance', 'Attendance', 'clock', MANAGERS], ['emergency', 'Emergency cards', 'medical', MANAGERS, 'chaperone']]],
+    ['Manage', [['invite', 'Invite family', 'mail', MANAGERS], ['access', 'Team access', 'key', MANAGERS], ['provisioning', 'Accounts queue', 'link', MANAGERS],
+      ['import', 'Import roster', 'upload', MANAGERS], ['settings', 'Settings', 'settings', 'admin']]]
+  ];
+
   function start() {
     var me = state.me;
-    $('who').innerHTML = esc(me.email) + ' · <a href="#" onclick="signOut();return false">Sign out</a>';
-    document.querySelectorAll('#nav a[data-roles]').forEach(function (a) { a.hidden = !(hasAnyRole(a.dataset.roles.split(',')) || ('chaperone' in a.dataset && me.chaperoneActive)); });
-    $('nav').hidden = false;
+    $('nav').innerHTML = NAV.map(function (g) {
+      var links = g[1].filter(function (n) { return !n[3] || hasAnyRole(n[3].split(',')) || (n[4] === 'chaperone' && me.chaperoneActive); });
+      return links.length ? '<div class="nav-group">' + (g[0] ? '<h2>' + g[0] + '</h2>' : '') + links.map(function (n) {
+        return '<a href="#' + n[0] + '" data-view="' + n[0] + '">' + icon(n[2]) + '<span>' + n[1] + '</span></a>';
+      }).join('') + '</div>' : '';
+    }).join('');
+    $('menu-btn').innerHTML = icon('menu');
+    $('who').innerHTML = '<span title="' + esc(me.email) + '">' + esc(me.email) + '<small>' + esc(words(me.roles.join(', '))) + '</small></span>' +
+      '<button type="button" class="icon-btn" aria-label="Sign out" title="Sign out" onclick="signOut()">' + icon('logout') + '</button>';
+    document.body.classList.remove('out');
     route();
   }
 
-  VIEWS.home = {
-    render: function () {
-      return '<section class="card"><h1>Welcome</h1><p class="muted">Signed in as ' + esc(state.me.roles.join(', ')) + '.</p>' +
-        (state.me.mentorViewOnly ? '<p class="error">Your Youth Protection screening has expired, so your access is view-only. Renew it on the FIRST dashboard.</p>' : '') +
-        '<p><a class="btn" href="#profile">My profile and checklist</a></p></section>';
-    }
-  };
+  function toggleMenu(open) {
+    if (open === undefined) open = !document.body.classList.contains('menu');
+    document.body.classList.toggle('menu', open);
+    $('menu-btn').setAttribute('aria-expanded', open);
+  }
+  // Compact layout (menu in a drawer): narrow screens, and the shop tablet's check-in page at any width.
+  var narrow = window.matchMedia('(max-width: 900px)');
+  function setLayout() { document.body.classList.toggle('compact', narrow.matches || state.view === 'kiosk'); }
+  narrow.addEventListener('change', setLayout);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') toggleMenu(false); });
 
+  // Draws the page for the current hash. refresh() redraws it with fresh data and keeps the scroll position.
+  // Views get render(arg, fresh); fresh is true when cached data must not be used.
   var routeSeq = 0;
-  function route() {
+  function refresh() { return route(true); }
+  function route(keep) {
     var parts = (location.hash || '#home').slice(1).split('/');
-    var name = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
-    document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + name); });
-    var view = VIEWS[name];
-    if (!view) { $('view').innerHTML = '<section class="card"><h1>Page not found</h1></section>'; return; }
-    var seq = ++routeSeq;
-    $('view').innerHTML = '<p class="muted">Loading…</p>';
-    Promise.resolve().then(function () { return view.render(arg); }).then(function (html) {
+    var name = parts[0] || 'home', arg = decodeURIComponent(parts.slice(1).join('/'));
+    state.view = name;
+    setLayout();
+    toggleMenu(false);
+    document.querySelectorAll('#nav a').forEach(function (a) {
+      if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    var seq = ++routeSeq, view = VIEWS[name];
+    if (!view) { $('view').innerHTML = uiEmpty('search', 'Page not found', 'Pick a page from the menu.'); return Promise.resolve(); }
+    if (!keep) { document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); }); $('view').innerHTML = uiSkeleton(); window.scrollTo(0, 0); }
+    return Promise.resolve().then(function () { return view.render(arg, !!keep); }).then(function (html) {
       if (seq !== routeSeq) return; // user moved on
+      var y = window.scrollY;
       $('view').innerHTML = html;
       if (view.mount) view.mount(arg);
+      if (keep) window.scrollTo(0, y);
     }).catch(function (e) {
       if (seq !== routeSeq) return;
-      $('view').innerHTML = '<section class="card"><p class="error">' + esc(e.message) + '</p></section>';
+      $('view').innerHTML = uiEmpty('alert', 'That did not load', e.message) + '<p class="center"><button type="button" onclick="route()">Try again</button></p>';
     });
   }
   window.addEventListener('hashchange', function () { if (state.me) route(); });

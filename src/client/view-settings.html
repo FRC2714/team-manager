@@ -9,32 +9,34 @@
             return '<option value="' + esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + esc(c.name + (c.primary ? ' (manager@ personal)' : '') + ' · ' + c.access) + '</option>';
           }).join('');
         };
-        return '<section class="card"><h1>Settings</h1><p class="muted">Admins only. Secrets such as the Discord bot token are set in Apps Script Project Settings, not here.</p></section>' +
-          '<section class="card"><h2>Calendars</h2><p class="muted">Share each team calendar with manager@team2714.com (See all event details or Make changes to events), reload this page, then pick it here.</p>' +
-          '<table>' + d.roles.map(function (r) {
-            return '<tr><th>' + esc(r.label) + '</th><td><select data-role="' + r.role + '">' + calOpts(r.calendar_id) + '</select></td></tr>';
-          }).join('') + '</table><p id="cal-status" class="muted"></p></section>' +
-          '<section class="card"><h2>Team settings</h2><table>' + d.config.map(function (c) {
-            return '<tr><th><code>' + esc(c.key) + '</code></th><td><input data-key="' + esc(c.key) + '" value="' + esc(c.value) + '" size="44"></td>' +
-              '<td class="muted" data-saved="' + esc(c.key) + '"></td></tr>';
-          }).join('') + '</table><p class="muted">Changes save when you leave a box.</p></section>';
+        return uiHead('Settings', 'Admins only. Secrets such as the Discord bot token are set in Apps Script Project Settings, not here.') +
+          '<section class="card"><h2>Calendars</h2><p class="muted">Share each team calendar with manager@team2714.com (See all event details, or Make changes to events), reload this page, then pick it here.</p><div>' + d.roles.map(function (r) {
+            return '<label class="setting"><strong>' + esc(r.label) + '</strong><select data-role="' + esc(r.role) + '">' + calOpts(r.calendar_id) + '</select><span class="muted" data-saved="cal-' + esc(r.role) + '" aria-live="polite"></span></label>';
+          }).join('') + '</div></section>' +
+          '<section class="card"><div class="card-head"><h2>Team settings</h2><label class="search" style="max-width:280px">' + icon('search') + '<input id="set-q" type="search" aria-label="Find a setting" placeholder="Find a setting"></label></div><p class="muted">Changes save when you leave a box.</p><div id="set-list">' + d.config.map(function (c) {
+            return '<label class="setting"><span><strong>' + esc(words(c.key)) + '</strong><small>' + esc(c.key) + '</small></span><input data-key="' + esc(c.key) + '" value="' + esc(c.value) + '"><span class="muted" data-saved="' + esc(c.key) + '" aria-live="polite"></span></label>';
+          }).join('') + '</div></section>';
       });
     },
     mount: function () {
       document.querySelectorAll('select[data-role]').forEach(function (s) {
         s.onchange = function () {
-          $('cal-status').textContent = 'Saving…';
-          api('api_calendarAssign', s.dataset.role, s.value).then(function () { $('cal-status').textContent = 'Saved.'; })
-            .catch(function (e) { $('cal-status').textContent = e.message; });
+          var mark = document.querySelector('[data-saved="cal-' + s.dataset.role + '"]');
+          mark.textContent = 'Saving…';
+          api('api_calendarAssign', s.dataset.role, s.value).then(function () { mark.textContent = 'Saved'; }).catch(function (e) { mark.textContent = ''; toastError(e); });
         };
       });
+      $('set-q').oninput = function () {
+        var q = this.value.trim().toLowerCase().replace(/\s+/g, '_');
+        document.querySelectorAll('#set-list .setting').forEach(function (el) { el.hidden = !!q && el.querySelector('input').dataset.key.indexOf(q) < 0; });
+      };
       document.querySelectorAll('input[data-key]').forEach(function (inp) {
         var orig = inp.value;
         inp.onchange = function () {
           var mark = document.querySelector('[data-saved="' + inp.dataset.key + '"]');
           mark.textContent = 'Saving…';
           api('api_settingsSet', inp.dataset.key, inp.value).then(function () { orig = inp.value; mark.textContent = 'Saved'; })
-            .catch(function (e) { inp.value = orig; mark.textContent = e.message; });
+            .catch(function (e) { inp.value = orig; mark.textContent = ''; toastError(e); });
         };
       });
     }
