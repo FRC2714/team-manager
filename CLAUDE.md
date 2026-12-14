@@ -106,6 +106,13 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   │   ├── fab.js
 │   │   ├── import.js          roster import from the application form (Import roster page)
 │   │   ├── compliance.js
+│   │   ├── records.js         dues, FIRST consent, screening, drivers, Monday emails (docs/records.md)
+│   │   ├── signups.js         rides, chaperones, volunteers, shop supervision (docs/signups.md)
+│   │   ├── trips.js           travel rosters and emergency packets (docs/trips.md)
+│   │   ├── offboarding.js     people leaving, 90-day deletion, June rollover (docs/season.md)
+│   │   ├── inventory.js       stock, batteries, pit log (docs/inventory.md)
+│   │   ├── partners.js        sponsors and outreach hours (docs/partners.md)
+│   │   ├── reports.js         season report, exports, deposit matching (docs/reports.md)
 │   │   ├── backup.js          Saturday copies of both sheets (docs/backups.md)
 │   │   ├── jobs.js            trigger entry points, chunking, Jobs log
 │   │   ├── home.js            home page: one call that gathers each module's summary
@@ -120,10 +127,11 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   │   ├── fabRules.js        release checks, queue ordering, status transitions
 │   │   ├── rosterImport.js    application form rows -> People, Households, Accounts, Emergency
 │   │   ├── rosterView.js      roster table rows and shirt size counts
+│   │   ├── recordsRules.js, signupRules.js, tripRules.js, offboardRules.js, inventoryRules.js, reportRules.js
 │   │   ├── homeView.js        home page to-dos, readiness summary, next events
 │   │   └── tableCache.js      packing sheet tabs for the cache
 │   └── client/                HtmlService templates: index.html, css.html, js.html, ui.html (shared parts), per-view partials
-├── test/                      node:test tests for src/domain (run with `npm test`)
+├── test/                      node:test tests for src/domain, plus fakeAppsScript.js to run server code in memory (`npm test`)
 ├── scripts/                   local page preview with made-up data (npm run preview)
 └── docs/                      runbooks: one per module + "if the web app is down"
 ```
@@ -166,7 +174,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 
 | Tab | One row per | Columns |
 | --- | --- | --- |
-| People | Person | person_id, type (student, parent, mentor, alumni, sponsor_contact), first, last, preferred_name, pronouns, team_email, personal_email, phone, grad_year, school, subteam, status (active, inactive, alumni), household_id, photo_url, shirt_size, can_drive, screening_completed, screening_expires, discord_user_id, trained_machines (comma list of machine_ids) |
+| People | Person | person_id, type (student, parent, mentor, alumni, sponsor_contact), first, last, preferred_name, pronouns, team_email, personal_email, phone, grad_year, school, subteam, status (active, inactive, alumni), household_id, photo_url, shirt_size, can_drive, screening_completed, screening_expires, discord_user_id, trained_machines (comma list of machine_ids), left_date, driver_verified_until |
 | Households | Family | household_id, address, primary_guardian_id, secondary_guardian_id, preferred_language, payment_contact_id, signin_emails (comma list of guardian Google accounts) |
 | Accounts | Person x service | account_id, person_id, service (workspace, discord, github, onshape, first_dashboard), handle, external_id, status (requested, invited, active, removed, mentor_task), last_checked, last_error |
 | Forms | Person x document x season | form_id, person_id, form_type (team_registration, first_consent, media_release, handbook_ack, code_of_conduct), season, status, file_link, received_date, expires, form_version |
@@ -175,7 +183,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | Events | Calendar event | event_id, calendar_role, gcal_event_id, gcal_link, title, description, location, start, end, meeting_type (hourly, all_day, multi_day, multi_day_child), parent_event_id, hours, required, meals, status (active, edited, cancelled), last_synced_snapshot (JSON) |
 | CheckinPosts | Event x Discord post | post_id, event_id, channel_id, message_id, posted_at, cutoff_at, status (open, closed, failed, cancelled), last_error, shown_snapshot (JSON of the event as the post shows it) |
 | Attendance | Person x event | attendance_id, event_id, person_id, rsvp (attending, not_attending, no_response), rsvp_source (discord, web), rsvp_at, reactions (raw list), has_clock, note, checked_in_at, checked_out_at, hours_credited, nudged_at |
-| Signups | Slot | slot_id, event_id, slot_type (meal, ride, chaperone, volunteer, shop_supervision), label, person_id, household_id, notes |
+| Signups | Slot | slot_id, event_id, slot_type (meal, ride, chaperone, volunteer, shop_supervision), label, person_id, household_id, notes, status (pending, confirmed), seats, riders (comma list of person_ids) |
 | WeeklySummaries | Posted summary | summary_id, kind (team, mentor), channel_id, message_id, window_start, window_end, shown_snapshot (JSON of events as first shown), thread_message_id |
 | Purchases | Purchase request | req_id, requester_id, item, vendor, part_number, link, qty, unit_price, shipping, total, budget_line, priority (blocking, this_week, nice_to_have), need_by, why, subteam, status (submitted, lead_review, approved, in_cart, ordered, received, closed, rejected, cancelled), approver_id, approved_at, card_holder_id, order_number, order_date, tracking, received_date, receipt_link, comments (JSON) |
 | Budget | Line x season | budget_id, line, season, allocated, committed, spent, owner_id |
@@ -185,8 +193,14 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | FabJobs | Fab job | job_id, requester_id, project_id, name, process, machine_id (blank = process queue), qty, material, color, due, priority, designer_notes, file_folder, onshape_url, onshape_document_id, onshape_version_id, onshape_element_id, onshape_part_id, part_number, release_checks (JSON), status (backlog, in_progress, review, done), queue_position, assignee_id, bin_location, send_back_reason |
 | StatusHistory | Fab status change | history_id, job_id, from_status, to_status, actor_id, reason, at |
 | Inventory | Stock item | item_id, name, vendor, part_number, bin, qty, reorder_point, cost |
-| Sponsors | Sponsor | sponsor_id, org, contact_person_id, tier, amount, in_kind, thank_you_sent, logo_link, renewal_date |
-| Outreach | Activity x person | outreach_id, event_id, person_id, hours, description |
+| Sponsors | Sponsor | sponsor_id, org, contact_person_id, tier, amount, in_kind, thank_you_sent, logo_link, renewal_date, contact_name, contact_email, notes |
+| Outreach | Activity x person | outreach_id, event_id, person_id, hours, description, date |
+| Trips | Trip | trip_id, event_id, name, start_date, end_date, notes, status (planned, cancelled), packet_file_id, packet_link, packet_built_at, packet_roster, packet_error |
+| TripPeople | Person x trip | trip_person_id, trip_id, person_id, role (student, chaperone), note |
+| Batteries | Battery | battery_id, label, year, status (good, practice, retired), notes |
+| BatteryLog | Battery use | log_id, battery_id, at, action, match, voltage, resistance, note, person_id |
+| PitLog | Robot issue | pit_id, at, event_id, match, issue, fix, status, person_id, fixed_by, fixed_at |
+| Deposits | Bank deposit | deposit_id, date, amount, description, source_key, status (new, matched, ignored), dues_id, matched_by |
 | Incidents | Incident | incident_id, date, event_id, people, type, description, action_taken, guardian_notified, reported_by |
 | Findings | Compliance finding | finding_id, kind, subject_key, subject_label, details, first_seen, last_seen, status (open, acknowledged, resolved, auto_closed), closed_by, close_reason, discord_message_id |
 | ScreeningHistory | Screening change | screening_id, person_id, type, completed, expires, recorded_by |
@@ -376,6 +390,9 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | discord_channel_fab | (create #fab or pick an existing channel; ask) |
 | discord_role_ids | (read from `GET /guilds/{guild}/roles` at setup: manager, Lead, Student, Mentor, Parent, Alumni) |
 | github_org | (team org name) |
+| readiness_emails | on or off (default off). When on, families get the Monday email of missing items |
+| readiness_check_time | MON 08:00 |
+| offboard_suspend_days | 30. Days after leaving before the Accounts queue suggests suspending the account |
 | checkin_hourly_hours_before | 4 |
 | checkin_all_day_time | 16:00 |
 | checkin_multi_day_days_before | 2 |
@@ -384,7 +401,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | weekly_summary_time | SUN 12:00 |
 | mentor_summary_time | SUN 12:00 |
 | no_response_alert_time | MON 09:00 |
-| travel_attendance_threshold / lettering_rules | From the team handbook (ask Greg) |
+| travel_attendance_threshold / lettering_rules | From the team handbook (ask Greg). Written like `70%` and `attendance 75, hours 100, outreach 10` |
 | laser_approved_materials | Plywood, acrylic, MDF, cardboard, paper (confirm list) |
 | purchase_vendors / budget_lines | As in section 10 |
 
@@ -408,16 +425,17 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | attendanceCutoff | Hourly | Finalize events past cutoff, lock posts, write Attendance, post reports |
 | weeklySummaries | Hourly, acts when due | Team summary and mentor summary; catch up if a run was missed |
 | noResponseAlert | Hourly, acts when due | Monday list to #mentors |
-| signupReminders | Daily 8:00 | Meal, ride, chaperone, volunteer reminders; unfilled slot alerts 3 days out |
+| signupReminders | Daily 8:00 (trigger `morningReminders`, also runs readinessCheck and screeningExpiry) | Meal, ride, chaperone, volunteer reminders; unfilled slot alerts 3 days out |
 | accountReconcile | Nightly | Desired vs actual for Workspace, Groups, Discord, GitHub; Onshape checklist |
 | complianceSweep | Nightly | Section 11 checks; raise and auto-close findings |
 | readinessCheck | Monday | Per-family gap emails; summary to managers |
 | purchaseFollowUp | Daily | Nudge approvers after 2 days; flag shipped-not-received after 10 days |
 | fabNotifications | Every 15 min | Post status changes to #fab; machine-down alerts |
-| tripPacket | Daily, acts 3 days before travel | Build and share the emergency PDF; schedule expiry |
+| tripPacket | Hourly, acts 3 days before travel | Build and share the emergency PDF; schedule expiry |
 | screeningExpiry | Weekly | Warn 30 days before expiry |
+| offboarding | Nightly | Stamp leave dates; queue the Drive move and account suspension; Monday email when private records are past 90 days |
 | backup | Saturday | Dated copies of both sheets into Backups; keep 12 weeks |
-| seasonRollover | Manual button, June | Archive, reset checklists, graduates to alumni, retention deletes |
+| seasonRollover | Manual steps on the Season page, from June 1 | Back up, archive, graduates to alumni, next season. Retention deletes are a separate button |
 
 Every job: take the script lock if it writes shared tabs, log a Jobs row, email admins only on failure, stop before 5 minutes and save a cursor.
 

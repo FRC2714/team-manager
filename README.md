@@ -4,6 +4,7 @@ Team management for FRC Team 2714 (BBQ Robotics) on Google Workspace plus a Disc
 
 - Full build spec: `CLAUDE.md`
 - Setup steps and who does each: `docs/setup.md`
+- If the app stops working: `docs/web-app-down.md`
 
 ## How it is built
 
@@ -16,7 +17,7 @@ Team management for FRC Team 2714 (BBQ Robotics) on Google Workspace plus a Disc
 ## Working on it
 
 ```
-npm test          # run the domain tests (Node 20+)
+npm test          # run the tests (Node 20+)
 npm run preview   # open the pages at http://localhost:2714 with made-up data
 clasp push        # upload src/ to Apps Script (manager@ login)
 ```

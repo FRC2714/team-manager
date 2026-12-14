@@ -18,6 +18,9 @@ Do these in order. Mark each done with the date and who did it. The full spec is
 | 12 | Greg | Discord developer portal > OAuth2 > Redirects: add the web app `/exec` URL (see below) so "Connect Discord" works. Then paste `DISCORD_CLIENT_SECRET`. | Redirect saved 2026-12-13. Secret still to do. |
 | 13 | Managers | When ready to retire ChronicleBot: set `discord_posting` to `on` on the Settings page. Until then no check-ins, reports or summaries are posted. The bot must be a member of every private channel it posts to (#mentors, #attendance-report, #compliance-alerts). | 2026-12-13: ChronicleBot retired, posting on, bot added to #mentors. `summary_email_parents` left off. |
 | 14 | manager@ | Run `setupTriggers` again after the page speed update is live. It installs the `sheetChanged` triggers that let pages load from cached copies (see `docs/performance.md`). | |
+| 15 | manager@ | Season modules update: after `clasp push` and **before** `clasp update-deployment`, run `setupSheets` in the editor (adds the new tabs, columns and settings), then `setupTriggers` (adds morningReminders, tripPacket, complianceSweep, offboarding). | |
+| 16 | Greg (super admin) | Add the "Suspend users" privilege to the "Team Manager Automation" admin role. Check that the Shared Drive allows sharing with people outside team2714.com, or parent chaperones cannot open trip packets. Keep external sharing blocked on the Restricted Sheet. | |
+| 17 | Managers | On Settings, fill in `travel_attendance_threshold` and `lettering_rules` from the handbook. Turn `readiness_emails` on when families should get the Monday email. Enter screening dates on Records. | |
 
 ## Script Properties
 
