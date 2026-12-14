@@ -135,3 +135,38 @@ function setupStatus() {
   var cals = Calendar.CalendarList.list({ maxResults: 250 }).items || [];
   cals.forEach(function (c) { console.log('Calendar: "' + c.summary + '" role=' + c.accessRole + (c.primary ? ' (primary)' : '')); });
 }
+
+// Creates the three team calendars owned by manager@ (CLAUDE.md section 8) and hooks them up.
+// Safe to rerun: a role that already has a calendar is left alone. Sharing:
+// - every manager on the Roles tab (team2714.com or personal email) can edit all three;
+// - Team Meetings and Informational are readable by everyone in team2714.com;
+// - Mentor-only stays with managers (mentors are added from Calendar sharing by hand for now).
+var SETUP_CALENDARS_ = [
+  ['team_meeting', 'BBQ Robotics: Team Meetings', 'Build meetings, open shop, competitions and outreach. Attendance is taken. Add [MEALS] or [OPTIONAL] to a title.', true],
+  ['informational', 'BBQ Robotics: Informational', 'School closures, deadlines, kickoff stream. No attendance.', true],
+  ['mentor', 'BBQ Robotics: Mentor-only', 'Adult availability and leadership meetings.', false]
+];
+
+function setupCalendars() {
+  var managers = db_where('Roles', function (r) { return parseList(r.roles).indexOf('manager') >= 0; })
+    .map(function (r) { return String(r.email).trim().toLowerCase(); })
+    .filter(function (e) { return e && e !== Session.getEffectiveUser().getEmail().toLowerCase(); });
+  db_withLock(function () {
+    SETUP_CALENDARS_.forEach(function (c) {
+      var role = c[0];
+      var hit = db_where('Calendars', function (r) { return r.role === role; })[0];
+      if (hit && hit.calendar_id) { console.log(role + ': already set (' + hit.calendar_id + ')'); return; }
+      var cal = Calendar.Calendars.insert({ summary: c[1], description: c[2], timeZone: 'America/Chicago' });
+      managers.forEach(function (email) {
+        Calendar.Acl.insert({ role: 'writer', scope: { type: 'user', value: email } }, cal.id, { sendNotifications: false });
+      });
+      if (c[3]) Calendar.Acl.insert({ role: 'reader', scope: { type: 'domain', value: 'team2714.com' } }, cal.id, { sendNotifications: false });
+      var def = SETTINGS_CAL_ROLES_.filter(function (r) { return r[0] === role; })[0];
+      var row = { calendar_key: role, calendar_id: cal.id, role: role, discord_channel_id: String(cfg_get(def[2], '')) };
+      if (hit) db_updateRow_('Calendars', hit, row, 'system:setupCalendars');
+      else db_insert('Calendars', row, 'system:setupCalendars');
+      PropertiesService.getScriptProperties().deleteProperty('synctoken_' + role);
+      console.log(role + ': created "' + c[1] + '", shared with ' + managers.length + ' manager(s)' + (c[3] ? ' and team2714.com (read)' : ''));
+    });
+  });
+}
