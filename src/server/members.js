@@ -209,6 +209,22 @@ function mem_sendConfirmation_(result) {
 // ---------- Readiness ----------
 
 // Loads what studentReadiness needs for a set of people, in bulk. Restricted rows become flags.
+// Who has the restricted items done, as yes/no only (what the readiness board shows). This is the only thing
+// taken from the Restricted Sheet that is ever cached; the medical and insurance details never are.
+function mem_restrictedDone_(season) {
+  var now = new Date();
+  return tcache_derived_('ready', ['Emergency', 'Insurance', 'Consent'], season + ',' + ymdOf(now, TEAM_TZ), function () {
+    var flags = function (tab) {
+      var out = {};
+      db_all(tab).forEach(function (r) { out[r.person_id] = true; });
+      return out;
+    };
+    var consent = {};
+    db_where('Consent', function (r) { return String(r.season) === season; }).forEach(function (r) { consent[r.person_id] = readinessConsent(r, now); });
+    return { emergency: flags('Emergency'), insurance: flags('Insurance'), consent: consent };
+  });
+}
+
 function mem_readinessData_(personIds) {
   var season = mem_season_();
   var want = {};
@@ -219,21 +235,13 @@ function mem_readinessData_(personIds) {
     rows.forEach(function (r) { (out[r.person_id] = out[r.person_id] || []).push(r); });
     return out;
   };
-  var flags = function (tab) {
-    var out = {};
-    db_where(tab, mine).forEach(function (r) { out[r.person_id] = true; });
-    return out;
-  };
-  var consent = {};
-  db_where('Consent', function (r) { return mine(r) && String(r.season) === season; }).forEach(function (r) {
-    consent[r.person_id] = { medical_authorization: r.medical_authorization, expires_on: r.expires_on };
-  });
+  var priv = mem_restrictedDone_(season);
   var dues = {};
   db_where('Dues', function (r) { return mine(r) && String(r.season) === season; }).forEach(function (r) { dues[r.person_id] = r; });
   return {
     season: season, now: new Date(),
     forms: group(db_where('Forms', mine)), accounts: group(db_where('Accounts', mine)),
-    emergency: flags('Emergency'), insurance: flags('Insurance'), consent: consent, dues: dues
+    emergency: priv.emergency, insurance: priv.insurance, consent: priv.consent, dues: dues
   };
 }
 
@@ -242,7 +250,7 @@ function mem_readinessFor_(person, data) {
   return studentReadiness({
     person: person, season: data.season, now: data.now,
     forms: data.forms[id] || [], accounts: data.accounts[id] || [], dues: data.dues[id] || null,
-    hasEmergency: !!data.emergency[id], hasInsurance: !!data.insurance[id], consent: data.consent[id] || null
+    hasEmergency: !!data.emergency[id], hasInsurance: !!data.insurance[id], consentCheck: data.consent[id] || null
   });
 }
 

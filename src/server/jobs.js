@@ -7,6 +7,7 @@ var JOB_BUDGET_MS = 5 * 60 * 1000 - 20000; // stop before 5 minutes, with margin
 // Return value is ignored; set ctx.setCursor('') when the job finished all its work.
 function job_run(name, fn, opts) {
   opts = opts || {};
+  TCACHE_.off = true; // jobs always work from the sheet itself
   var started = new Date();
   var props = PropertiesService.getScriptProperties();
   var cursorKey = 'cursor_' + name;
@@ -56,7 +57,7 @@ function job_alertAdmins_(name, error) {
   }
 }
 
-// Installs every scheduled trigger (run once from the editor as manager@; safe to rerun).
+// Installs every scheduled trigger and the two that watch the sheets for hand edits (run once from the editor as manager@; safe to rerun).
 var JOB_TRIGGERS_ = [
   ['calendarSync', 15], ['checkinPosts', 15], ['lateNudge', 10], ['attendanceCutoff', 60], ['weeklySummaries', 60], ['noResponseAlert', 60], ['fabNotifications', 15],
   ['purchaseFollowUp', 'daily', 8], ['accountReconcile', 'daily', 2]
@@ -71,5 +72,6 @@ function setupTriggers() {
     else if (j[1] >= 60) b.everyHours(j[1] / 60); else b.everyMinutes(j[1]);
     b.create();
   });
+  tcache_installWatch_();
   console.log('Triggers: ' + ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }).join(', '));
 }

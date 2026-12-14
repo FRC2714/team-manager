@@ -180,6 +180,7 @@
   }
 
   VIEWS.fab = {
+    keep: true,
     render: function (arg, fresh) {
       // Moving between fab pages reuses data loaded in the last 30 seconds; any change reloads it.
       var load = !fresh && fab.d && Date.now() - fab.at < 30000 ? Promise.resolve(fab.d) : api('api_fab').then(function (d) { fab.at = Date.now(); return d; });

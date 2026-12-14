@@ -95,6 +95,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   ├── server/                Apps Script .js files (global scope, no modules)
 │   │   ├── config.js          reads _config tab + Script Properties
 │   │   ├── db.js              table access by header name, ID generation, audit logging
+│   │   ├── cache.js           short-lived copies of sheet tabs so pages load fast (docs/performance.md)
 │   │   ├── auth.js            ID token verification, roles, permission checks
 │   │   ├── members.js
 │   │   ├── calendar.js
@@ -117,7 +118,8 @@ Deploy the web app to execute as **manager@** with access **"Anyone with a Googl
 │   │   ├── fabRules.js        release checks, queue ordering, status transitions
 │   │   ├── rosterImport.js    application form rows -> People, Households, Accounts, Emergency
 │   │   ├── rosterView.js      roster table rows and shirt size counts
-│   │   └── homeView.js        home page to-dos, readiness summary, next events
+│   │   ├── homeView.js        home page to-dos, readiness summary, next events
+│   │   └── tableCache.js      packing sheet tabs for the cache
 │   └── client/                HtmlService templates: index.html, css.html, js.html, ui.html (shared parts), per-view partials
 ├── test/                      node:test tests for src/domain (run with `npm test`)
 ├── scripts/                   local page preview with made-up data (npm run preview)

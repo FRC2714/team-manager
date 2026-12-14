@@ -2,7 +2,7 @@
 // Reads and writes are bulk (getValues/setValues). Headers are mapped once per execution.
 // Callers that read-modify-write must hold db_withLock.
 
-var DB_ = { tables: {} };
+var DB_ = { tables: {}, dirty: {}, reads: 0 };
 
 function db_sheet_(tab) {
   var t = SCHEMA_TABLES[tab];
@@ -13,11 +13,30 @@ function db_sheet_(tab) {
   return sh;
 }
 
-// Loads the tab once per execution: {sheet, headers, index, rows (objects with _row)}.
-function db_load_(tab, fresh) {
-  if (DB_.tables[tab] && !fresh) return DB_.tables[tab];
+// Raw values of a tab: {values, sheet}. sheet is null when they came from the cache (cache.js), which is
+// used only outside the lock.
+function db_values_(tab) {
+  var stamp = '';
+  if (tcache_on_() && tcache_allowed_(tab)) {
+    try {
+      stamp = tcache_version_(tab);
+      var hit = tcache_read_(tab, stamp);
+      if (hit) return { values: cacheDecode(hit), sheet: null };
+    } catch (e) { console.warn('cache read ' + tab + ': ' + e.message); }
+  }
   var sh = db_sheet_(tab);
   var values = sh.getDataRange().getValues();
+  DB_.reads++;
+  if (stamp) {
+    try { tcache_write_(tab, stamp, cacheEncode(values)); } catch (e2) { console.warn('cache write ' + tab + ': ' + e2.message); }
+  }
+  return { values: values, sheet: sh };
+}
+
+// Loads the tab once per execution: {sheet, headers, index, rows (objects with _row)}.
+function db_load_(tab) {
+  if (DB_.tables[tab]) return DB_.tables[tab];
+  var got = db_values_(tab), values = got.values;
   var headers = values[0].map(function (h) { return String(h).trim(); });
   var index = {};
   headers.forEach(function (h, i) { if (h) index[h] = i; });
@@ -28,8 +47,32 @@ function db_load_(tab, fresh) {
     headers.forEach(function (h, i) { if (h) o[h] = values[r][i]; });
     rows.push(o);
   }
-  DB_.tables[tab] = { sheet: sh, headers: headers, index: index, rows: rows };
+  DB_.tables[tab] = { sheet: got.sheet, headers: headers, index: index, rows: rows };
   return DB_.tables[tab];
+}
+
+// The tab as it is in the sheet right now if what we hold is a cached copy. Every write goes through this.
+function db_loadForWrite_(tab) {
+  if (!db_load_(tab).sheet) {
+    delete DB_.tables[tab];
+    var was = TCACHE_.off;
+    TCACHE_.off = true;
+    try { db_load_(tab); } finally { TCACHE_.off = was; }
+  }
+  return DB_.tables[tab];
+}
+
+// Retires cached copies of a written tab: now, or when the lock is released.
+function db_touched_(tab) {
+  DB_.dirty[tab] = true;
+  if (!DB_.lockDepth) db_retire_();
+}
+function db_retire_() {
+  var tabs = Object.keys(DB_.dirty);
+  DB_.dirty = {};
+  if (!tabs.length) return;
+  SpreadsheetApp.flush();
+  try { tcache_bump_(tabs); } catch (e) { console.error('cache bump: ' + e.message); }
 }
 
 function db_idField_(tab) { return SCHEMA_TABLES[tab].cols[0]; }
@@ -63,6 +106,7 @@ function db_withLock(fn) {
   } finally {
     DB_.lockDepth = 0;
     SpreadsheetApp.flush();
+    db_retire_();
     lock.releaseLock();
   }
 }
@@ -110,7 +154,7 @@ function db_cell_(v) {
 // actor: email of the user or 'system:<job>'. Must be called under db_withLock.
 function db_insertMany(tab, objs, actor) {
   if (!objs.length) return [];
-  var t = db_load_(tab);
+  var t = db_loadForWrite_(tab);
   var schema = SCHEMA_TABLES[tab];
   var idf = db_idField_(tab);
   var now = db_now_();
@@ -125,6 +169,7 @@ function db_insertMany(tab, objs, actor) {
   var start = t.sheet.getLastRow() + 1;
   t.sheet.getRange(start, 1, out.length, t.headers.length).setValues(out.map(function (o) { return db_rowArray_(t, o); }));
   out.forEach(function (o, i) { o._row = start + i; t.rows.push(o); });
+  db_touched_(tab);
   if (!schema.log) db_audit_(actor, tab, out.map(function (o) { return [o[idf], '(row)', '', 'created']; }));
   return out;
 }
@@ -148,8 +193,14 @@ function db_updateWhere(tab, match, patch, actor) {
 }
 
 function db_updateRow_(tab, row, patch, actor) {
-  var t = db_load_(tab);
   var id = row[db_idField_(tab)];
+  var t = db_load_(tab);
+  if (!t.sheet) {
+    // The row came from a cached copy, so its position in the sheet may have moved.
+    t = db_loadForWrite_(tab);
+    row = db_get(tab, id);
+    if (!row) throw new Error(tab + ' row not found: ' + id);
+  }
   var changes = [];
   Object.keys(patch).forEach(function (k) {
     if (k.charAt(0) === '_' || !(k in t.index)) return;
@@ -163,6 +214,7 @@ function db_updateRow_(tab, row, patch, actor) {
   if (!changes.length) return row;
   if (!SCHEMA_TABLES[tab].log) { row.updated_at = db_now_(); row.updated_by = actor; }
   t.sheet.getRange(row._row, 1, 1, t.headers.length).setValues([db_rowArray_(t, row)]);
+  db_touched_(tab);
   db_audit_(actor, tab, changes);
   return row;
 }

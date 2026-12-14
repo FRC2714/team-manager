@@ -26,6 +26,7 @@
   function rosterTabs() { return uiTabs([['team', 'Team info'], ['guardians', 'Guardians'], ['accounts', 'Contact and accounts'], ['interests', 'Interests'], ['all', 'All columns']], VIEWS.roster.set, 'Columns', 'rosterSet'); }
 
   VIEWS.roster = {
+    keep: true,
     sort: { key: 'last', dir: 1 },
     set: 'team',
     render: function () {

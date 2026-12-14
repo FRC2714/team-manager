@@ -31,6 +31,12 @@ function auth_autoSession_() {
   return email ? auth_createSession_(email) : '';
 }
 
+// The signed-in person as JSON for the page, or '' (the page then asks with api_me).
+function auth_sessionMe_(sessionId) {
+  if (!sessionId) return '';
+  try { return JSON.stringify(auth_publicAccess_(auth_require(sessionId))); } catch (e) { return ''; }
+}
+
 function auth_signIn(idToken) {
   var resp = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
   if (resp.getResponseCode() !== 200) return { ok: false, reason: 'invalid_token' };

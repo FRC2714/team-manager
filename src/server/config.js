@@ -1,7 +1,7 @@
 // Settings: non-secret values from the hidden _config tab, secrets and sheet IDs from Script Properties.
 // Never log or return secret values. Error messages name the key only.
 
-var CFG_ = { values: null };
+var CFG_ = { values: null, sheets: {} };
 
 function cfg_props_() { return PropertiesService.getScriptProperties(); }
 
@@ -15,15 +15,22 @@ function cfg_secret(key) {
 
 function cfg_secretOptional(key) { return String(cfg_props_().getProperty(key) || '').trim(); }
 
-function cfg_masterSheet() { return SpreadsheetApp.openById(cfg_secret('MASTER_SHEET_ID')); }
-function cfg_restrictedSheet() { return SpreadsheetApp.openById(cfg_secret('RESTRICTED_SHEET_ID')); }
+// Each spreadsheet is opened once per execution.
+function cfg_open_(key) { return CFG_.sheets[key] || (CFG_.sheets[key] = SpreadsheetApp.openById(cfg_secret(key))); }
+function cfg_masterSheet() { return cfg_open_('MASTER_SHEET_ID'); }
+function cfg_restrictedSheet() { return cfg_open_('RESTRICTED_SHEET_ID'); }
 
 // All _config rows as {key: value}, read once per execution.
 function cfg_all() {
-  if (CFG_.values) return CFG_.values;
+  if (!CFG_.values) CFG_.values = tcache_derived_('cfg', ['_config'], '', cfg_read_);
+  return CFG_.values;
+}
+
+function cfg_read_() {
   var ss = cfg_masterSheet();
   var sheet = ss.getSheetByName('_config');
   var values = sheet.getDataRange().getValues();
+  DB_.reads++;
   var tz = ss.getSpreadsheetTimeZone();
   var out = {};
   for (var i = 1; i < values.length; i++) {
@@ -35,7 +42,6 @@ function cfg_all() {
     if (v instanceof Date) v = v.getFullYear() < 1901 ? Utilities.formatDate(v, tz, 'HH:mm') : Utilities.formatDate(v, tz, 'yyyy-MM-dd');
     out[k] = v;
   }
-  CFG_.values = out;
   return out;
 }
 

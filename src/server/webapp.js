@@ -12,6 +12,7 @@ function doGet(e) {
   var clientId = cfg_secretOptional('GIS_CLIENT_ID');
   t.signInUrl = clientId ? buildSignInUrl({ clientId: clientId, redirectUri: WEBAPP_URL, nonce: auth_newNonce_() }) : '';
   t.autoSession = auth_autoSession_();
+  t.me = auth_sessionMe_(t.autoSession); // saves the page asking who is signed in
   t.contactEmail = 'contact@team2714.com';
   return t.evaluate()
     .setTitle('2714 Team Manager')
@@ -22,9 +23,12 @@ function doGet(e) {
 function include_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
 // Wraps an endpoint so errors come back as {ok:false, error} instead of a thrown stack trace.
+// ms and reads (sheet tabs read, not counting cached ones) show up in the browser console for tuning.
 function api_wrap_(fn) {
+  var t0 = Date.now();
   try {
-    return { ok: true, data: fn() };
+    var data = fn();
+    return { ok: true, data: data, ms: Date.now() - t0, reads: DB_.reads };
   } catch (e) {
     var msg = String(e && e.message || e);
     var known = ['SESSION_EXPIRED', 'NOT_ON_ROSTER', 'FORBIDDEN'];

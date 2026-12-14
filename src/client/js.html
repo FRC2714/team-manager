@@ -12,10 +12,12 @@
   // Calls a server endpoint with the session id first. Resolves with res.data, rejects with a readable message.
   function api(name) {
     var args = Array.prototype.slice.call(arguments, 1);
+    var t0 = Date.now();
     setBusy(1);
     return new Promise(function (resolve, reject) {
       google.script.run
         .withSuccessHandler(function (res) {
+          if (res && res.ms != null) console.info(name + ': ' + (Date.now() - t0) + ' ms, of which ' + res.ms + ' ms on the server, ' + res.reads + ' sheet tabs read');
           if (!res || res.ok !== false) return resolve(res && res.data);
           if (res.error === 'SESSION_EXPIRED' || res.error === 'NOT_ON_ROSTER') { handleAuthError(res.error); return reject(new Error(res.error)); }
           reject(new Error(res.error === 'FORBIDDEN' ? 'You do not have access to that.' : res.error));
@@ -24,12 +26,20 @@
     }).then(function (v) { setBusy(-1); return v; }, function (e) { setBusy(-1); throw e; });
   }
 
-  function setSession(id) { state.sessionId = id; if (id) sessionStorage.setItem('sid', id); else sessionStorage.removeItem('sid'); }
+  function setSession(id) {
+    state.sessionId = id;
+    pages = {}; shown = null; // never show one person's pages to the next
+    sessionStorage.removeItem('me');
+    if (id) sessionStorage.setItem('sid', id); else sessionStorage.removeItem('sid');
+  }
+  // Who is signed in, kept with the session so a reload can draw the menu without asking first.
+  // It only decides which links show: the server checks the session and roles on every call.
+  function setMe(me) { state.me = me; sessionStorage.setItem('me', JSON.stringify(me)); start(); }
 
   function handleAuthError(err) {
     routeSeq++; // a page still loading must not draw over the sign-in page
     state.me = null;
-    if (err === 'NOT_ON_ROSTER') return showNotOnRoster();
+    if (err === 'NOT_ON_ROSTER') { sessionStorage.removeItem('me'); pages = {}; shown = null; return showNotOnRoster(); }
     setSession('');
     showSignIn('Your sign-in expired. Please sign in again.');
   }
@@ -37,9 +47,14 @@
   // On load, in order: a session we already hold; a team2714.com visitor signed in by the server
   // (unless they chose to sign out); an ID token Google just returned in the page URL; the sign-in link.
   function boot() {
-    if (!state.sessionId && APP.autoSession && !sessionStorage.getItem('noauto')) setSession(APP.autoSession);
+    if (!state.sessionId && APP.autoSession && !sessionStorage.getItem('noauto')) {
+      setSession(APP.autoSession);
+      if (APP.me) return setMe(JSON.parse(APP.me));
+    }
     if (state.sessionId) {
-      return api('api_me').then(function (me) { state.me = me; start(); }).catch(function () {});
+      var me = sessionStorage.getItem('me');
+      if (me) return setMe(JSON.parse(me));
+      return api('api_me').then(setMe).catch(function () {});
     }
     google.script.url.getLocation(function (loc) {
       var params = new URLSearchParams(String(loc.hash || '').replace(/^#/, ''));
@@ -71,9 +86,8 @@
       if (!res || !res.ok) return showSignIn('Sign-in failed. Try again.');
       sessionStorage.removeItem('noauto');
       setSession(res.sessionId);
-      state.me = res.me;
       if (!res.me.known) return showNotOnRoster();
-      start();
+      setMe(res.me);
     }).withFailureHandler(function () { showSignIn('Sign-in failed. Try again.'); }).api_signIn(idToken);
   }
 
@@ -131,7 +145,9 @@
 
   // Draws the page for the current hash. refresh() redraws it with fresh data and keeps the scroll position.
   // Views get render(arg, fresh); fresh is true when cached data must not be used.
-  var routeSeq = 0;
+  // Views with keep: true come back at once as they were last seen, then update when the server answers.
+  var routeSeq = 0, pages = {}, shown = null, touched = false;
+  ['input', 'change'].forEach(function (t) { document.addEventListener(t, function (e) { if ($('view').contains(e.target)) touched = true; }); });
   function refresh() { return route(true); }
   function route(keep) {
     var parts = (location.hash || '#home').slice(1).split('/');
@@ -142,17 +158,28 @@
     document.querySelectorAll('#nav a').forEach(function (a) {
       if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    var seq = ++routeSeq, view = VIEWS[name];
-    if (!view) { $('view').innerHTML = uiEmpty('search', 'Page not found', 'Pick a page from the menu.'); return Promise.resolve(); }
-    if (!keep) { document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); }); $('view').innerHTML = uiSkeleton(); window.scrollTo(0, 0); }
+    var seq = ++routeSeq, view = VIEWS[name], key = name + '/' + arg;
+    if (!view) { shown = null; $('view').innerHTML = uiEmpty('search', 'Page not found', 'Pick a page from the menu.'); return Promise.resolve(); }
+    var draw = function (html) { $('view').innerHTML = html; if (view.mount) view.mount(arg); shown = { key: key, name: name }; touched = false; };
+    var old = false;
+    if (!keep) {
+      document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); });
+      if (shown && VIEWS[shown.name].keep) pages[shown.key] = $('view').innerHTML;
+      shown = null;
+      old = !!(view.keep && pages[key]);
+      if (old) draw(pages[key]); else $('view').innerHTML = uiSkeleton();
+      window.scrollTo(0, 0);
+    }
     return Promise.resolve().then(function () { return view.render(arg, !!keep); }).then(function (html) {
       if (seq !== routeSeq) return; // user moved on
+      if (old && touched) return; // they started typing; do not redraw under them
       var y = window.scrollY;
-      $('view').innerHTML = html;
-      if (view.mount) view.mount(arg);
-      if (keep) window.scrollTo(0, y);
+      draw(html);
+      if (keep || old) window.scrollTo(0, y);
     }).catch(function (e) {
       if (seq !== routeSeq) return;
+      if (old) return toast('Could not refresh this page: ' + e.message, 'bad');
+      shown = null;
       $('view').innerHTML = uiEmpty('alert', 'That did not load', e.message) + '<p class="center"><button type="button" onclick="route()">Try again</button></p>';
     });
   }

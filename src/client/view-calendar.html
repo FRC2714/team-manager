@@ -120,6 +120,7 @@
     $('cal-body').innerHTML = cal.view === 'month' && window.innerWidth > 640 ? calMonth() : calList();
   }
   VIEWS.calendar = {
+    keep: true,
     render: function () {
       return api('api_calendar').then(function (d) {
         state.calIsFamily = d.isFamily;

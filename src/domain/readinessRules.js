@@ -23,7 +23,18 @@ function readinessToDate_(v) {
   return isNaN(d.getTime()) ? null : d;
 }
 
+// Whether a Consent row counts today: {ok, detail}.
+function readinessConsent(c, now) {
+  if (!c) return { ok: false };
+  var exp = readinessToDate_(c.expires_on);
+  var auth = c.medical_authorization === true || String(c.medical_authorization).toUpperCase() === 'TRUE';
+  if (!auth) return { ok: false, detail: 'Medical authorization not given.' };
+  if (!exp || exp.getTime() <= now.getTime()) return { ok: false, detail: 'Expired. Renew with registration.' };
+  return { ok: true };
+}
+
 // input: {person, season, now, forms, dues, accounts, hasEmergency, hasInsurance, consent}
+// consentCheck: a readinessConsent result, when the caller already has one, instead of consent.
 // forms/accounts: rows for this person. dues/consent: this season's row or null.
 // Returns [{key, label, ok, detail}] in READINESS_ITEMS order.
 function studentReadiness(input) {
@@ -43,15 +54,7 @@ function studentReadiness(input) {
     code_of_conduct: { ok: formDone('code_of_conduct') },
     emergency: { ok: !!input.hasEmergency },
     insurance: { ok: !!input.hasInsurance },
-    consent: (function () {
-      var c = input.consent;
-      if (!c) return { ok: false };
-      var exp = readinessToDate_(c.expires_on);
-      var auth = c.medical_authorization === true || String(c.medical_authorization).toUpperCase() === 'TRUE';
-      if (!auth) return { ok: false, detail: 'Medical authorization not given.' };
-      if (!exp || exp.getTime() <= now.getTime()) return { ok: false, detail: 'Expired. Renew with registration.' };
-      return { ok: true };
-    })(),
+    consent: input.consentCheck || readinessConsent(input.consent, now),
     dues: (function () {
       var d = input.dues;
       if (!d) return { ok: false, detail: 'No dues record.' };
@@ -89,4 +92,4 @@ function seasonBounds(season) {
   return { start: (y - 1) + '-07-01', end: y + '-07-01' };
 }
 
-if (typeof module !== 'undefined') module.exports = { READINESS_ITEMS, studentReadiness, readinessGaps, readinessFilter, seasonBounds };
+if (typeof module !== 'undefined') module.exports = { READINESS_ITEMS, studentReadiness, readinessConsent, readinessGaps, readinessFilter, seasonBounds };
