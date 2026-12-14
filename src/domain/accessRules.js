@@ -139,4 +139,27 @@ function canRegisterHousehold(access, householdId) {
 
 function canViewReadiness(access) { return isManager(access) || hasRole(access, 'mentor'); }
 
-if (typeof module !== 'undefined') module.exports = { ROLE_NAMES, checkTokenClaims, buildSignInUrl, autoSignInEmail, parseList, screeningCurrent, resolveAccess, hasRole, isManager, canViewEmergencyCard, canViewPerson, canSeeContact, canEditPerson, canRegisterHousehold, canViewReadiness };
+// Managers edit the Roles tab from the web app. Granting or removing admin takes an admin,
+// and the team can never be left without an admin. An empty role list takes all roles away.
+// rows: current Roles rows. Returns {ok, error} or {ok, email, roles, from, isNew, changed}.
+function planRoleChange(rows, input, actor) {
+  var email = String(input.email || '').trim().toLowerCase();
+  if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email)) return { ok: false, error: 'Enter a valid Google account email.' };
+  var wanted = parseList(input.roles);
+  var bad = wanted.filter(function (r) { return ROLE_NAMES.indexOf(r) < 0; });
+  if (bad.length) return { ok: false, error: 'Unknown role: ' + bad.join(', ') + '. Use ' + ROLE_NAMES.join(', ') + '.' };
+  var roles = ROLE_NAMES.filter(function (r) { return wanted.indexOf(r) >= 0; });
+  var row = (rows || []).filter(function (r) { return String(r.email).toLowerCase() === email; })[0] || null;
+  var before = row ? parseList(row.roles) : [];
+  var adminChanges = (before.indexOf('admin') >= 0) !== (roles.indexOf('admin') >= 0);
+  if (adminChanges && !hasRole(actor, 'admin')) return { ok: false, error: 'Only an admin can give or take away the admin role.' };
+  if (before.indexOf('admin') >= 0 && roles.indexOf('admin') < 0) {
+    var otherAdmins = (rows || []).filter(function (r) { return String(r.email).toLowerCase() !== email && parseList(r.roles).indexOf('admin') >= 0; });
+    if (!otherAdmins.length) return { ok: false, error: 'This is the last admin. Make someone else an admin first.' };
+  }
+  var from = ROLE_NAMES.filter(function (r) { return before.indexOf(r) >= 0; }).join(', ');
+  var to = roles.join(', ');
+  return { ok: true, email: email, roles: to, from: from, isNew: !row, changed: !row ? to !== '' : from !== to };
+}
+
+if (typeof module !== 'undefined') module.exports = { ROLE_NAMES, planRoleChange, checkTokenClaims, buildSignInUrl, autoSignInEmail, parseList, screeningCurrent, resolveAccess, hasRole, isManager, canViewEmergencyCard, canViewPerson, canSeeContact, canEditPerson, canRegisterHousehold, canViewReadiness };

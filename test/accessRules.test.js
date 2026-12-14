@@ -114,3 +114,38 @@ test('guardian sees and edits own children only; mentors view all, edit none', (
   assert.ok(D.canViewPerson(student, ppl[0]) && !D.canViewPerson(student, ppl[4]));
   assert.ok(D.canRegisterHousehold(access('boss@team2714.com'), ''));
 });
+
+const adminActor = { roles: ['manager', 'admin'] };
+const managerActor = { roles: ['manager'] };
+const roleRows = [{ email: 'boss@team2714.com', roles: 'manager, admin' }, { email: 'mo@example.com', roles: 'mentor' }];
+
+test('role change: admin adds a new manager, roles normalized', () => {
+  const r = D.planRoleChange(roleRows, { email: ' Lou@Team2714.com ', roles: 'admin,manager' }, adminActor);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.email, 'lou@team2714.com');
+  assert.strictEqual(r.roles, 'manager, admin');
+  assert.strictEqual(r.isNew, true);
+  assert.strictEqual(r.changed, true);
+});
+
+test('role change: rejects bad email and unknown roles', () => {
+  assert.strictEqual(D.planRoleChange(roleRows, { email: 'nope', roles: 'mentor' }, adminActor).ok, false);
+  assert.match(D.planRoleChange(roleRows, { email: 'a@b.com', roles: 'mentor, boss' }, adminActor).error, /Unknown role: boss/);
+});
+
+test('role change: only admins touch the admin role', () => {
+  assert.strictEqual(D.planRoleChange(roleRows, { email: 'x@team2714.com', roles: 'admin' }, managerActor).ok, false);
+  const ok = D.planRoleChange(roleRows, { email: 'mo@example.com', roles: 'mentor, student_lead' }, managerActor);
+  assert.strictEqual(ok.ok, true);
+  assert.strictEqual(ok.from, 'mentor');
+});
+
+test('role change: cannot remove the last admin', () => {
+  assert.match(D.planRoleChange(roleRows, { email: 'boss@team2714.com', roles: 'manager' }, adminActor).error, /last admin/);
+  const rows2 = roleRows.concat([{ email: 'lou@team2714.com', roles: 'admin' }]);
+  assert.strictEqual(D.planRoleChange(rows2, { email: 'boss@team2714.com', roles: 'manager' }, adminActor).ok, true);
+});
+
+test('role change: same roles is not a change', () => {
+  assert.strictEqual(D.planRoleChange(roleRows, { email: 'mo@example.com', roles: 'mentor' }, managerActor).changed, false);
+});

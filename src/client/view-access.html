@@ -1,0 +1,33 @@
+<script>
+  // Managers: who has which role. Students and parents get access from the roster; this page is for
+  // mentors, leads, managers and admins. Leave the roles box empty to take all roles away.
+  VIEWS.access = {
+    render: function () {
+      return api('api_rolesList').then(function (rows) {
+        return '<section class="card"><h1>Team access</h1>' +
+          '<p>Give someone a role by their Google account email. Roles: student, student_lead, parent, mentor, manager, admin. ' +
+          'Students and parents on the roster get access automatically.</p>' +
+          '<p><input id="acc-email" type="email" placeholder="name@team2714.com" size="28"> ' +
+          '<input id="acc-roles" type="text" placeholder="mentor" size="22"> <button id="acc-save" class="primary">Save</button> ' +
+          '<span id="acc-status" class="muted"></span></p></section>' +
+          '<section class="card"><h2>People with roles (' + rows.length + ')</h2>' + (rows.length ? '<table><tr><th>Email</th><th>Name</th><th>Roles</th><th></th></tr>' +
+            rows.map(function (r) {
+              return '<tr><td>' + esc(r.email) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.roles) + '</td>' +
+                '<td><button type="button" data-email="' + esc(r.email) + '" data-roles="' + esc(r.roles) + '">Edit</button></td></tr>';
+            }).join('') + '</table>' : '<p class="muted">None yet.</p>') + '</section>';
+      });
+    },
+    mount: function () {
+      document.querySelectorAll('button[data-email]').forEach(function (b) {
+        b.onclick = function () { $('acc-email').value = b.dataset.email; $('acc-roles').value = b.dataset.roles; $('acc-roles').focus(); };
+      });
+      $('acc-save').onclick = function () {
+        var btn = this;
+        btn.disabled = true;
+        $('acc-status').textContent = 'Saving…';
+        api('api_rolesSet', $('acc-email').value, $('acc-roles').value).then(function () { route(); })
+          .catch(function (e) { btn.disabled = false; $('acc-status').textContent = e.message; });
+      };
+    }
+  };
+</script>
