@@ -15,7 +15,7 @@
             p.school, p.school_district, p.pronouns].filter(Boolean).join(' · ')) + '</p>' +
           '<p>' + [p.team_email, p.personal_email, p.phone].filter(Boolean).map(esc).join(' · ') + '</p>' +
           '<p>' + (d.canRegister ? '<a class="btn" href="#register/' + encodeURIComponent(d.household_id) + '">Update family registration</a> ' : '') +
-          (d.canEmergencyCard ? '<span class="muted">Emergency card: coming soon</span>' : '') + '</p></section>');
+          (d.canEmergencyCard ? '<a class="btn" href="#emergency/' + encodeURIComponent(p.person_id) + '">Emergency card</a>' : '') + '</p></section>');
 
         var ap = d.application;
         if (ap && (ap.subteam_interest || ap.leadership_interest || ap.prior_robotics)) {

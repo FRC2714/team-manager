@@ -1,0 +1,54 @@
+<script>
+  // Emergency cards: #emergency (picker and print all), #emergency/P-0042 (one card). Every view is logged.
+  function emCardHtml(c) {
+    var row = function (label, v) { return v ? '<tr><th>' + label + '</th><td>' + esc(v) + '</td></tr>' : ''; };
+    return '<article class="ecard">' +
+      '<header><h2>' + esc(c.name) + '</h2><span class="muted">' + esc(c.legal_name !== c.name ? c.legal_name + ' · ' : '') + (c.grad_year ? 'Class of ' + esc(c.grad_year) : '') + '</span></header>' +
+      (c.warnings.length ? '<ul class="ewarn">' + c.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '') +
+      '<h3>Call</h3><ul class="econtacts">' + (c.contacts.length ? c.contacts.map(function (x) {
+        return '<li><strong>' + esc(x.name || 'Contact') + '</strong>' + (x.relation ? ' <span class="muted">' + esc(x.relation) + '</span>' : '') + '<br>' +
+          (x.tel ? '<a class="tel" href="' + esc(x.tel) + '" target="_top">' + esc(x.phone) + '</a>' : esc(x.phone || 'No phone')) + '</li>';
+      }).join('') : '<li>None on file</li>') + '</ul>' +
+      '<h3>Medical</h3><table>' + row('Allergies', c.medical.allergies) + row('Medications', c.medical.medications) + row('Conditions', c.medical.conditions) +
+        row('Physician', c.medical.physician) + row('Preferred hospital', c.medical.preferred_hospital) + '</table>' +
+      '<h3>Insurance</h3>' + (c.insurance ? '<table>' + row('Carrier', c.insurance.carrier) + row('Policy holder', c.insurance.policy_holder) +
+        row('Member ID', c.insurance.member_id) + row('Group', c.insurance.group_number) +
+        (c.insurance.has_card_photo ? '<tr><th>Card photo</th><td>On file in the Insurance cards folder</td></tr>' : '') + '</table>' : '<p>None on file</p>') +
+      '<h3>Consent</h3>' + (c.consent ? '<p>' + (c.consent.medical_authorization ? 'Medical treatment authorized' : 'Medical treatment NOT authorized') +
+        (c.consent.guardian_name ? ' by ' + esc(c.consent.guardian_name) : '') + (c.consent.expires_on ? ', valid through ' + esc(c.consent.expires_on) : '') + '.' +
+        (c.consent.travel_consent ? ' Travel consent given.' : '') + '</p>' : '<p>None on file</p>') +
+      '</article>';
+  }
+
+  VIEWS.emergency = {
+    render: function (arg) {
+      var note = '<p class="muted noprint">Confidential. Every view and print is logged. Do not photograph, forward or leave printed copies behind.</p>';
+      if (arg === 'all') {
+        return api('api_emergencyCardsAll').then(function (cards) {
+          return '<section class="card noprint"><h1>All emergency cards (' + cards.length + ')</h1>' + note +
+            '<p><button class="primary" onclick="window.print()">Print</button> <a class="btn" href="#emergency">Back</a></p></section>' +
+            cards.map(emCardHtml).join('');
+        });
+      }
+      if (arg) {
+        return api('api_emergencyCard', arg).then(function (c) {
+          return '<section class="card noprint"><p><a href="#emergency">All students</a> · <a href="#profile/' + encodeURIComponent(c.person_id) + '">Profile</a> · ' +
+            '<button onclick="api(\'api_emergencyCard\', \'' + esc(c.person_id) + '\', \'print\').then(function(){window.print();})">Print</button></p>' + note + '</section>' + emCardHtml(c);
+        });
+      }
+      return api('api_emergencyList').then(function (list) {
+        return '<section class="card"><h1>Emergency cards</h1>' + note +
+          '<p><a class="btn primary" href="#emergency/all">Print all cards</a></p>' +
+          '<p><input id="em-filter" type="search" placeholder="Find a student" size="30"></p><ul id="em-list" class="cols">' +
+          list.map(function (s) { return '<li><a href="#emergency/' + encodeURIComponent(s.person_id) + '">' + esc(s.name) + '</a></li>'; }).join('') + '</ul></section>';
+      });
+    },
+    mount: function () {
+      var f = $('em-filter');
+      if (f) f.oninput = function () {
+        var q = f.value.trim().toLowerCase();
+        document.querySelectorAll('#em-list li').forEach(function (li) { li.hidden = q && li.textContent.toLowerCase().indexOf(q) < 0; });
+      };
+    }
+  };
+</script>

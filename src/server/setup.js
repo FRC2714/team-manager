@@ -16,6 +16,8 @@ function setupSheets() {
   var masterId = setup_spreadsheet_(props, 'MASTER_SHEET_ID', 'Team Manager Master', driveId);
   var restrictedId = setup_spreadsheet_(props, 'RESTRICTED_SHEET_ID', 'Team Manager Restricted', driveId);
 
+  // Both sheets use team time so dates typed in a cell mean Chicago dates (CLAUDE.md section 4).
+  [masterId, restrictedId].forEach(function (id) { SpreadsheetApp.openById(id).setSpreadsheetTimeZone('America/Chicago'); });
   setup_tabs_(SpreadsheetApp.openById(masterId), schemaTabs(false));
   setup_tabs_(SpreadsheetApp.openById(restrictedId), schemaTabs(true));
 

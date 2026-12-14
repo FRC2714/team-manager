@@ -85,7 +85,7 @@
   function start() {
     var me = state.me;
     $('who').innerHTML = esc(me.email) + ' · <a href="#" onclick="signOut();return false">Sign out</a>';
-    document.querySelectorAll('#nav a[data-roles]').forEach(function (a) { a.hidden = !hasAnyRole(a.dataset.roles.split(',')); });
+    document.querySelectorAll('#nav a[data-roles]').forEach(function (a) { a.hidden = !(hasAnyRole(a.dataset.roles.split(',')) || ('chaperone' in a.dataset && me.chaperoneActive)); });
     $('nav').hidden = false;
     route();
   }

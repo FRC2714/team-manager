@@ -43,4 +43,15 @@
   table.roster tbody tr:hover td { background: #fafafa; }
   .board td.cell { text-align: center; } .board td.ok { color: var(--ok); } .board td.bad { color: var(--accent); background: #fdecea; }
   .board th.rot { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .ecard { background: #fff; border: 2px solid #b00020; border-radius: 8px; padding: 16px 20px; margin: 16px 0; }
+  .ecard header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; } .ecard h2 { margin: 0; }
+  .ecard h3 { margin: 14px 0 4px; font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: #b00020; }
+  .ecard th { width: 160px; } .econtacts { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 32px; }
+  .ecard a.tel { font-size: 20px; font-weight: 600; } .ewarn { background: #fff4e5; border-left: 4px solid #e65100; padding: 8px 8px 8px 28px; }
+  ul.cols { columns: 3 200px; }
+  @media print {
+    #nav, header.top, .noprint, #who { display: none !important; }
+    body, main { background: #fff; margin: 0; max-width: none; }
+    .ecard { break-inside: avoid; page-break-after: always; border-width: 1px; }
+  }
 </style>
