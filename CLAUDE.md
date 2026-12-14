@@ -39,6 +39,7 @@ Non-goals: replacing FIRST's own registration (FIRST dashboard stays the source 
 | Attendance rules | Travel and lettering thresholds come from the team handbook and are entered in `_config`. |
 | Chat platform | Discord only (no Slack). The existing ChronicleBot is retired once our check-in posts are confirmed working. |
 | Discord interactivity | No slash commands or buttons (they need an always-on HTTPS endpoint with Ed25519 verification that Apps Script cannot serve reliably). Bot posts link to web app pages instead. A small hosted helper can be added later if wanted. |
+| Discord relay | Discord answers guild and channel calls from Google's servers with 403 40333, so every Discord call goes through a Cloudflare Worker (`relay/worker.mjs`, free plan, owned by manager@). It holds no secrets: Apps Script sends the token per request and the Worker only forwards our bot's calls to our guild. Decided 2026-12-13. Runbook: `docs/discord-relay.md`. |
 | Youth protection | No bot can read Discord DMs. The adult-student messaging rule is policy (handbook and consent form); the system runs a nightly sweep of everything it can see. |
 
 ---
@@ -363,6 +364,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | discord_channel_mentors | (mentors channel id) |
 | discord_channel_attendance_report | (attendance-report channel id) |
 | discord_channel_compliance_alerts | (compliance-alerts channel id) |
+| discord_relay_url | https://team2714-discord-relay.manager-33d.workers.dev (blank = call Discord directly) |
 | discord_posting | on or off. Scheduled Discord posts (check-ins, summaries, reports) run only when on, so ChronicleBot can be switched over on a chosen day |
 | discord_channel_fab | (create #fab or pick an existing channel; ask) |
 | discord_role_ids | (read from `GET /guilds/{guild}/roles` at setup: manager, Lead, Student, Mentor, Parent, Alumni) |

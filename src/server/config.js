@@ -71,7 +71,7 @@ var CFG_DEFAULTS = [
   ['discord_role_ids', ''],
   ['github_org', 'FRC2714'],
   ['discord_posting', 'off'],
-  ['discord_relay_url', ''],
+  ['discord_relay_url', 'https://team2714-discord-relay.manager-33d.workers.dev'],
   ['checkin_hourly_hours_before', '4'],
   ['checkin_all_day_time', '16:00'],
   ['checkin_multi_day_days_before', '2'],

@@ -13,9 +13,9 @@ Do these in order. Mark each done with the date and who did it. The full spec is
 | 7 | manager@ | In the Apps Script editor, run `setupSheets` once and approve the permissions. It finds the Shared Drive, creates the folders, the Master and Restricted Sheets with every tab, and seeds `_config`. Safe to run again. | 2026-12-07 (ran in about 2.5 min). Re-run 2026-12-11. |
 | 8 | Greg or manager@ | Paste secrets in Project Settings > Script Properties (see below). Claude never sees the values. | `GIS_CLIENT_ID` set 2026-12-13 (not a secret). Discord and GitHub still to do. |
 | 9 | Claude | The old team calendars were gone, so `setupCalendars` created three new ones owned by manager@: "BBQ Robotics: Team Meetings", "Informational" and "Mentor-only". Managers on the Roles tab can edit all three; everyone in team2714.com can see Team Meetings and Informational. They are on the Calendars tab and sync every 15 minutes. | 2026-12-13 |
-| 10 | Claude | Discord smoke test: run `discordSmokeTest` in the editor. It posts "Team Manager is connected" to #attendance-report, deletes it, and logs the role ids for `discord_role_ids`. | Waiting on `DISCORD_BOT_TOKEN` |
+| 10 | Claude | Discord smoke test: run `discordSmokeTest` in the editor. It posts "Team Manager is connected" to #attendance-report, deletes it, and logs the role ids for `discord_role_ids`. Discord blocks Apps Script's servers, so all Discord calls go through the relay (see `docs/discord-relay.md`). | 2026-12-13: token saved, relay deployed, test post OK, role ids recorded |
 | 11 | manager@ | Run `setupTriggers` in the editor once (installs calendarSync, checkinPosts, lateNudge, attendanceCutoff, weeklySummaries). Safe to rerun. | 2026-12-13 |
-| 12 | Greg | Discord developer portal > OAuth2 > Redirects: add the web app `/exec` URL (see below) so "Connect Discord" works. Then paste `DISCORD_CLIENT_SECRET`. | |
+| 12 | Greg | Discord developer portal > OAuth2 > Redirects: add the web app `/exec` URL (see below) so "Connect Discord" works. Then paste `DISCORD_CLIENT_SECRET`. | Redirect saved 2026-12-13. Secret still to do. |
 | 13 | Managers | When ready to retire ChronicleBot: set `discord_posting` to `on` on the Settings page. Until then no check-ins, reports or summaries are posted. | |
 
 ## Script Properties
