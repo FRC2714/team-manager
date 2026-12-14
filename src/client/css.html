@@ -34,7 +34,13 @@
   .checklist li.ok { color: var(--ok); } .checklist li.bad { color: var(--accent); }
   table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
   .scroll { overflow-x: auto; }
-  table.roster { font-size: 13px; } table.roster td, table.roster th { vertical-align: top; } table.roster th { white-space: nowrap; }
+  main:has(.card.wide) { max-width: none; }
+  .roster-wrap { max-height: 72vh; overflow: auto; border: 1px solid var(--line); }
+  table.roster { font-size: 13px; width: max-content; min-width: 100%; }
+  table.roster td, table.roster th { white-space: nowrap; vertical-align: top; }
+  table.roster th { position: sticky; top: 0; background: #fff; cursor: pointer; user-select: none; box-shadow: inset 0 -1px 0 var(--line); }
+  table.roster th:hover { background: #f3f3f3; }
+  table.roster tbody tr:hover td { background: #fafafa; }
   .board td.cell { text-align: center; } .board td.ok { color: var(--ok); } .board td.bad { color: var(--accent); background: #fdecea; }
   .board th.rot { font-size: 12px; font-weight: 600; white-space: nowrap; }
 </style>

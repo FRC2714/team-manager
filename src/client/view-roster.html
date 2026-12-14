@@ -1,34 +1,76 @@
 <script>
-  // Roster table (mentors and managers): everything non-restricted about each active student.
+  // Roster table (mentors and managers): one value per cell, click a header to sort, search across every column.
+  // Medical, dietary and insurance details are never sent here.
+  var ROSTER_COLS = [
+    ['first', 'First name'], ['last', 'Last name'], ['preferred_name', 'Preferred'], ['grade', 'Grade', 'num'], ['grad_year', 'Class of', 'num'],
+    ['years_on_team', 'Years', 'num'], ['school', 'School'], ['school_district', 'District'], ['subteam', 'Subteam'],
+    ['subteam_interest', 'Subteam interest'], ['leadership_interest', 'Leadership interest'], ['prior_robotics', 'Prior robotics'],
+    ['shirt_size', 'Shirt'], ['team_email', 'Team email'], ['personal_email', 'Student email'], ['phone', 'Student phone'],
+    ['discord', 'Discord'], ['github', 'GitHub'],
+    ['g1_first', 'Guardian 1 first'], ['g1_last', 'Guardian 1 last'], ['g1_email', 'Guardian 1 email'], ['g1_phone', 'Guardian 1 phone'],
+    ['g2_first', 'Guardian 2 first'], ['g2_last', 'Guardian 2 last'], ['g2_email', 'Guardian 2 email'], ['g2_phone', 'Guardian 2 phone']
+  ];
+
   VIEWS.roster = {
+    sort: { key: 'last', dir: 1 },
     render: function () {
       return api('api_roster').then(function (d) {
         VIEWS.roster.rows = d.rows;
         var shirts = d.shirts.map(function (s) { return esc(s.size) + ': ' + s.count; }).join(' · ');
-        return '<section class="card"><h1>Roster</h1><p class="muted">' + d.rows.length + ' active students, ' + esc(d.season) + ' season. ' +
-          'Medical and dietary details are not shown here.</p>' +
+        return '<section class="card wide"><h1>Roster</h1><p class="muted">' + d.rows.length + ' active students, ' + esc(d.season) + ' season. ' +
+          'Click a column header to sort. Medical and dietary details are not shown here.</p>' +
           '<p><strong>Shirt sizes:</strong> ' + (shirts || 'none yet') + '</p>' +
-          '<p><input id="ros-filter" type="search" placeholder="Filter by name, school, subteam…" size="36"></p>' +
-          '<div class="scroll"><table class="roster"><thead><tr><th>Student</th><th>Grade</th><th>Years</th><th>School</th><th>District</th>' +
-          '<th>Subteam</th><th>Subteam interest</th><th>Leadership interest</th><th>Shirt</th><th>Team email</th><th>Discord</th>' +
-          '<th>Student contact</th><th>Guardians</th></tr></thead><tbody id="ros-body"></tbody></table></div></section>';
+          '<p><input id="ros-filter" type="search" placeholder="Search any column: name, school, email, phone…" size="44"> ' +
+          '<span id="ros-count" class="muted"></span></p>' +
+          '<div class="scroll roster-wrap"><table class="roster"><thead><tr>' +
+          ROSTER_COLS.map(function (c) { return '<th data-key="' + c[0] + '" tabindex="0">' + esc(c[1]) + '<span class="arrow"></span></th>'; }).join('') +
+          '</tr></thead><tbody id="ros-body"></tbody></table></div></section>';
       });
     },
     mount: function () {
-      function cell(v) { return '<td>' + esc(v == null ? '' : v) + '</td>'; }
-      function draw() {
-        var q = $('ros-filter').value.trim().toLowerCase();
-        $('ros-body').innerHTML = VIEWS.roster.rows.filter(function (r) {
-          return !q || [r.name, r.school, r.school_district, r.subteam, r.subteam_interest, r.leadership_interest, r.shirt_size, r.grade]
-            .join(' ').toLowerCase().indexOf(q) >= 0;
-        }).map(function (r) {
-          return '<tr><td><a href="#profile/' + encodeURIComponent(r.person_id) + '">' + esc(r.name) + '</a></td>' +
-            cell(r.grade) + cell(r.years_on_team || '?') + cell(r.school) + cell(r.school_district) + cell(r.subteam) +
-            cell(r.subteam_interest) + cell(r.leadership_interest) + cell(r.shirt_size) + cell(r.team_email) + cell(r.discord) +
-            '<td>' + [r.personal_email, r.phone].filter(Boolean).map(esc).join('<br>') + '</td>' +
-            '<td>' + r.guardians.map(function (g) { return esc(g.name) + '<br><span class="muted">' + [g.email, g.phone].filter(Boolean).map(esc).join(' · ') + '</span>'; }).join('<br>') + '</td></tr>';
-        }).join('');
+      var view = VIEWS.roster;
+      var numeric = {};
+      ROSTER_COLS.forEach(function (c) { if (c[2] === 'num') numeric[c[0]] = true; });
+      function val(r, k) { return r[k] == null ? '' : r[k]; }
+      function cmp(a, b) {
+        var k = view.sort.key, x = val(a, k), y = val(b, k);
+        // Blanks always sort last, whichever direction.
+        if (x === '' && y === '') return 0;
+        if (x === '') return 1;
+        if (y === '') return -1;
+        var c = numeric[k] ? Number(x) - Number(y) : String(x).localeCompare(String(y), undefined, { sensitivity: 'base', numeric: true });
+        return c * view.sort.dir || String(a.last).localeCompare(String(b.last)) || String(a.first).localeCompare(String(b.first));
       }
+      function draw() {
+        var words = $('ros-filter').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        var rows = view.rows.filter(function (r) {
+          var hay = ROSTER_COLS.map(function (c) { return val(r, c[0]); }).join(' ').toLowerCase();
+          var digits = hay.replace(/\D/g, '');
+          return words.every(function (w) { return hay.indexOf(w) >= 0 || (/^\d{3,}$/.test(w.replace(/\D/g, '')) && digits.indexOf(w.replace(/\D/g, '')) >= 0); });
+        }).sort(cmp);
+        $('ros-count').textContent = rows.length + ' of ' + view.rows.length + ' shown';
+        $('ros-body').innerHTML = rows.map(function (r) {
+          return '<tr>' + ROSTER_COLS.map(function (c, i) {
+            var v = esc(val(r, c[0]));
+            if (i < 2) v = '<a href="#profile/' + encodeURIComponent(r.person_id) + '">' + v + '</a>';
+            else if (/email$/.test(c[0]) && v) v = '<a href="mailto:' + v + '" target="_top">' + v + '</a>';
+            else if (/phone$/.test(c[0]) && v) v = '<a href="tel:' + esc(String(val(r, c[0])).replace(/[^\d+]/g, '')) + '" target="_top">' + v + '</a>';
+            return '<td>' + v + '</td>';
+          }).join('') + '</tr>';
+        }).join('');
+        document.querySelectorAll('table.roster th').forEach(function (th) {
+          th.querySelector('.arrow').textContent = th.dataset.key === view.sort.key ? (view.sort.dir > 0 ? ' ▲' : ' ▼') : '';
+          th.setAttribute('aria-sort', th.dataset.key === view.sort.key ? (view.sort.dir > 0 ? 'ascending' : 'descending') : 'none');
+        });
+      }
+      document.querySelectorAll('table.roster th').forEach(function (th) {
+        function go() {
+          view.sort = { key: th.dataset.key, dir: view.sort.key === th.dataset.key ? -view.sort.dir : 1 };
+          draw();
+        }
+        th.onclick = go;
+        th.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+      });
       $('ros-filter').oninput = draw;
       draw();
     }

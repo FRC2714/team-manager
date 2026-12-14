@@ -14,7 +14,8 @@ test('roster rows: active students with grade, years, handles and guardians', ()
   assert.deepEqual(rows.map((r) => r.name), ['Ann Lee', 'Bobby Ax'].sort());
   const ann = rows.find((r) => r.person_id === 'P-1');
   assert.equal(ann.grade, 10); assert.equal(ann.years_on_team, 2); assert.equal(ann.discord, 'annl'); assert.equal(ann.github, '');
-  assert.deepEqual(ann.guardians, [{ name: 'Pat Lee', email: 'pat@gmail.com', phone: '(512) 555-0000' }]);
+  assert.deepEqual([ann.first, ann.last, ann.g1_first, ann.g1_last, ann.g1_email, ann.g1_phone, ann.g2_first, ann.g2_email],
+    ['Ann', 'Lee', 'Pat', 'Lee', 'pat@gmail.com', '(512) 555-0000', '', '']);
   assert.ok(!('allergies' in ann));
 });
 
