@@ -5,7 +5,7 @@
   var cal = { byId: {}, view: 'list', role: 'all', month: '', events: [] };
   function calIndex(events) { events.forEach(function (e) { cal.byId[e.event_id] = e; calIndex(e.days || []); }); }
   // What this person may do on events. The home page calls this too, since it shows the same event cards.
-  function calAllow(d) { state.calIsFamily = d.isFamily; cal.canAddSlots = d.canAddSlots; cal.canConfirm = d.canConfirm; cal.driverUntil = d.driverUntil; }
+  function calAllow(d) { state.calIsFamily = d.isFamily; cal.canAddSlots = d.canAddSlots; cal.canConfirm = d.canConfirm; cal.driverUntil = d.driverUntil; if (d.audiences) cal.audiences = d.audiences; }
   function calFmt(iso, o) { return new Date(iso).toLocaleString('en-US', Object.assign({}, CAL_TZ, o)); }
   // All-day events end at midnight after the last day, so step back an hour to land on it.
   function calLastDay(e) { return e.date ? new Date(new Date(e.end).getTime() - 3600000).toISOString() : e.end; }
@@ -159,13 +159,41 @@
       '<span class="month-only">' + uiTabs([['list', 'List'], ['month', 'Month']], cal.view, 'Layout', 'calSetView') + '</span>';
     $('cal-body').innerHTML = cal.view === 'month' && window.innerWidth > 640 ? calMonth() : calList();
   }
+  // Managers and admins: add an event to the audience's Google Calendar and, if ticked, announce it in Discord.
+  function calNewEvent() {
+    var aud = cal.audiences || [];
+    if (!aud.length) return toast('Pick the team calendars on the Settings page first.');
+    uiEdit({ title: 'New event', ok: 'Add event', wide: true,
+      text: 'It goes on the Google Calendar for that audience. Team events get the usual check-in post in Discord before they start.',
+      fields: [
+        { name: 'audience', label: 'Who is it for?', type: 'select', options: aud.map(function (a) { return [a.key, a.label]; }), value: aud[0].key },
+        { name: 'title', label: 'Title', required: true, placeholder: 'Build meeting' },
+        { name: 'date', label: 'Date', type: 'date', required: true, value: ymdTeam(Date.now()) },
+        { name: 'start', label: 'Start time', type: 'time', value: '18:00' },
+        { name: 'end', label: 'End time', type: 'time', value: '21:00' },
+        { name: 'allDay', label: 'All day', type: 'checkbox', hint: 'No start or end time. Use Last day for events that span several days.' },
+        { name: 'endDate', label: 'Last day (all-day events only, optional)', type: 'date' },
+        { name: 'location', label: 'Location (optional)', placeholder: 'REV Robotics, 2941 Commodore Dr #110, Carrollton' },
+        { name: 'description', label: 'Details (optional)', type: 'textarea' },
+        { name: 'optional', label: 'Attendance is optional', type: 'checkbox', hint: 'Whole-team events are required unless you tick this.' },
+        { name: 'meals', label: 'Families bring a meal', type: 'checkbox', hint: 'Adds a meal signup. Whole-team events only.' },
+        { name: 'announce', label: 'Announce it in Discord now', type: 'checkbox', value: true, hint: 'Posts to #announcements, or #mentors for mentor events.' },
+        { name: 'mention', label: 'Ping @everyone in the announcement', type: 'checkbox' }
+      ] }, function (v) {
+      return api('api_eventCreate', v).then(function (r) {
+        if (r && r.warning) setTimeout(function () { toast(r.warning); }, 2500);
+        return r;
+      });
+    }, 'Event added to the calendar');
+  }
   VIEWS.calendar = {
     keep: true,
     render: function () {
       return api('api_calendar').then(function (d) {
         calAllow(d);
         cal.events = d.events; calIndex(d.events);
-        return uiHead('Calendar', 'The next 60 days.' + (d.canRsvp ? ' Discord reactions count as answers too; the latest one wins.' : ''), '<div id="cal-tools" class="actions"></div>') + '<div id="cal-body" class="stack"></div>';
+        return uiHead('Calendar', 'The next 60 days.' + (d.canRsvp ? ' Discord reactions count as answers too; the latest one wins.' : ''), '<div id="cal-tools" class="actions"></div>' +
+          ((d.audiences || []).length ? '<button type="button" class="primary" onclick="calNewEvent()">' + icon('plus') + 'New event</button>' : '')) + '<div id="cal-body" class="stack"></div>';
       });
     },
     mount: calDraw

@@ -116,7 +116,18 @@
         readiness: staff ? { total: 24, ready: ready, gaps: ITEMS.map(function (l, k) { return { label: l, count: students.filter(function (s) { return !s.items[k].ok; }).length }; }).sort(function (a, b) { return b.count - a.count; }) } : null,
         todos: manager ? [T('Attendance posts that failed to close', 1, '#attendance', 'bad'), T('Purchase requests to approve', 3, '#purchases', 'warn'), T('Fab jobs to review', 1, '#fab', 'warn'), T('Machines down', 1, '#fab/machines', 'bad'), T('Account changes to approve', 3, '#provisioning', 'info')] : ROLE === 'student' ? [T('Parts of yours sent back', 1, '#fab', 'bad')] : [] };
     },
-    api_calendar: function () { return { events: events, canRsvp: true, isFamily: ROLE === 'parent', canAddSlots: staff, canConfirm: manager, driverUntil: ROLE === 'parent' || staff ? ymd(200) : '' }; },
+    api_calendar: function () { return { events: events, canRsvp: true, isFamily: ROLE === 'parent', canAddSlots: staff, canConfirm: manager, driverUntil: ROLE === 'parent' || staff ? ymd(200) : '',
+      audiences: manager ? [{ key: 'team', label: 'Whole team (attendance is taken)' }, { key: 'info', label: 'Whole team, for information only' }, { key: 'mentors', label: 'Mentors only' }] : [] }; },
+    api_eventCreate: function (v) {
+      if (!v.title) return { errors: { title: 'Give the event a title.' } };
+      var role = { team: 'team_meeting', info: 'informational', mentors: 'mentor' }[v.audience];
+      var start = v.allDay ? v.date + 'T06:00:00.000Z' : new Date(v.date + 'T' + v.start + ':00-06:00').toISOString(), end = v.allDay ? (v.endDate || v.date) + 'T06:00:00.000Z' : new Date(v.date + 'T' + v.end + ':00-06:00').toISOString();
+      if (v.allDay) { var d = new Date(end); d.setUTCDate(d.getUTCDate() + 1); end = d.toISOString(); }
+      events.push({ event_id: 'E-9' + events.length, calendar_role: role, title: v.title, location: v.location, description: v.description, status: 'active', start: start, end: end, date: !!v.allDay,
+        required: role === 'team_meeting' && !v.optional, takes_attendance: role === 'team_meeting', rsvp_open: role === 'team_meeting', rsvps: [], slots: [] });
+      events.sort(function (a, b) { return a.start.localeCompare(b.start); });
+      return { link: '', posted: !!v.announce, warning: '' };
+    },
     api_rsvp: function (e, p, v) { if (e === 'E-0103') throw new Error('RSVP for this event just closed.'); events.concat(comp.days).forEach(function (x) { if (x.event_id === e) find(x.rsvps, 'person_id', p).rsvp = v; }); },
     api_mealSignup: function (id, take) { events.forEach(function (e) { if (e.meal && e.meal.slot_id === id) { e.meal.provider = take ? 'Rodriguez family' : ''; e.meal.mine = take; } }); },
     api_profile: function (id) { return profile(id || ME); },
