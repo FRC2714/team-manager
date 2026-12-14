@@ -133,22 +133,32 @@ function mergeReactions(existing, roster, people, reactionsByUser, now, final, h
     }
     if (String(a.reactions || '') !== raw) patch = { rsvp: r.rsvp, rsvp_source: 'discord', rsvp_at: now, reactions: raw, has_clock: r.has_clock };
     if (final) {
-      var rsvp = patch ? patch.rsvp : a.rsvp;
+      // A kiosk check-in wins over any RSVP.
+      var rsvp = a.checked_in_at ? 'attending' : (patch ? patch.rsvp : a.rsvp);
       patch = Object.assign(patch || {}, { hours_credited: rsvp === 'attending' ? hours : 0 });
+      if (a.checked_in_at && a.rsvp !== 'attending') patch.rsvp = 'attending';
     }
     if (patch) updates.push({ attendance_id: a.attendance_id, patch: patch });
   });
   // People with a web RSVP who are not on the Discord roster (none expected) still get hours at cutoff.
   if (final) existing.forEach(function (a) {
     if (plan.rows.some(function (r) { return r.person_id === a.person_id; })) return;
-    updates.push({ attendance_id: a.attendance_id, patch: { hours_credited: a.rsvp === 'attending' ? hours : 0 } });
+    var on = a.checked_in_at || a.rsvp === 'attending';
+    updates.push({ attendance_id: a.attendance_id, patch: Object.assign({ hours_credited: on ? hours : 0 }, a.checked_in_at && a.rsvp !== 'attending' ? { rsvp: 'attending' } : {}) });
   });
   return { inserts: inserts, updates: updates, unmatched: plan.unmatched, notLinked: plan.notLinked };
 }
 
 // Report for #attendance-report: a top line and a monospace table for the thread.
-// rows: [{name, rsvp, reactions, note, linked}]
+// rows: [{name, rsvp, reactions, note, linked, checkedIn}]. When the kiosk was used for the event, anyone who
+// said yes but never checked in is flagged in the note column.
 function attendanceReport(title, hours, rows) {
+  var kioskUsed = rows.some(function (r) { return r.checkedIn; });
+  rows = rows.map(function (r) {
+    if (!kioskUsed) return r;
+    var flag = r.checkedIn ? 'checked in' : (r.rsvp === 'attending' ? 'RSVP yes, never checked in' : '');
+    return Object.assign({}, r, { note: [flag, r.note].filter(Boolean).join('; ') });
+  });
   var n = function (s) { return rows.filter(function (r) { return r.rsvp === s; }).length; };
   var top = '**' + title + '**: ' + n('attending') + ' attended (' + (hours === '' || hours == null ? '?' : hours) + ' hrs each) · ' +
     n('not_attending') + ' didn\'t attend · ' + n('no_response') + ' no response';

@@ -55,6 +55,12 @@
   .calev .tag { font-size: 12px; background: #e3f2fd; padding: 1px 6px; border-radius: 4px; }
   .rsvps { margin-top: 6px; } .rsvp { margin: 4px 0; } .rsvp > span:first-child { display: inline-block; min-width: 140px; }
   .calday { margin: 8px 0 0 12px; } .meal { margin: 6px 0 0; } .pre { white-space: pre-wrap; }
+  .kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .ktile { padding: 16px 10px; font-size: 17px; text-align: left; min-height: 72px; }
+  .ktile small { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .ktile.in { background: #e6f4ea; border-color: var(--ok); } .ktile.out { background: #f3f3f3; }
+  .ksearch { font: inherit; font-size: 18px; padding: 10px 12px; width: 100%; max-width: 420px; border: 1px solid var(--line); border-radius: 6px; }
+  .kmsg { font-size: 18px; font-weight: 600; color: var(--ok); min-height: 1.4em; }
   @media print {
     #nav, header.top, .noprint, #who { display: none !important; }
     body, main { background: #fff; margin: 0; max-width: none; }

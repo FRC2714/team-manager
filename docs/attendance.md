@@ -21,3 +21,13 @@ Nothing here posts to Discord until both are true: `DISCORD_BOT_TOKEN` is in Scr
 - A missed run catches up on the next hourly run that week.
 
 **Setup check:** run `discordSmokeTest` in the editor after pasting the token.
+
+## Shop check-in (kiosk)
+- On the shop tablet, a mentor or manager signs in to the team app and opens **Shop check-in**. Leave it open.
+- It shows the team meeting happening now (from 2 hours before it starts until 2 hours after it ends). Each student and mentor taps their name when they arrive and again when they leave. Typing in the box filters the names.
+- At the cutoff a check-in wins over the RSVP: someone who reacted ❌ but checked in is counted as attended. If anyone used the kiosk for that meeting, the report notes "checked in" and flags "RSVP yes, never checked in".
+- Only names are shown on the tablet. No contact details.
+
+## No-response alert
+- Hourly job `noResponseAlert`, acts once after `no_response_alert_time` (Monday 9:00). It posts to #mentors the students and mentors whose last `no_response_threshold` (3) closed team meetings were all "no response" (no reaction, no web RSVP, no kiosk check-in). People with fewer tracked meetings are skipped.
+- It needs the trigger: rerun `setupTriggers` in the editor once after this was added (safe to rerun).
