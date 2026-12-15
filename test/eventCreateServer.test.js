@@ -186,3 +186,10 @@ test('student leaders: only students with the student_lead role are on the roste
   const ev = e.rows('Events').find((x) => x.title === 'Leads meeting');
   assert.strictEqual(e.g.att_roster_(ev).map((p) => p.person_id).sort().join(','), 'P-0010,P-0011,P-0020');
 });
+
+test("Google's reason is shown when Calendar refuses an event", () => {
+  const e = setup();
+  e.g.Calendar.Events.insert = () => { throw new Error('API call to calendar.events.insert failed with error: Invalid recurrence rule.'); };
+  const r = e.call(MGR, 'api_eventCreate', { audience: 'team', who: ['students'], title: 'X', date: '2026-12-18', start: '18:00', end: '20:00' });
+  assert.match(r.error, /did not take the event: Invalid recurrence rule\. Fix that/);
+});
