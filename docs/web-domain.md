@@ -30,6 +30,9 @@ that frame, so Google answered with "400. The server cannot process the request 
    - Project name: `team2714-app`. Production branch: `main`.
    - Framework preset: None. Root directory: `web`. Build command: `node ../scripts/build-web.js`. Build output: `dist`.
    - Save and deploy. Open the `team2714-app.pages.dev` address it gives: you should see the sign-in page.
+   - If the GitHub repo is ever deleted and recreated, the project stays tied to the old repo and stops building
+     (Cloudflare cannot switch repos). Remove the custom domain, delete the project, and repeat these steps with the
+     same name so the IONOS record still fits. Done 2026-12-15 when the repo was recreated.
 2. **Custom domain**: in the Pages project, Custom domains > Set up a custom domain > `app.team2714.com`.
    Cloudflare shows a CNAME target (`team2714-app.pages.dev`).
 3. **IONOS** (Domains & SSL > team2714.com > app): remove the frame forwarding, then add a DNS record
