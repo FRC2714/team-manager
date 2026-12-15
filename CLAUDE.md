@@ -391,6 +391,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | discord_channel_fab | (create #fab or pick an existing channel; ask) |
 | discord_role_ids | (read from `GET /guilds/{guild}/roles` at setup: manager, Lead, Student, Mentor, Parent, Alumni) |
 | github_org | (team org name) |
+| github_teams | JSON from role (student, mentor, alumni) or subteam to GitHub team slug |
 | readiness_emails | on or off (default off). When on, families get the Monday email of missing items |
 | readiness_check_time | MON 08:00 |
 | offboard_suspend_days | 30. Days after leaving before the Accounts queue suggests suspending the account |

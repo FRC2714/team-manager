@@ -11,10 +11,11 @@ function provExpires_(p, now) {
   return !isNaN(d) && d >= now;
 }
 
-// ctx: {groups: {students, parents, mentors, alumni, alumniparents}, subteamGroups: {Subteam: group}, now}
+// ctx: {groups: {students, parents, mentors, alumni, alumniparents}, subteamGroups: {Subteam: group},
+//       githubTeams: {student|mentor|alumni|<Subteam>: team_slug}, now}
 // people, households, roles: tab rows. accounts: Accounts rows (github handles).
 // Returns {groups: {group: {email: person_id}}, discord: {discord_user_id: {person_id, roles: [names]}},
-//          github: {username_lower: {person_id, username}}, createUsers: [person_id]}
+//          github: {username_lower: {person_id, username, teams: [slug]}}, createUsers: [person_id]}
 function desiredAccess(people, households, roles, accounts, ctx) {
   var now = ctx.now || new Date();
   var byId = {};
@@ -72,12 +73,21 @@ function desiredAccess(people, households, roles, accounts, ctx) {
     discord[String(p.discord_user_id)] = { person_id: p.person_id, roles: want };
   });
 
-  var github = {};
+  // GitHub: active students and mentors are org members; students who left stay in the org on the alumni team
+  // (their write teams go). Team slugs come from ctx.githubTeams; a missing key means no team.
+  var github = {}, gt = ctx.githubTeams || {};
+  var slug = function (k) { return provLower_(gt[k]); };
   accounts.forEach(function (a) {
     if (a.service !== 'github' || !String(a.handle || '').trim()) return;
-    var p = byId[a.person_id];
-    if (!p || p.status !== 'active' || !(p.type === 'student' || isMentor(p))) return;
-    github[provLower_(a.handle)] = { person_id: p.person_id, username: String(a.handle).trim() };
+    var p = byId[a.person_id]; if (!p) return;
+    var teams;
+    if (p.type === 'student' && p.status === 'active') teams = [slug('student'), p.subteam ? slug(p.subteam) : ''];
+    else if (isMentor(p)) teams = [slug('mentor')];
+    else if ((p.type === 'student' && (p.status === 'alumni' || p.status === 'inactive')) || p.type === 'alumni') {
+      if (!slug('alumni')) return; // no alumni team: people who left are removed from the org
+      teams = [slug('alumni')];
+    } else return;
+    github[provLower_(a.handle)] = { person_id: p.person_id, username: String(a.handle).trim(), invite: p.status === 'active', teams: teams.filter(function (t, i, all) { return t && all.indexOf(t) === i; }) };
   });
   return { groups: groups, discord: discord, github: github, createUsers: createUsers };
 }
@@ -85,7 +95,8 @@ function desiredAccess(people, households, roles, accounts, ctx) {
 function provKey_(r) { return [r.person_id || '', r.service, r.action, provLower_(r.target)].join('|'); }
 
 // actual: {groups: {group: [member emails]} (only groups we could read), discord: {user_id: [role names]} or null,
-//          github: {members: [username], invited: [username]} or null}
+//          github: {members: [username], invited: [username], personOf: {username_lower: person_id},
+//                   teams: {slug: [username]} (only teams we could read)} or null}
 // open: Provisioning rows not yet done (pending or approved). emailToPerson: {email_lower: person_id}.
 // Returns {add: [rows to insert], stale: [prov_id of open rows no longer needed]}.
 function planReconcile(desired, actual, open, emailToPerson) {
@@ -108,11 +119,25 @@ function planReconcile(desired, actual, open, emailToPerson) {
   }
   if (actual.github) {
     var mem = {}; actual.github.members.concat(actual.github.invited).forEach(function (u) { mem[provLower_(u)] = true; });
-    Object.keys(desired.github).forEach(function (u) { if (!mem[u]) push(desired.github[u].person_id, 'github', 'invite', desired.github[u].username, 'Active member with a GitHub username'); });
+    Object.keys(desired.github).forEach(function (u) { if (!mem[u] && desired.github[u].invite) push(desired.github[u].person_id, 'github', 'invite', desired.github[u].username, 'Active member with a GitHub username'); });
     var ghPerson = actual.github.personOf || {};
     actual.github.members.forEach(function (u) {
       var k = provLower_(u);
       if (!desired.github[k] && ghPerson[k]) push(ghPerson[k], 'github', 'remove', u, 'Left the team or no longer active');
+    });
+    // Teams: only for org members (invited people get theirs once they accept), and only people we know.
+    var orgMember = {}; actual.github.members.forEach(function (u) { orgMember[provLower_(u)] = u; });
+    Object.keys(actual.github.teams || {}).forEach(function (t) {
+      var inTeam = {}; actual.github.teams[t].forEach(function (u) { inTeam[provLower_(u)] = u; });
+      Object.keys(desired.github).forEach(function (u) {
+        var d = desired.github[u];
+        if (orgMember[u] && d.teams.indexOf(t) >= 0 && !inTeam[u]) push(d.person_id, 'github', 'add_team', t + '|' + orgMember[u], 'On the roster for team ' + t);
+      });
+      Object.keys(inTeam).forEach(function (u) {
+        var d = desired.github[u];
+        if (!d) return; // not on the roster, or leaving the org anyway
+        if (d.teams.indexOf(t) < 0) push(d.person_id, 'github', 'remove_team', t + '|' + inTeam[u], 'In team ' + t + ' but the roster does not put them there');
+      });
     });
   }
   var openKeys = {};

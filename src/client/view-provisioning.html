@@ -1,7 +1,7 @@
 <script>
   // Accounts queue: the nightly reconcile's proposed access changes. Managers approve or skip, then Run approved.
   var prov = { d: null };
-  var PROV_ACTION = { add_group: 'Add to group', remove_group: 'Remove from group', create_user: 'Create team account', add_role: 'Give Discord role', remove_role: 'Remove Discord role', invite: 'Invite to GitHub', remove: 'Remove', transfer_drive: 'Move Drive files', suspend_user: 'Suspend account' };
+  var PROV_ACTION = { add_group: 'Add to group', remove_group: 'Remove from group', create_user: 'Create team account', add_role: 'Give Discord role', remove_role: 'Remove Discord role', invite: 'Invite to GitHub', add_team: 'Add to GitHub team', remove_team: 'Remove from GitHub team', remove: 'Remove', transfer_drive: 'Move Drive files', suspend_user: 'Suspend account' };
   function provCuts(r) { return /^remove|^suspend/.test(r.action); }
   function provSel() { return Array.prototype.map.call(document.querySelectorAll('.provchk:checked'), function (c) { return c.value; }); }
   function provAll(on) { document.querySelectorAll('.provchk').forEach(function (c) { c.checked = on; }); }

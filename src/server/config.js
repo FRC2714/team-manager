@@ -76,6 +76,7 @@ var CFG_DEFAULTS = [
   ['discord_channel_fab', ''],
   ['discord_role_ids', ''],
   ['github_org', 'FRC2714'],
+  ['github_teams', '{"student":"students","mentor":"mentors","alumni":"alumni"}'], // role or subteam -> GitHub team slug (docs/provisioning.md)
   ['discord_posting', 'off'],
   ['summary_email_parents', 'off'],
   ['discord_relay_url', 'https://team2714-discord-relay.manager-33d.workers.dev'],

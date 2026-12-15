@@ -6,10 +6,12 @@ var PROV_RUN_BUDGET_MS_ = 4.5 * 60 * 1000;
 function prov_ctx_() {
   var subteams = {};
   try { subteams = JSON.parse(cfg_get('group_subteams', '') || '{}'); } catch (e) { subteams = {}; }
+  var teams = {};
+  try { teams = JSON.parse(cfg_get('github_teams', '') || '{}'); } catch (e) { teams = {}; }
   return {
     groups: { students: cfg_get('group_students', ''), parents: cfg_get('group_parents', ''), mentors: cfg_get('group_mentors', ''),
       alumni: cfg_get('group_alumni', ''), alumniparents: cfg_get('group_alumniparents', '') },
-    subteamGroups: subteams, now: new Date()
+    subteamGroups: subteams, githubTeams: teams, now: new Date()
   };
 }
 
@@ -79,8 +81,16 @@ function prov_actual_(desired) {
       actual.github = {
         members: prov_githubAll_('/orgs/' + org + '/members').map(function (m) { return m.login; }),
         invited: prov_githubAll_('/orgs/' + org + '/invitations').map(function (m) { return m.login || ''; }).filter(Boolean),
-        personOf: personOf
+        personOf: personOf,
+        teams: {}
       };
+      var ctx = prov_ctx_();
+      Object.keys(ctx.githubTeams).forEach(function (k) {
+        var t = String(ctx.githubTeams[k] || '').trim().toLowerCase();
+        if (!t || actual.github.teams[t]) return;
+        try { actual.github.teams[t] = prov_githubAll_('/orgs/' + org + '/teams/' + encodeURIComponent(t) + '/members').map(function (m) { return m.login; }); }
+        catch (e) { errors.push('GitHub team ' + t + ': ' + e.message); }
+      });
     } catch (e) { errors.push('GitHub: ' + e.message); }
   } else errors.push('GitHub: skipped, GITHUB_TOKEN is not set');
   return { actual: actual, errors: errors };
@@ -149,6 +159,13 @@ function prov_execute_(row) {
     prov_github_('DELETE', '/orgs/' + cfg_get('github_org') + '/memberships/' + encodeURIComponent(row.target));
     prov_setAccount_(row.person_id, 'github', row.target, 'removed');
     return 'Removed ' + row.target + ' from the org';
+  }
+  if (row.service === 'github' && (row.action === 'add_team' || row.action === 'remove_team')) {
+    var parts = String(row.target || '').split('|');
+    var path = '/orgs/' + cfg_get('github_org') + '/teams/' + encodeURIComponent(parts[0]) + '/memberships/' + encodeURIComponent(parts[1]);
+    if (row.action === 'add_team') { prov_github_('PUT', path, { role: 'member' }); return 'Added ' + parts[1] + ' to team ' + parts[0]; }
+    try { prov_github_('DELETE', path); } catch (e) { if (!/ 404:/.test(e.message)) throw e; }
+    return 'Removed ' + parts[1] + ' from team ' + parts[0];
   }
   // Offboarding rows (offboarding.js). Moving files needs an admin in Google Admin, so running it only records that it was done.
   if (row.service === 'workspace' && row.action === 'transfer_drive') return 'Confirmed by ' + row.approved_by + ': Drive files were moved';

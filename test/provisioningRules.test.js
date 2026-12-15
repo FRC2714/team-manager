@@ -71,3 +71,37 @@ test('teamEmailFor: preferred name, accents stripped, unique', () => {
   assert.equal(D.teamEmailFor({ first: 'José', last: "O'Neil" }, 't.com', []), 'jose.oneil@t.com');
   assert.equal(D.teamEmailFor({ first: 'Robert', preferred_name: 'Bob', last: 'Smith' }, 't.com', ['bob.smith@t.com']), 'bob.smith2@t.com');
 });
+
+test('GitHub teams: students and mentors on their teams, people who left move to alumni', () => {
+  const tctx = Object.assign({}, ctx, { githubTeams: { student: 'Students', mentor: 'mentors', alumni: 'alumni', Business: 'business' } });
+  const acc = accounts.concat([{ person_id: 'P-6', service: 'github', handle: 'fayM' }, { person_id: 'P-4', service: 'github', handle: 'diparent' }]);
+  const d = D.desiredAccess(people, households, roles, acc, tctx);
+  assert.deepEqual(d.github.anacodes.teams, ['students', 'business']);
+  assert.deepEqual(d.github.cyold.teams, ['alumni']);
+  assert.equal(d.github.cyold.invite, false);
+  assert.deepEqual(d.github.faym.teams, ['mentors']);
+  assert.equal(d.github.diparent, undefined); // parents are not GitHub members
+
+  const actual = {
+    groups: {}, discord: null,
+    github: {
+      members: ['AnaCodes', 'cyold', 'fayM', 'stranger'], invited: [],
+      personOf: { anacodes: 'P-1', cyold: 'P-3', faym: 'P-6' },
+      teams: { students: ['cyold', 'stranger'], mentors: ['fayM'], alumni: [] } // business team not readable
+    }
+  };
+  const r = D.planReconcile(d, actual, [], {});
+  const keys = r.add.filter((x) => x.service === 'github').map((x) => [x.service, x.action, x.target, x.person_id].join(' ')).sort();
+  assert.deepEqual(keys, [
+    'github add_team alumni|cyold P-3',
+    'github add_team students|AnaCodes P-1',
+    'github remove_team students|cyold P-3'
+  ]);
+});
+
+test('GitHub: with no alumni team, people who left are removed from the org and never invited', () => {
+  const d = D.desiredAccess(people, households, roles, accounts, ctx);
+  assert.equal(d.github.cyold, undefined);
+  const r = D.planReconcile(d, { groups: {}, discord: null, github: { members: [], invited: [], personOf: {} } }, [], {});
+  assert.deepEqual(r.add.filter((x) => x.service === 'github').map((x) => x.action + ' ' + x.target), ['invite AnaCodes']);
+});
