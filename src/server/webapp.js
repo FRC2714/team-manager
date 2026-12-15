@@ -20,6 +20,39 @@ function doGet(e) {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
+// The team's own address for the app (docs/web-domain.md). Cloudflare Pages serves the same pages there
+// and passes each server call to doPost. It is the second sign-in redirect URI on the OAuth client.
+var APP_DOMAIN_URL = 'https://app.team2714.com/';
+
+// Server calls from app.team2714.com: body {fn, args}. Only api_* endpoints can be called, the same ones
+// the pages call with google.script.run, and each still checks the session and role itself.
+function doPost(e) {
+  var out;
+  try {
+    var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    out = { result: web_call_(req.fn, req.args) };
+  } catch (err) {
+    console.error('doPost: ' + (err && err.message));
+    out = { error: 'bad_request' };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out === undefined ? {} : out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function web_call_(fn, args) {
+  if (!/^api_[A-Za-z0-9]+$/.test(String(fn))) throw new Error('not an endpoint: ' + String(fn).slice(0, 40));
+  var f = globalThis[fn];
+  if (typeof f !== 'function') throw new Error('not an endpoint: ' + fn);
+  if (args !== undefined && !Array.isArray(args)) throw new Error('args must be a list');
+  return f.apply(null, args || []);
+}
+
+// A fresh Google sign-in link for app.team2714.com (its pages are static, so they ask for one).
+function api_signInUrl(redirectUri) {
+  var clientId = cfg_secretOptional('GIS_CLIENT_ID');
+  if (!clientId || [WEBAPP_URL, APP_DOMAIN_URL].indexOf(redirectUri) < 0) return '';
+  return buildSignInUrl({ clientId: clientId, redirectUri: redirectUri, nonce: auth_newNonce_() });
+}
+
 function include_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
 
 // Wraps an endpoint so errors come back as {ok:false, error} instead of a thrown stack trace.

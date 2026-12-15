@@ -3,7 +3,7 @@
 The data is in Google Sheets, so the team can keep working. Managers: open the Shared Drive **Team Manager**.
 
 ## First checks
-1. Try again in a private window signed in to one Google account. Being signed in to several accounts causes most blank pages.
+1. If https://app.team2714.com fails but the `/exec` address in `docs/setup.md` works, the problem is the Cloudflare side: see `docs/web-domain.md`. Otherwise try again in a private window.
 2. Look at https://www.google.com/appsstatus for an Apps Script or Sheets outage.
 3. Open the Master Sheet, **Jobs** tab (last rows). Are scheduled jobs still running? `error` says what failed.
 4. As manager@, open the script editor > **Executions** to see the failing call.

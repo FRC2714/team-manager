@@ -1,6 +1,21 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "preview", "runtimeExecutable": "node", "runtimeArgs": ["scripts/preview.js"], "port": 2714 }
+    {
+      "name": "preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/preview.js"
+      ],
+      "port": 2714
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/serve-web.js"
+      ],
+      "port": 2715
+    }
   ]
 }

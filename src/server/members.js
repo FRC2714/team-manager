@@ -7,8 +7,9 @@ var MEM_UPLOAD_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/p
 
 function mem_season_() { return String(cfg_get('season')); }
 
-// Always the public production URL (getService().getUrl() can return a dev or domain-only link).
-function mem_appUrl_() { return WEBAPP_URL; }
+// The link people get in emails and Discord. _config app_url (https://app.team2714.com/ once that site is
+// live, docs/web-domain.md); blank = the production /exec URL. Never getService().getUrl(), which can be a dev link.
+function mem_appUrl_() { return String(cfg_get('app_url', '') || WEBAPP_URL); }
 
 function mem_name_(p) {
   return (String(p.preferred_name || '').trim() || p.first || '') + ' ' + (p.last || '');
