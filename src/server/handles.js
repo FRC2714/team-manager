@@ -24,7 +24,7 @@ function hdl_discordCallback_(params) {
   var page = function (title, text) {
     return HtmlService.createHtmlOutput('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<div style="font:16px system-ui;max-width:520px;margin:40px auto;padding:0 16px"><h1>' + title + '</h1><p>' + text + '</p>' +
-      '<p><a href="' + WEBAPP_URL + '#profile" target="_top">Back to the team app</a></p></div>').setTitle(title);
+      '<p><a href="' + mem_appUrl_() + '#profile" target="_top">Back to the team app</a></p></div>').setTitle(title);
   };
   var cache = CacheService.getScriptCache();
   var raw = cache.get('dstate_' + params.state);

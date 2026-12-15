@@ -40,7 +40,7 @@ Pasted by a human:
 
 - Cloud project `team-manager-517700` ("2714 Team Manager", org team2714.com), owned by manager@. It is used only for sign-in.
 - Google Auth Platform: app name "2714 Team Manager", audience External (parents use personal Gmail), support and contact email manager@.
-- OAuth client "Team Manager web app" (Web application). No JavaScript origins. One authorized redirect URI: the production `/exec` URL below. The client secret is not used anywhere and was not saved.
+- OAuth client "Team Manager web app" (Web application). No JavaScript origins. Authorized redirect URIs: the production `/exec` URL below, and `https://app.team2714.com/` (docs/web-domain.md). The client secret is not used anywhere and was not saved.
 - team2714.com accounts sign in automatically. Other accounts use the redirect.
 - **Published (In production) 2026-12-13**, so any Google account, including personal Gmail, can use the redirect sign-in. No Google review was needed: no logo and only the `openid email` scopes. Adding a logo or more scopes later would require verification. The test user list no longer matters.
 - Branding: homepage https://www.team2714.com, privacy policy https://frc2714.github.io/privacy/ (public repo FRC2714/privacy, GitHub Pages; source text in docs/privacy-policy.html). Authorized domains: team2714.com, frc2714.github.io. Moving the policy to team2714.com/privacy is tracked in an issue; update the Branding page when it moves.
@@ -49,7 +49,7 @@ Pasted by a human:
 
 ## Web app deployment
 
-Deploy > New deployment > Web app. Execute as: Me (manager@). Who has access: Anyone with a Google account.
+Deploy > New deployment > Web app. Execute as: Me (manager@). Who has access: Anyone (changed from "Anyone with a Google account" on 2026-12-14 for app.team2714.com; set by `webapp.access` in `src/appsscript.json`, see docs/web-domain.md).
 The manifest sets both, so `clasp create-deployment` gives the same result.
 
 Live deployment (created 2026-12-11, version 3 on 2026-12-13): https://script.google.com/macros/s/AKfycbxBZjCCT5_VzbywosSNUY7vXAwqPmQ4wORRWaGGrv1ur5ZGam4i5ralrn3RfdA4U2vn/exec

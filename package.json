@@ -5,7 +5,9 @@
   "description": "Team management for FRC Team 2714 on Google Workspace (Apps Script)",
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
-    "preview": "node scripts/preview.js"
+    "preview": "node scripts/preview.js",
+    "build:web": "node scripts/build-web.js",
+    "serve:web": "node scripts/serve-web.js"
   },
   "engines": { "node": ">=20" }
 }
