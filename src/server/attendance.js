@@ -91,7 +91,8 @@ function att_postOne_(ev, channel, postId) {
 
 // Active students and mentors the event is for (all of them when the event has no "Who's it for").
 function att_roster_(ev) {
-  return db_where('People', function (p) { return p.status === 'active' && (p.type === 'student' || p.type === 'mentor') && eventForOnRoster(ev && ev.audience, p); });
+  var leads = cal_leadIds_();
+  return db_where('People', function (p) { return p.status === 'active' && (p.type === 'student' || p.type === 'mentor') && eventForOnRoster(ev && ev.audience, Object.assign({}, p, { isLead: !!leads[p.person_id] })); });
 }
 
 // Reads reactions for one post and writes them into Attendance. final: at cutoff. Returns the merge result.

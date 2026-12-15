@@ -123,6 +123,13 @@ function cal_audiences_() {
   return EVENT_AUDIENCES.filter(function (a) { return set[a.role]; }).map(function (a) { return { key: a.key, label: a.label }; });
 }
 
+// Student leaders (captains and subteam leads): people with the student_lead role on the Roles tab.
+function cal_leadIds_() {
+  var out = {};
+  db_all('Roles').forEach(function (r) { if (r.person_id && String(r.roles || '').split(',').map(function (x) { return x.trim(); }).indexOf('student_lead') >= 0) out[r.person_id] = true; });
+  return out;
+}
+
 function cal_subteams_() { return String(cfg_get('subteams', '') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
 
 // Adds the event to the audience's Google Calendar, syncs that calendar so the event shows right away,
@@ -139,7 +146,7 @@ function api_eventCreate(sessionId, input) {
     plan.resource.extendedProperties = { private: { team_manager_created_by: access.email, team_manager_for: who.list.join(',') } };
     // The groups go on as guests so the event shows on their own calendars. No invitation emails are sent.
     var ctx = prov_ctx_();
-    var guests = eventForGuests(who.list, ctx.groups, ctx.subteamGroups);
+    var guests = eventForGuests(who.list, Object.assign({ leads: cfg_get('group_leads', '') }, ctx.groups), ctx.subteamGroups);
     if (guests.length) {
       plan.resource.attendees = guests.map(function (g) { return { email: g }; });
       plan.resource.guestsCanSeeOtherGuests = false;
@@ -311,8 +318,10 @@ function api_calendar(sessionId, days) {
     people.forEach(function (p) { byId[p.person_id] = p; });
     var viewer = sgn_viewer_(access, byId, targets, now);
     // "Who's it for": students see their events, guardians parent events and their students' events.
-    var forViewer = { staff: viewer.staff || isManager(access) || hasRole(access, 'mentor'), person: byId[access.person_id],
-      guardian: (access.householdIds || []).length > 0, kids: targets.filter(function (p) { return p.type === 'student'; }) };
+    var leads = cal_leadIds_();
+    var withLead = function (p) { return p ? Object.assign({}, p, { isLead: !!leads[p.person_id] }) : p; };
+    var forViewer = { staff: viewer.staff || isManager(access) || hasRole(access, 'mentor'), person: withLead(byId[access.person_id]),
+      guardian: (access.householdIds || []).length > 0, kids: targets.filter(function (p) { return p.type === 'student'; }).map(withLead) };
     rows = rows.filter(function (e) { return eventForVisible(e.audience, forViewer); });
     var hhNames = {};
     db_all('Households').forEach(function (h) {
@@ -342,7 +351,7 @@ function api_calendar(sessionId, days) {
         hours: e.hours, required: e.required === true || String(e.required).toUpperCase() === 'TRUE',
         takes_attendance: takesAttendance(e), rsvp_open: open,
         audience: eventForLabel(e.audience),
-        rsvps: takesAttendance(e) ? targets.filter(function (p) { return eventForOnRoster(e.audience, p); }).map(function (p) {
+        rsvps: takesAttendance(e) ? targets.filter(function (p) { return eventForOnRoster(e.audience, withLead(p)); }).map(function (p) {
           var a = mine.filter(function (x) { return x.person_id === p.person_id; })[0];
           return { person_id: p.person_id, name: mem_name_(p).trim(), rsvp: a ? a.rsvp : 'no_response' };
         }) : [],

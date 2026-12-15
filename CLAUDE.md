@@ -181,7 +181,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | Forms | Person x document x season | form_id, person_id, form_type (team_registration, first_consent, media_release, handbook_ack, code_of_conduct), season, status, file_link, received_date, expires, form_version |
 | Dues | Person x season | dues_id, person_id, season, amount_due, amount_paid, method (zelle, check, other), paid_date, scholarship, balance |
 | Calendars | Google Calendar | calendar_key, calendar_id, role (team_meeting, informational, mentor), discord_channel_id |
-| Events | Calendar event | event_id, calendar_role, gcal_event_id, gcal_link, title, description, location, start, end, meeting_type (hourly, all_day, multi_day, multi_day_child), parent_event_id, hours, required, meals, status (active, edited, cancelled), last_synced_snapshot (JSON), audience (comma list: students, mentors, parents, sub:<Subteam>; blank = everyone) |
+| Events | Calendar event | event_id, calendar_role, gcal_event_id, gcal_link, title, description, location, start, end, meeting_type (hourly, all_day, multi_day, multi_day_child), parent_event_id, hours, required, meals, status (active, edited, cancelled), last_synced_snapshot (JSON), audience (comma list: students, leads (student_lead role), mentors, parents, sub:<Subteam>; blank = everyone) |
 | CheckinPosts | Event x Discord post | post_id, event_id, channel_id, message_id, posted_at, cutoff_at, status (open, closed, failed, cancelled), last_error, shown_snapshot (JSON of the event as the post shows it) |
 | Attendance | Person x event | attendance_id, event_id, person_id, rsvp (attending, not_attending, no_response), rsvp_source (discord, web), rsvp_at, reactions (raw list), has_clock, note, checked_in_at, checked_out_at, hours_credited, nudged_at |
 | Signups | Slot | slot_id, event_id, slot_type (meal, ride, chaperone, volunteer, shop_supervision), label, person_id, household_id, notes, status (pending, confirmed), seats, riders (comma list of person_ids) |
@@ -392,6 +392,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | discord_role_ids | (read from `GET /guilds/{guild}/roles` at setup: manager, Lead, Student, Mentor, Parent, Alumni) |
 | github_org | (team org name) |
 | github_teams | JSON from role (student, mentor, alumni) or subteam to GitHub team slug |
+| group_leads | Optional Google Group of captains and subteam leads, added as a guest on events for Student leaders (blank = none) |
 | readiness_emails | on or off (default off). When on, families get the Monday email of missing items |
 | readiness_check_time | MON 08:00 |
 | offboard_suspend_days | 30. Days after leaving before the Accounts queue suggests suspending the account |

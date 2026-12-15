@@ -15,7 +15,8 @@
 - The event is written to Google Calendar as manager@, then that calendar is synced right away so it shows on the page. Who made it is kept in the Audit tab and in the event's hidden properties, not in the description.
 - "Announce it in Discord now" posts an embed to that calendar's channel (#announcements, or #mentors for mentor events). "Ping @everyone" is off by default. This is a manual post, so it goes out even when `discord_posting` is off. Team events still get the usual check-in post before they start.
 
-**Who is it for:** tick Students, Mentors, Parents and any subteams. Mentor-only events are always just for mentors.
+**Who is it for:** tick Students, Student leaders, Mentors, Parents and any subteams. Mentor-only events are always just for mentors.
+- Student leaders means captains and subteam leads: everyone with the `student_lead` role on the Team access page. To add them as calendar guests too, make a Google Group for them and put its address in `group_leads` on Settings (blank = no guest; they still see the event and count for attendance). Keep that group up to date by hand; the Accounts queue does not manage it.
 - Those Google Groups (`group_students`, `group_mentors`, `group_parents` and `group_subteams` on Settings) are added as guests, so the event shows on their own Google Calendars. No invitation emails are sent, and guests cannot see or invite other guests. A subteam with no group in `group_subteams` gets no guest, but still counts for attendance and visibility.
 - The choice is stored on the Google event (`team_manager_for`) and copied to the Events tab's `audience` column on sync. Events added straight in Google Calendar have no audience and work as before: everyone who can see that calendar, and all active students and mentors on the attendance roster.
 - Attendance counts only the students and mentors the event is for. An event for parents only takes no attendance and gets no check-in post.

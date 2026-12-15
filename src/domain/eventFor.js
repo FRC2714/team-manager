@@ -1,9 +1,10 @@
 // Who an event is for (Calendar page, "Who's it for"). Pure.
-// An event's audience is a comma list of: students, mentors, parents, sub:<Subteam>. Blank means the old
+// An event's audience is a comma list of: students, leads (student leaders: captains and subteam leads, the
+// student_lead role), mentors, parents, sub:<Subteam>. Blank means the old
 // default: everyone who can see that calendar, with active students and mentors on the attendance roster.
 // The list is kept on the Google event (extendedProperties.private.team_manager_for) and copied to Events.audience.
 
-var EVENT_FOR_BASE = ['students', 'mentors', 'parents'];
+var EVENT_FOR_BASE = ['students', 'leads', 'mentors', 'parents'];
 
 function eventForList(v) {
   return String(v || '').split(',').map(function (s) { return s.trim(); }).filter(function (s, i, a) {
@@ -39,14 +40,15 @@ function eventForGuests(list, groups, subteamGroups) {
 // True when the audience includes students or mentors, the people attendance is taken for.
 function eventForTakesAttendance(audience) {
   var l = eventForList(audience);
-  return !l.length || l.some(function (k) { return k === 'students' || k === 'mentors' || /^sub:/.test(k); });
+  return !l.length || l.some(function (k) { return k === 'students' || k === 'leads' || k === 'mentors' || /^sub:/.test(k); });
 }
 
-// Is this person on the attendance roster for an event with this audience? p: People row (active).
+// Is this person on the attendance roster for an event with this audience? p: People row (active), with
+// p.isLead true for student leaders (set by the server from the Roles tab).
 function eventForOnRoster(audience, p) {
   var l = eventForList(audience);
   if (p.type === 'mentor') return !l.length || l.indexOf('mentors') >= 0;
-  if (p.type === 'student') return !l.length || l.indexOf('students') >= 0 || (!!p.subteam && l.indexOf('sub:' + p.subteam) >= 0);
+  if (p.type === 'student') return !l.length || l.indexOf('students') >= 0 || (!!p.subteam && l.indexOf('sub:' + p.subteam) >= 0) || (!!p.isLead && l.indexOf('leads') >= 0);
   return false;
 }
 
@@ -63,7 +65,7 @@ function eventForVisible(audience, viewer) {
 
 // Short label for the page, e.g. "Students, Mentors, Business".
 function eventForLabel(audience) {
-  return eventForList(audience).map(function (k) { return /^sub:/.test(k) ? k.slice(4) : k.charAt(0).toUpperCase() + k.slice(1); }).join(', ');
+  return eventForList(audience).map(function (k) { return /^sub:/.test(k) ? k.slice(4) : k === 'leads' ? 'Student leaders' : k.charAt(0).toUpperCase() + k.slice(1); }).join(', ');
 }
 
 if (typeof module !== 'undefined') module.exports = { EVENT_FOR_BASE, eventForList, eventForPick, eventForOf, eventForGuests, eventForTakesAttendance, eventForOnRoster, eventForVisible, eventForLabel };
