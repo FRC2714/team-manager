@@ -29,7 +29,7 @@ Non-goals: replacing FIRST's own registration (FIRST dashboard stays the source 
 | --- | --- |
 | Organization | Independent nonprofit. No school district policy applies; the board owns the privacy and retention policy. |
 | Workspace | Google Workspace for Nonprofits (free), domain team2714.com. |
-| Owner account | `manager@team2714.com` owns the script, sheets, calendars, triggers and the Shared Drive. It is NOT a super admin; it gets a custom admin role limited to user and group management. |
+| Owner account | `manager@team2714.com` owns the script, sheets, calendars, triggers and the Shared Drive. The plan was a custom admin role limited to user and group management; Greg made it a super admin instead (recorded 2026-12-15). Keep 2-Step Verification on and clasp access limited, since anyone who can edit the script acts as a super admin. |
 | Students | Get team2714.com accounts, created by the system at registration. |
 | Parents | Get no team account. They sign in with the personal Google account listed on their household record. |
 | Admins | The `manager` role in Discord (4 people) and the matching Roles tab entries. They get the Admin role and Restricted Sheet access. |
@@ -155,7 +155,7 @@ Conventions:
 Some steps are for Greg (needs super admin or a human sign-in). Mark them done in `docs/setup.md`.
 
 1. [Greg] Create the private GitHub repo under the team's GitHub org, e.g. `gh repo create <org>/team-manager --private`. Made public 2026-12-15 so other teams can learn from it, then deleted and recreated the same day with cleaned history (issues copied, old pull requests gone). Because it is public: no secrets, no real names, emails or phone numbers of members or families, and no sheet, Drive or calendar IDs in the repo; sample data stays made up.
-2. [Greg] In Google Admin as super admin: create a custom admin role "Team Manager Automation" with Users (read, create, update, rename) and Groups (all) privileges only; assign it to manager@. Turn on 2-Step Verification for manager@ and store backup codes where the 4 managers can reach them.
+2. [Greg] In Google Admin as super admin: give manager@ user and group admin rights (planned as a custom role "Team Manager Automation"; manager@ is a super admin instead, as of 2026-12-15). Turn on 2-Step Verification for manager@ and store backup codes where the 4 managers can reach them.
 3. [manager@] Turn on the Apps Script API at https://script.google.com/home/usersettings.
 4. [manager@] Create the Shared Drive "Team Manager"; add the 4 managers as Managers.
 5. [Greg, in a terminal] `npm install -g @google/clasp`, then `clasp login` and approve as manager@. Claude Code never handles the password. After development, revoke clasp access in manager@'s Google Account security settings if it is no longer needed.

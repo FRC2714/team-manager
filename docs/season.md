@@ -10,7 +10,7 @@ Page: **Season** (managers). Nothing here runs by itself except stamping dates a
 
 People with a mentor, manager or admin role are never queued for step 3 or 4. Remove the role on Team access first. If someone comes back, set them active and waiting rows are dropped. A suspended account must be turned back on in Google Admin.
 
-**Needs:** the "Team Manager Automation" admin role must also allow **suspending users** (Google Admin > Admin roles > Privileges > Users > Update > Suspend users).
+**Needs:** manager@ must be allowed to **suspend users**. It is a super admin, so it is.
 
 ## Private records after 90 days
 Medical, insurance and consent records of people who left more than 90 days ago are listed under **Private records to delete**. Managers get a Monday email while any are waiting. Clicking **Delete** removes the rows and the insurance card photos for good. A photo shared with a sibling still on the team is kept.

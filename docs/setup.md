@@ -5,7 +5,7 @@ Do these in order. Mark each done with the date and who did it. The full spec is
 | # | Who | Step | Done |
 | --- | --- | --- | --- |
 | 1 | Greg | Create the private GitHub repo under the team org (`gh repo create <org>/team-manager --private`), then `git remote add origin ...` and push. | 2026-12-11: https://github.com/FRC2714/team-manager (private) |
-| 2 | Greg (super admin) | Google Admin: custom admin role "Team Manager Automation" (Users: read, create, update, rename; Groups: all). Assign to manager@. Turn on 2-Step Verification for manager@ and store backup codes where the 4 managers can reach them. | |
+| 2 | Greg (super admin) | Give manager@ admin rights over users and groups. The plan was a custom role "Team Manager Automation" (Users: read, create, update, rename, suspend; Groups: all); instead manager@ was made a super admin, which covers it. Turn on 2-Step Verification for manager@ and store backup codes where the 4 managers can reach them. | 2026-12-15: manager@ is a super admin. 2-Step Verification and backup codes: confirm. |
 | 3 | manager@ | Turn on the Apps Script API at https://script.google.com/home/usersettings | 2026-12-07 |
 | 4 | manager@ | Create the Shared Drive "Team Manager". Add the 4 managers as Managers. | Drive found by setupSheets 2026-12-07. Confirm the 4 managers are members. |
 | 5 | Greg, in a terminal | `npm install -g @google/clasp`, then `clasp login` and approve as manager@. | 2026-12-07 (clasp 3.4.1, logged in as manager@) |
@@ -19,8 +19,9 @@ Do these in order. Mark each done with the date and who did it. The full spec is
 | 13 | Managers | When ready to retire ChronicleBot: set `discord_posting` to `on` on the Settings page. Until then no check-ins, reports or summaries are posted. The bot must be a member of every private channel it posts to (#mentors, #attendance-report, #compliance-alerts). | 2026-12-13: ChronicleBot retired, posting on, bot added to #mentors. `summary_email_parents` left off. |
 | 14 | manager@ | Run `setupTriggers` again after the page speed update is live. It installs the `sheetChanged` triggers that let pages load from cached copies (see `docs/performance.md`). | |
 | 15 | manager@ | Season modules update: after `clasp push` and **before** `clasp update-deployment`, run `setupSheets` in the editor (adds the new tabs, columns and settings), then `setupTriggers` (adds morningReminders, tripPacket, complianceSweep, offboarding). | |
-| 16 | Greg (super admin) | Add the "Suspend users" privilege to the "Team Manager Automation" admin role. Check that the Shared Drive allows sharing with people outside team2714.com, or parent chaperones cannot open trip packets. Keep external sharing blocked on the Restricted Sheet. | |
+| 16 | Greg (super admin) | Suspending users is covered by manager@ being a super admin (step 2). Check that the Shared Drive allows sharing with people outside team2714.com, or parent chaperones cannot open trip packets. Keep external sharing blocked on the Restricted Sheet. | |
 | 17 | Managers | On Settings, fill in `travel_attendance_threshold` and `lettering_rules` from the handbook. Turn `readiness_emails` on when families should get the Monday email. Enter screening dates on Records. | |
+| 18 | Greg (super admin) | Before the first new student account: in Google Admin > Security > Authentication > Password recovery, turn on user password recovery for students (it is off by default for non-admin users). Without it, "Forgot password" sends nothing to the family's recovery email and a manager has to reset each new student's password by hand. Optional: make a Students org unit and put its path in `workspace_student_ou` on Settings. | |
 
 ## Script Properties
 

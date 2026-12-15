@@ -24,16 +24,16 @@ full-team@, leadership@, admin@, contact@ and classroom_teachers@ are not manage
 2. Tick rows, then **Approve ticked** or **Skip ticked**. The page asks again before approving removals.
 3. **Run approved** carries them out (up to about 4 minutes per click; click again if some are left). Results show under Recent results; a failed row says why.
 
-Rows queued by registration or the roster import show up here too. So do the Drive move and account suspension for people who left (`docs/season.md`). Suspending needs the admin role to allow "Suspend users".
+Rows queued by registration or the roster import show up here too. So do the Drive move and account suspension for people who left (`docs/season.md`). Suspending needs manager@ to be allowed to suspend users (it is, as a super admin).
 
 ## New student accounts
-Address is first.last@team2714.com (preferred name if set, accents removed, a number added if taken), in the org unit `_config` `workspace_student_ou` (default `/`). The password is random and is never stored, logged or shown to anyone. The account's recovery email is the student's personal email, or the primary guardian's, so the family sets the real password with "Forgot password" on the Google sign-in page. Tell families that is the first step.
+Address is first.last@team2714.com (preferred name if set, accents removed, a number added if taken), in the org unit `_config` `workspace_student_ou` (default `/`). The password is random and is never stored, logged or shown to anyone. The account's recovery email is the student's personal email, or the primary guardian's, so the family sets the real password with "Forgot password" on the Google sign-in page. Tell families that is the first step. This only works if user password recovery is turned on in Google Admin (Security > Authentication > Password recovery; `docs/setup.md` step 18). If it is off, a manager resets the password in Google Admin and gives it to the family.
 
 ## Onshape checklist
 Onshape Education has no usable API for this. The page lists active members with an Onshape email whose access is not confirmed. Add them in Onshape, then click "Added in Onshape".
 
 ## Needs
-- manager@ must hold the "Team Manager Automation" admin role (Users and Groups) for group and account changes. If it does not, the check reports "Could not read" for each group.
+- manager@ must have admin rights over users and groups (it is a super admin since 2026-12-15). Without them the check reports "Could not read" for each group.
 - `discord_role_ids` in `_config` (set) and the bot's role above Student, Mentor, Parent and Alumni (set).
 - `GITHUB_TOKEN` in Script Properties for GitHub.
 
