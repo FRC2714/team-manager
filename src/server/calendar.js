@@ -130,6 +130,12 @@ function cal_leadIds_() {
   return out;
 }
 
+// Google's own reason from a Calendar API error, without the "API call to ... failed with error:" wrapper.
+function cal_googleReason_(e) {
+  var m = String(e && e.message || e || '').replace(/^.*?failed with error:\s*/i, '').replace(/\s+/g, ' ').trim();
+  return (m || 'no reason given').slice(0, 200).replace(/\.$/, '');
+}
+
 function cal_subteams_() { return String(cfg_get('subteams', '') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
 
 // Adds the event to the audience's Google Calendar, syncs that calendar so the event shows right away,
@@ -159,7 +165,7 @@ function api_eventCreate(sessionId, input) {
       console.error('event insert: ' + e.message);
       throw new Error(/403|forbidden|writer|insufficient/i.test(String(e.message))
         ? 'USER: manager@ cannot add events to that calendar. Give it "Make changes to events" in the calendar\'s sharing settings.'
-        : 'USER: Google Calendar did not take the event. Try again in a minute.');
+        : 'USER: Google Calendar did not take the event: ' + cal_googleReason_(e) + '. Fix that and try again, or tell an admin.');
     }
     db_audit_(access.email, 'Events', [[created.id, 'created', '', plan.resource.summary + ' (' + plan.audience.label + ')']]);
 
@@ -234,7 +240,7 @@ function api_eventCancel(sessionId, eventId, input) {
         console.error('event remove: ' + e.message);
         throw new Error(/403|forbidden|writer|insufficient/i.test(String(e.message))
           ? 'USER: manager@ cannot change that calendar. Give it "Make changes to events" in the calendar\'s sharing settings.'
-          : 'USER: Google Calendar did not cancel the event. Try again in a minute.');
+          : 'USER: Google Calendar did not cancel the event: ' + cal_googleReason_(e) + '. Try again, or tell an admin.');
       }
     }
     var reason = String(input.reason || '').trim().slice(0, 1500);
