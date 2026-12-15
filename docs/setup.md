@@ -2,6 +2,8 @@
 
 Do these in order. Mark each done with the date and who did it. The full spec is in `CLAUDE.md` section 5.
 
+Steps that say to run `setupSheets` or `setupTriggers` in the editor can also be done from the web app: **Settings > System check > Repair** (admins). The same card lists missing triggers, which Script Properties are set (names only) and each job's last run.
+
 | # | Who | Step | Done |
 | --- | --- | --- | --- |
 | 1 | Greg | Create the private GitHub repo under the team org (`gh repo create <org>/team-manager --private`), then `git remote add origin ...` and push. | 2026-12-11: https://github.com/FRC2714/team-manager (private) |
@@ -57,6 +59,8 @@ Live deployment (created 2026-12-11, version 3 on 2026-12-13): https://script.go
 To ship a new version to the same URL (never create a new deployment: the URL is the sign-in redirect URI): push to GitHub, `clasp push`, then `clasp update-deployment AKfycbxBZjCCT5_VzbywosSNUY7vXAwqPmQ4wORRWaGGrv1ur5ZGam4i5ralrn3RfdA4U2vn`.
 
 ## clasp notes
+
+- `clasp run` does not work for this project (no API executable deployment). Use Settings > System check instead of running setup functions remotely.
 
 - Google asks manager@ to re-verify clasp every so often (`invalid_grant` / `invalid_rapt`). Run `clasp login` again and approve as manager@.
 - clasp 3 uses `clasp create-script` (older docs say `clasp create`).
