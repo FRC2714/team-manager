@@ -77,7 +77,27 @@
   }
   function calEventBody(e) {
     if (e.status === 'cancelled') return '';
-    return calRsvpHtml(e) + calMealHtml(e) + calSlotsHtml(e) + (e.days || []).map(function (c) { return '<div class="calday"><strong>' + esc(calWhen(c)) + '</strong>' + calRsvpHtml(c) + calMealHtml(c) + calSlotsHtml(c) + '</div>'; }).join('');
+    var cancel = isManagerUser() && new Date(e.end).getTime() >= Date.now()
+      ? '<div class="actions"><button type="button" class="link error" onclick="calCancel(\'' + esc(e.event_id) + '\')">Cancel event</button></div>' : '';
+    return calRsvpHtml(e) + calMealHtml(e) + calSlotsHtml(e) + (e.days || []).map(function (c) { return '<div class="calday"><strong>' + esc(calWhen(c)) + '</strong>' + calRsvpHtml(c) + calMealHtml(c) + calSlotsHtml(c) + '</div>'; }).join('') + cancel;
+  }
+  // Managers and admins: take the event off the Google Calendar and, if ticked, tell Discord.
+  function calCancel(eventId) {
+    var e = cal.byId[eventId];
+    document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
+    var team = e.calendar_role !== 'mentor';
+    uiEdit({ title: 'Cancel this event?', ok: 'Cancel the event', close: 'Keep it', danger: true,
+      text: e.title + ', ' + calWhen(e) + '. It is removed from the Google Calendar for everyone' + (e.takes_attendance ? ', no attendance is taken, and any check-in post in Discord is struck through' : '') + '. This cannot be undone here.',
+      fields: [
+        { name: 'reason', label: 'Reason (optional, shown in Discord)', type: 'textarea', placeholder: 'The shop is closed for the storm.' },
+        { name: 'announce', label: 'Post the cancellation in Discord', type: 'checkbox', value: true, hint: 'Posts to ' + (team ? '#announcements' : '#mentors') + '.' },
+        { name: 'mention', label: 'Ping @everyone in the post', type: 'checkbox' }
+      ] }, function (v) {
+      return api('api_eventCancel', eventId, v).then(function (r) {
+        if (r && r.warning) setTimeout(function () { toast(r.warning); }, 2500);
+        return r;
+      });
+    }, 'Event cancelled');
   }
   function calDetails(e) {
     return (e.description ? '<p class="pre">' + esc(e.description) + '</p>' : '') + (e.link ? '<p><a href="' + esc(e.link) + '" target="_blank" rel="noopener">Open in Google Calendar</a></p>' : '');

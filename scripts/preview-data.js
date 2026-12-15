@@ -128,6 +128,7 @@
       events.sort(function (a, b) { return a.start.localeCompare(b.start); });
       return { link: '', posted: !!v.announce, warning: '' };
     },
+    api_eventCancel: function (id, v) { events.forEach(function (e) { if (e.event_id === id) e.status = 'cancelled'; }); return { posted: !!v.announce, warning: '' }; },
     api_rsvp: function (e, p, v) { if (e === 'E-0103') throw new Error('RSVP for this event just closed.'); events.concat(comp.days).forEach(function (x) { if (x.event_id === e) find(x.rsvps, 'person_id', p).rsvp = v; }); },
     api_mealSignup: function (id, take) { events.forEach(function (e) { if (e.meal && e.meal.slot_id === id) { e.meal.provider = take ? 'Rodriguez family' : ''; e.meal.mine = take; } }); },
     api_profile: function (id) { return profile(id || ME); },

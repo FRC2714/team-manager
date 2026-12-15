@@ -173,6 +173,71 @@ function api_eventCreate(sessionId, input) {
   });
 }
 
+// Cancels an event from the web app (managers and admins): removes it from Google Calendar, syncs so the
+// app shows it cancelled right away, strikes through any open check-in post (and its days' posts), and,
+// if asked, posts a cancellation notice in the calendar's Discord channel.
+// input: {reason, announce, mention}
+function api_eventCancel(sessionId, eventId, input) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, ['manager', 'admin']);
+    input = input || {};
+    var ev = db_get('Events', eventId);
+    var posts = db_all('CheckinPosts');
+    var ids = {}; ids[eventId] = true;
+    db_where('Events', function (e) { return e.parent_event_id === eventId; }).forEach(function (c) { ids[c.event_id] = true; });
+    var mine = ev ? posts.filter(function (p) { return ids[p.event_id]; }) : [];
+    var block = cancelBlock(ev, ev ? eventTiming(ev, TEAM_TZ).end : new Date(), new Date(), mine.some(function (p) { return p.status === 'closed'; }));
+    if (block) throw new Error('USER: ' + block);
+    var calRow = db_where('Calendars', function (c) { return c.role === ev.calendar_role && c.calendar_id; })[0];
+    if (!calRow) throw new Error('USER: That calendar is no longer connected. Check the Settings page.');
+    var gid = String(ev.gcal_event_id).split('#')[0];
+    try {
+      Calendar.Events.remove(calRow.calendar_id, gid);
+    } catch (e) {
+      if (!/404|410|not found|deleted/i.test(String(e.message))) {
+        console.error('event remove: ' + e.message);
+        throw new Error(/403|forbidden|writer|insufficient/i.test(String(e.message))
+          ? 'USER: manager@ cannot change that calendar. Give it "Make changes to events" in the calendar\'s sharing settings.'
+          : 'USER: Google Calendar did not cancel the event. Try again in a minute.');
+      }
+    }
+    var reason = String(input.reason || '').trim().slice(0, 1500);
+    db_audit_(access.email, 'Events', [[eventId, 'cancelled', ev.title, reason || '(no reason given)']]);
+
+    var started = Date.now();
+    try {
+      cal_syncOne_(calRow, { timeLeft: function () { return 240000 - (Date.now() - started); }, setCursor: function () {}, done: function () {} });
+    } catch (e) { console.warn('sync after cancel: ' + e.message); }
+
+    var out = { posted: false, warning: '' };
+    // Open check-in posts: strike them through now instead of on the next 15-minute run.
+    var open = mine.filter(function (p) { return p.status === 'open' && p.message_id; });
+    open.forEach(function (p) {
+      var pev = db_get('Events', p.event_id);
+      try {
+        discord_edit(p.channel_id, p.message_id, cancelledMessage(pev, eventTiming(pev, TEAM_TZ), TEAM_TZ));
+        db_withLock(function () { db_updateWhere('CheckinPosts', { post_id: p.post_id }, { status: 'cancelled' }, access.email); });
+      } catch (e) { console.warn('check-in cancel: ' + e.message); }
+    });
+    if (input.announce === true) {
+      try {
+        if (!cfg_secretOptional('DISCORD_BOT_TOKEN')) throw new Error('no bot token');
+        var channel = calRow.discord_channel_id || cfg_get(ev.calendar_role === 'mentor' ? 'discord_channel_mentors' : 'discord_channel_announcements');
+        if (!channel) throw new Error('no channel');
+        discord_post(channel, eventCancellation({
+          title: ev.title, when: formatWhen(eventTiming(ev, TEAM_TZ), TEAM_TZ), location: ev.location, reason: reason,
+          role: ev.calendar_role, mention: input.mention === true, hadCheckin: open.length > 0
+        }));
+        out.posted = true;
+      } catch (e) {
+        console.warn('cancel announce: ' + e.message);
+        out.warning = 'The event is cancelled, but the Discord notice did not go out.';
+      }
+    }
+    return out;
+  });
+}
+
 // ---------- Web calendar, RSVP, meal signups ----------
 
 // Events from 7 days ago to 60 days ahead that the caller can see, with RSVP state for the people

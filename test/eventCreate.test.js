@@ -47,3 +47,21 @@ test('announcement: mention only when asked, RSVP hint only for team events', ()
   assert.ok(!/check-in/.test(m.embeds[0].description));
   assert.ok(!('url' in m.embeds[0]));
 });
+
+test('cancelBlock: only live, unfinished, whole events', () => {
+  const now = new Date('2026-12-14T12:00:00Z'), later = new Date('2026-12-20T00:00:00Z'), past = new Date('2026-12-01T00:00:00Z');
+  assert.strictEqual(D.cancelBlock({ status: 'active', meeting_type: 'hourly' }, later, now, false), '');
+  assert.match(D.cancelBlock(null, later, now, false), /not on the calendar/);
+  assert.match(D.cancelBlock({ status: 'cancelled' }, later, now, false), /already cancelled/);
+  assert.match(D.cancelBlock({ status: 'active', meeting_type: 'multi_day_child' }, later, now, false), /whole event/);
+  assert.match(D.cancelBlock({ status: 'active' }, later, now, true), /already closed/);
+  assert.match(D.cancelBlock({ status: 'active' }, past, now, false), /over/);
+});
+
+test('eventCancellation: struck-through details, reason, optional ping', () => {
+  const m = D.eventCancellation({ title: 'Build', when: 'Sat Dec 19, 9:00 am to 5:00 pm', location: 'Shop', reason: 'Snow day', hadCheckin: true });
+  assert.strictEqual(m.content, '**Cancelled:** Build');
+  assert.deepStrictEqual(m.allowed_mentions, { parse: [] });
+  assert.match(m.embeds[0].description, /^~~\*\*When:\*\* Sat Dec 19, 9:00 am to 5:00 pm~~\n~~\*\*Where:\*\* Shop~~\n\nSnow day\n\nThe check-in post/);
+  assert.match(D.eventCancellation({ title: 'X', when: 'w', mention: true }).content, /^@everyone /);
+});

@@ -14,6 +14,13 @@
 - "Attendance is optional" and "Families bring a meal" add the `[OPTIONAL]` and `[MEALS]` tags; they only apply to whole-team events.
 - The event is written to Google Calendar as manager@, then that calendar is synced right away so it shows on the page. Who made it is kept in the Audit tab and in the event's hidden properties, not in the description.
 - "Announce it in Discord now" posts an embed to that calendar's channel (#announcements, or #mentors for mentor events). "Ping @everyone" is off by default. This is a manual post, so it goes out even when `discord_posting` is off. Team events still get the usual check-in post before they start.
+
+**Cancel event (managers and admins, Calendar page):** "Cancel event" under an upcoming event. Give an optional reason and choose whether to post it in Discord.
+- The event is deleted from its Google Calendar as manager@ (a single occurrence for a repeating event; the whole span for a multi-day event), and the calendar is synced right away so the page shows it cancelled. No attendance is taken.
+- An open check-in post for it (or for any of its days) is struck through right away instead of on the next 15-minute run.
+- "Post the cancellation in Discord" posts a notice with the struck-through time and place and the reason to that calendar's channel. "Ping @everyone" is off by default. Like new-event posts, it goes out even when `discord_posting` is off.
+- Not allowed once attendance is closed for the event or after it ends. The Audit tab records who cancelled it and the reason.
+- To undo, add the event again (New event, or in Google Calendar).
 - manager@ needs "Make changes to events" on each calendar. If it only has view access, saving says so.
 - To edit or cancel an event, change it in Google Calendar; the sync picks it up and updates any Discord posts as usual.
 
