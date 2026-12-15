@@ -276,13 +276,14 @@ function api_eventCancel(sessionId, eventId, input) {
 
 // ---------- Web calendar, RSVP, meal signups ----------
 
-// Events from 7 days ago to 60 days ahead that the caller can see, with RSVP state for the people
+// Events from 7 days ago to `days` ahead (60 by default, up to 400, how far calendarSync looks) that the caller can see, with RSVP state for the people
 // they answer for, and the meal slot for [MEALS] events.
-function api_calendar(sessionId) {
+function api_calendar(sessionId, days) {
   return api_wrap_(function () {
     var access = auth_require(sessionId);
     var roles = visibleCalendarRoles(access);
-    var now = new Date(), from = now.getTime() - 7 * 86400000, to = now.getTime() + 60 * 86400000;
+    days = Math.min(CAL_HORIZON_DAYS_, Math.max(60, Math.round(Number(days) || 60)));
+    var now = new Date(), from = now.getTime() - 7 * 86400000, to = now.getTime() + days * 86400000;
     var late = cfg_get('cutoff_late_event_time', '10:00');
     var rows = db_where('Events', function (e) {
       if (roles.indexOf(e.calendar_role) < 0 || e.meeting_type === 'multi_day_child') return false;
@@ -355,7 +356,7 @@ function api_calendar(sessionId) {
         .sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); }).map(shape);
       return o;
     }).sort(function (a, b) { return a.start.localeCompare(b.start); });
-    return { events: out, canRsvp: targets.length > 0, isFamily: (access.householdIds || []).length > 0, canAddSlots: viewer.staff, driverUntil: viewer.driverUntil, canConfirm: viewer.manager,
+    return { days: days, events: out, canRsvp: targets.length > 0, isFamily: (access.householdIds || []).length > 0, canAddSlots: viewer.staff, driverUntil: viewer.driverUntil, canConfirm: viewer.manager,
       audiences: isManager(access) ? cal_audiences_() : [], subteams: isManager(access) ? cal_subteams_() : [] };
   });
 }

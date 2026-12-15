@@ -1,8 +1,9 @@
 <script>
-  // Team calendar: past week and next 60 days as a list or a month grid, RSVP for yourself or your students, meal signups.
+  // Team calendar: past week and the next 60 days (more on request, up to 400) as a list or a month grid, RSVP for yourself or your students, meal signups.
   var CAL_LABELS = { team_meeting: 'Team', informational: 'Info', mentor: 'Mentors' };
   var CAL_TZ = { timeZone: 'America/Chicago' };
-  var cal = { byId: {}, view: 'list', role: 'all', month: '', events: [] };
+  var cal = { byId: {}, view: 'list', role: 'all', month: '', events: [], days: 60 };
+  var CAL_MAX_DAYS = 400; // how far ahead calendarSync keeps events
   function calIndex(events) { events.forEach(function (e) { cal.byId[e.event_id] = e; calIndex(e.days || []); }); }
   // What this person may do on events. The home page calls this too, since it shows the same event cards.
   function calAllow(d) { state.calIsFamily = d.isFamily; cal.canAddSlots = d.canAddSlots; cal.canConfirm = d.canConfirm; cal.driverUntil = d.driverUntil; if (d.audiences) cal.audiences = d.audiences; if (d.subteams) cal.subteams = d.subteams; }
@@ -91,7 +92,7 @@
       fields: [
         e.series ? { name: 'scope', label: 'Which ones?', type: 'select', options: [['one', 'Only this one'], ['following', 'This one and every later one']], value: 'one' } : null,
         { name: 'reason', label: 'Reason (optional, shown in Discord)', type: 'textarea', placeholder: 'The shop is closed for the storm.' },
-        { name: 'announce', label: 'Post the cancellation in Discord', type: 'checkbox', value: true, hint: 'Posts to ' + (team ? '#announcements' : '#mentors') + '.' },
+        { name: 'announce', label: 'Post the cancellation in Discord', type: 'checkbox', value: new Date(e.start).getTime() - Date.now() < 14 * 86400000, hint: 'Posts to ' + (team ? '#announcements' : '#mentors') + '.' },
         { name: 'mention', label: 'Ping @everyone in the post', type: 'checkbox' }
       ].filter(Boolean) }, function (v) {
       v.following = v.scope === 'following';
@@ -146,7 +147,8 @@
       groups[groups.length - 1].events.push(e);
     });
     return '<section class="card flush">' + (groups.map(function (g) { return '<h2 class="week">' + g.label + '</h2><div class="evs">' + g.events.map(calEventHtml).join('') + '</div>'; }).join('') ||
-      uiEmpty('calendar', 'No upcoming events', 'Nothing is on this calendar for the next 60 days.')) + '</section>' +
+      uiEmpty('calendar', 'No upcoming events', 'Nothing is on this calendar for the next ' + cal.days + ' days.')) +
+      (cal.days < CAL_MAX_DAYS ? '<div class="actions center" style="padding:12px"><button type="button" onclick="calMore()">Show later events</button></div>' : '') + '</section>' +
       (past.length ? '<details class="card"><summary>Past week (' + past.length + ')</summary><div class="evs">' + past.map(calEventHtml).join('') + '</div></details>' : '');
   }
   function calMonth() {
@@ -167,9 +169,15 @@
       '<div class="month">' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(function (w) { return '<div class="dow">' + w + '</div>'; }).join('') + cells + '</div></section>';
   }
   function calMonthAt(n) { var d = new Date(cal.month + '-01T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); }
-  // Only months the server sent events for: 7 days back to 60 days ahead.
-  function calCanStep(n) { var m = calMonthAt(n), now = Date.now(); return m >= ymdTeam(now - 7 * 86400000).slice(0, 7) && m <= ymdTeam(now + 60 * 86400000).slice(0, 7); }
-  function calStep(n) { cal.month = calMonthAt(n); calDraw(); }
+  // From the month 7 days back to the month 400 days ahead. Later months load when you step to them.
+  function calCanStep(n) { var m = calMonthAt(n), now = Date.now(); return m >= ymdTeam(now - 7 * 86400000).slice(0, 7) && m <= ymdTeam(now + CAL_MAX_DAYS * 86400000).slice(0, 7); }
+  function calStep(n) {
+    cal.month = calMonthAt(n);
+    var next = calMonthAt(1) + '-01', need = Math.ceil((new Date(next + 'T12:00:00Z').getTime() - Date.now()) / 86400000);
+    if (need > cal.days) { cal.days = Math.min(CAL_MAX_DAYS, need); return refresh(); }
+    calDraw();
+  }
+  function calMore() { cal.days = Math.min(CAL_MAX_DAYS, cal.days + 60); refresh(); }
   function calOpen(id) {
     var e = cal.byId[id];
     uiDialog({ title: e.title, wide: true, closeOnly: true, html: '<div>' + calTags(e) + '</div><p>' + esc(calWhen(e)) + (e.location ? '<br>' + esc(e.location) : '') + '</p>' + calEventBody(e) + calDetails(e) });
@@ -219,10 +227,11 @@
   VIEWS.calendar = {
     keep: true,
     render: function () {
-      return api('api_calendar').then(function (d) {
+      return api('api_calendar', cal.days).then(function (d) {
         calAllow(d);
         cal.events = d.events; calIndex(d.events);
-        return uiHead('Calendar', 'The next 60 days.' + (d.canRsvp ? ' Discord reactions count as answers too; the latest one wins.' : ''), '<div id="cal-tools" class="actions"></div>' +
+        cal.days = d.days || cal.days;
+        return uiHead('Calendar', 'The next ' + cal.days + ' days.' + (d.canRsvp ? ' Discord reactions count as answers too; the latest one wins.' : ''), '<div id="cal-tools" class="actions"></div>' +
           ((d.audiences || []).length ? '<button type="button" class="primary" onclick="calNewEvent()">' + icon('plus') + 'New event</button>' : '')) + '<div id="cal-body" class="stack"></div>';
       });
     },
