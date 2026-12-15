@@ -14,7 +14,7 @@ var SCHEMA_TABLES = {
   Forms: { idPrefix: 'FO', cols: ['form_id', 'person_id', 'form_type', 'season', 'status', 'file_link', 'received_date', 'expires', 'form_version'] },
   Dues: { idPrefix: 'D', cols: ['dues_id', 'person_id', 'season', 'amount_due', 'amount_paid', 'method', 'paid_date', 'scholarship', 'balance'] },
   Calendars: { idPrefix: null, cols: ['calendar_key', 'calendar_id', 'role', 'discord_channel_id'] },
-  Events: { idPrefix: 'E', cols: ['event_id', 'calendar_role', 'gcal_event_id', 'gcal_link', 'title', 'description', 'location', 'start', 'end', 'meeting_type', 'parent_event_id', 'hours', 'required', 'meals', 'status', 'last_synced_snapshot'] },
+  Events: { idPrefix: 'E', cols: ['event_id', 'calendar_role', 'gcal_event_id', 'gcal_link', 'title', 'description', 'location', 'start', 'end', 'meeting_type', 'parent_event_id', 'hours', 'required', 'meals', 'status', 'last_synced_snapshot', 'audience'] },
   CheckinPosts: { idPrefix: 'CP', cols: ['post_id', 'event_id', 'channel_id', 'message_id', 'posted_at', 'cutoff_at', 'status', 'last_error', 'shown_snapshot'] },
   Attendance: { idPrefix: 'AT', cols: ['attendance_id', 'event_id', 'person_id', 'rsvp', 'rsvp_source', 'rsvp_at', 'reactions', 'has_clock', 'note', 'checked_in_at', 'checked_out_at', 'hours_credited', 'nudged_at'] },
   Signups: { idPrefix: 'S', cols: ['slot_id', 'event_id', 'slot_type', 'label', 'person_id', 'household_id', 'notes', 'status', 'seats', 'riders'] },

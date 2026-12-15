@@ -80,7 +80,7 @@ function planEventSync(item, existing, role, ctx) {
     calendar_role: role, gcal_event_id: item.id, gcal_link: item.htmlLink || '', title: tags.title,
     description: snap.description, location: snap.location, start: shown.start, end: shown.end,
     meeting_type: type, hours: hours, required: isRequired(role, snap.title), meals: team && tags.meals,
-    last_synced_snapshot: JSON.stringify(snap)
+    last_synced_snapshot: JSON.stringify(snap), audience: eventForOf(item)
   };
 
   var oldSnap = parent ? parseSnapshot(parent.last_synced_snapshot) : null;
@@ -93,6 +93,8 @@ function planEventSync(item, existing, role, ctx) {
   } else if (changed.length || parent.status === 'cancelled') {
     ops.push({ tab: 'Events', op: 'update', match: { event_id: parent.event_id }, patch: Object.assign({ status: parent.status === 'cancelled' ? 'active' : 'edited' }, fields) });
     change = parent.status === 'cancelled' ? 'new' : 'edited';
+  } else if (String(parent.audience || '') !== fields.audience) {
+    ops.push({ tab: 'Events', op: 'update', match: { event_id: parent.event_id }, patch: { audience: fields.audience } });
   }
 
   if (team && type === 'multi_day') {
@@ -107,7 +109,7 @@ function planEventSync(item, existing, role, ctx) {
         calendar_role: role, gcal_event_id: item.id + '#' + d, gcal_link: item.htmlLink || '', title: tags.title,
         description: snap.description, location: snap.location, start: d, end: d, meeting_type: 'multi_day_child',
         parent_event_id: parentRef, hours: ctx.allDayHours == null ? '' : Number(ctx.allDayHours),
-        required: isRequired(role, snap.title), meals: tags.meals,
+        required: isRequired(role, snap.title), meals: tags.meals, audience: fields.audience,
         last_synced_snapshot: JSON.stringify({ title: snap.title, description: snap.description, location: snap.location, start: d, end: ymdAddDays(d, 1) })
       };
     };

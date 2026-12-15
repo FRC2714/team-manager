@@ -15,11 +15,22 @@
 - The event is written to Google Calendar as manager@, then that calendar is synced right away so it shows on the page. Who made it is kept in the Audit tab and in the event's hidden properties, not in the description.
 - "Announce it in Discord now" posts an embed to that calendar's channel (#announcements, or #mentors for mentor events). "Ping @everyone" is off by default. This is a manual post, so it goes out even when `discord_posting` is off. Team events still get the usual check-in post before they start.
 
+**Who is it for:** tick Students, Mentors, Parents and any subteams. Mentor-only events are always just for mentors.
+- Those Google Groups (`group_students`, `group_mentors`, `group_parents` and `group_subteams` on Settings) are added as guests, so the event shows on their own Google Calendars. No invitation emails are sent, and guests cannot see or invite other guests. A subteam with no group in `group_subteams` gets no guest, but still counts for attendance and visibility.
+- The choice is stored on the Google event (`team_manager_for`) and copied to the Events tab's `audience` column on sync. Events added straight in Google Calendar have no audience and work as before: everyone who can see that calendar, and all active students and mentors on the attendance roster.
+- Attendance counts only the students and mentors the event is for. An event for parents only takes no attendance and gets no check-in post.
+- In the app, students see events for students or their subteam; guardians see parent events and events their students are on the roster for; mentors and managers see everything.
+- People who subscribe to the shared team calendar and are also in a guest group may see the event twice in Google Calendar.
+
+**Repeats:** Every week or Every other week, on chosen weekdays (blank = the date's weekday), until a last date up to a year out. Multi-day events cannot repeat. It is one repeating event in Google Calendar; the app stores each meeting as its own event, so each has its own RSVPs, check-in post and attendance. The announcement says how it repeats.
+
 **Cancel event (managers and admins, Calendar page):** "Cancel event" under an upcoming event. Give an optional reason and choose whether to post it in Discord.
 - The event is deleted from its Google Calendar as manager@ (a single occurrence for a repeating event; the whole span for a multi-day event), and the calendar is synced right away so the page shows it cancelled. No attendance is taken.
 - An open check-in post for it (or for any of its days) is struck through right away instead of on the next 15-minute run.
 - "Post the cancellation in Discord" posts a notice with the struck-through time and place and the reason to that calendar's channel. "Ping @everyone" is off by default. Like new-event posts, it goes out even when `discord_posting` is off.
 - Not allowed once attendance is closed for the event or after it ends. The Audit tab records who cancelled it and the reason.
+- For a repeating event, "Which ones?" offers Only this one, or This one and every later one. The second ends the series in Google Calendar the day before (or deletes it if this is the first meeting) and marks every later meeting cancelled; their open check-in posts are struck through, and the Discord notice says how many were cancelled.
+- No guest emails are sent when an event is cancelled.
 - To undo, add the event again (New event, or in Google Calendar).
 - manager@ needs "Make changes to events" on each calendar. If it only has view access, saving says so.
 - To edit or cancel an event, change it in Google Calendar; the sync picks it up and updates any Discord posts as usual.

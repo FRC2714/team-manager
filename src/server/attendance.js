@@ -89,8 +89,9 @@ function att_postOne_(ev, channel, postId) {
 
 // ---------- Reactions -> Attendance ----------
 
-function att_roster_() {
-  return db_where('People', function (p) { return p.status === 'active' && (p.type === 'student' || p.type === 'mentor'); });
+// Active students and mentors the event is for (all of them when the event has no "Who's it for").
+function att_roster_(ev) {
+  return db_where('People', function (p) { return p.status === 'active' && (p.type === 'student' || p.type === 'mentor') && eventForOnRoster(ev && ev.audience, p); });
 }
 
 // Reads reactions for one post and writes them into Attendance. final: at cutoff. Returns the merge result.
@@ -100,7 +101,7 @@ function att_syncReactions_(post, ev, final, actor) {
   db_withLock(function () {
     var existing = db_where('Attendance', function (a) { return a.event_id === post.event_id; });
     var hours = ev.hours === '' || ev.hours == null ? 0 : Number(ev.hours);
-    r = mergeReactions(existing, att_roster_(), db_all('People'), reactions, new Date(), final, hours);
+    r = mergeReactions(existing, att_roster_(ev), db_all('People'), reactions, new Date(), final, hours);
     if (final && r.unmatched.length && !post.force) return; // do not write a final result that is missing people
     if (r.inserts.length) db_insertMany('Attendance', r.inserts.map(function (i) { return Object.assign({ event_id: post.event_id }, i); }), actor);
     r.updates.forEach(function (u) { db_updateWhere('Attendance', { attendance_id: u.attendance_id }, u.patch, actor); });

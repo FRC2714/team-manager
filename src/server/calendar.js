@@ -123,6 +123,8 @@ function cal_audiences_() {
   return EVENT_AUDIENCES.filter(function (a) { return set[a.role]; }).map(function (a) { return { key: a.key, label: a.label }; });
 }
 
+function cal_subteams_() { return String(cfg_get('subteams', '') || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
+
 // Adds the event to the audience's Google Calendar, syncs that calendar so the event shows right away,
 // and, if asked, announces it in that calendar's Discord channel. Check-in posts and attendance follow as usual.
 function api_eventCreate(sessionId, input) {
@@ -130,13 +132,22 @@ function api_eventCreate(sessionId, input) {
     var access = auth_require(sessionId, ['manager', 'admin']);
     input = input || {};
     var plan = buildCalendarEvent(input, ymdOf(new Date(), TEAM_TZ), TEAM_TZ);
-    if (plan.errors) return { errors: plan.errors };
+    var who = plan.role === 'mentor' ? { list: ['mentors'], error: '' } : eventForPick(input.who, cal_subteams_());
+    if (plan.errors || who.error) return { errors: Object.assign({}, plan.errors || {}, who.error ? { who: who.error } : {}) };
     var calRow = db_where('Calendars', function (c) { return c.role === plan.role && c.calendar_id; })[0];
     if (!calRow) throw new Error('USER: No calendar is picked for that audience yet. Choose one on the Settings page.');
-    plan.resource.extendedProperties = { private: { team_manager_created_by: access.email } };
+    plan.resource.extendedProperties = { private: { team_manager_created_by: access.email, team_manager_for: who.list.join(',') } };
+    // The groups go on as guests so the event shows on their own calendars. No invitation emails are sent.
+    var ctx = prov_ctx_();
+    var guests = eventForGuests(who.list, ctx.groups, ctx.subteamGroups);
+    if (guests.length) {
+      plan.resource.attendees = guests.map(function (g) { return { email: g }; });
+      plan.resource.guestsCanSeeOtherGuests = false;
+      plan.resource.guestsCanInviteOthers = false;
+    }
     var created;
     try {
-      created = Calendar.Events.insert(plan.resource, calRow.calendar_id);
+      created = Calendar.Events.insert(plan.resource, calRow.calendar_id, { sendUpdates: 'none' });
     } catch (e) {
       console.error('event insert: ' + e.message);
       throw new Error(/403|forbidden|writer|insufficient/i.test(String(e.message))
@@ -161,6 +172,7 @@ function api_eventCreate(sessionId, input) {
         discord_post(channel, eventAnnouncement({
           title: parseTitleTags(created.summary).title, when: formatWhen(eventTiming({ last_synced_snapshot: snap }, TEAM_TZ), TEAM_TZ),
           location: snap.location, description: String(input.description || '').trim(), link: created.htmlLink, appUrl: mem_appUrl_(),
+          repeats: plan.resource.recurrence ? describeRepeat(plan.resource.recurrence[0], input.repeatUntil) : '',
           role: plan.role, required: isRequired(plan.role, created.summary), mention: input.mention === true
         }));
         out.posted = true;
@@ -176,7 +188,7 @@ function api_eventCreate(sessionId, input) {
 // Cancels an event from the web app (managers and admins): removes it from Google Calendar, syncs so the
 // app shows it cancelled right away, strikes through any open check-in post (and its days' posts), and,
 // if asked, posts a cancellation notice in the calendar's Discord channel.
-// input: {reason, announce, mention}
+// input: {reason, announce, mention, following}. following: also end a repeating series from this occurrence on.
 function api_eventCancel(sessionId, eventId, input) {
   return api_wrap_(function () {
     var access = auth_require(sessionId, ['manager', 'admin']);
@@ -191,8 +203,25 @@ function api_eventCancel(sessionId, eventId, input) {
     var calRow = db_where('Calendars', function (c) { return c.role === ev.calendar_role && c.calendar_id; })[0];
     if (!calRow) throw new Error('USER: That calendar is no longer connected. Check the Settings page.');
     var gid = String(ev.gcal_event_id).split('#')[0];
+    var timing = eventTiming(ev, TEAM_TZ);
+    var series = input.following === true ? seriesIdOf(gid) : '';
+    if (input.following === true && !series) throw new Error('USER: This event does not repeat.');
+    var later = []; // other rows of the series this cancel takes out
     try {
-      Calendar.Events.remove(calRow.calendar_id, gid);
+      if (series) {
+        var head = Calendar.Events.get(calRow.calendar_id, series);
+        var headStart = head.start && head.start.dateTime ? new Date(head.start.dateTime).getTime() : new Date(String(head.start && head.start.date) + 'T00:00:00Z').getTime();
+        var fromFirst = timing.start.getTime() <= headStart + 86400000 && !db_where('Events', function (e) {
+          return seriesIdOf(e.gcal_event_id) === series && e.calendar_role === ev.calendar_role && eventTiming(e, TEAM_TZ).start.getTime() < timing.start.getTime();
+        }).length;
+        if (fromFirst) Calendar.Events.remove(calRow.calendar_id, series, { sendUpdates: 'none' });
+        else Calendar.Events.patch({ recurrence: endSeriesBefore(head.recurrence, { allDay: !!timing.date, startIso: timing.start.toISOString(), startYmd: ymdOf(timing.start, TEAM_TZ) }) }, calRow.calendar_id, series, { sendUpdates: 'none' });
+        later = db_where('Events', function (e) {
+          return e.event_id !== eventId && e.calendar_role === ev.calendar_role && e.status !== 'cancelled' && seriesIdOf(e.gcal_event_id) === series &&
+            eventTiming(e, TEAM_TZ).start.getTime() > timing.start.getTime();
+        });
+      }
+      Calendar.Events.remove(calRow.calendar_id, gid, { sendUpdates: 'none' });
     } catch (e) {
       if (!/404|410|not found|deleted/i.test(String(e.message))) {
         console.error('event remove: ' + e.message);
@@ -202,7 +231,14 @@ function api_eventCancel(sessionId, eventId, input) {
       }
     }
     var reason = String(input.reason || '').trim().slice(0, 1500);
-    db_audit_(access.email, 'Events', [[eventId, 'cancelled', ev.title, reason || '(no reason given)']]);
+    db_audit_(access.email, 'Events', [[eventId, 'cancelled', ev.title, (series ? '(and ' + later.length + ' later in the series) ' : '') + (reason || '(no reason given)')]]);
+    // Google reports the dropped occurrences on the next sync; mark them now so the page is right at once.
+    db_withLock(function () { [ev].concat(later).forEach(function (e) { db_update('Events', e.event_id, { status: 'cancelled' }, access.email); }); });
+    later.forEach(function (e) {
+      ids[e.event_id] = true;
+      db_where('Events', function (c) { return c.parent_event_id === e.event_id; }).forEach(function (c) { ids[c.event_id] = true; });
+    });
+    mine = db_all('CheckinPosts').filter(function (p) { return ids[p.event_id]; });
 
     var started = Date.now();
     try {
@@ -226,7 +262,7 @@ function api_eventCancel(sessionId, eventId, input) {
         if (!channel) throw new Error('no channel');
         discord_post(channel, eventCancellation({
           title: ev.title, when: formatWhen(eventTiming(ev, TEAM_TZ), TEAM_TZ), location: ev.location, reason: reason,
-          role: ev.calendar_role, mention: input.mention === true, hadCheckin: open.length > 0
+          role: ev.calendar_role, mention: input.mention === true, hadCheckin: open.length > 0, series: series ? later.length + 1 : 0
         }));
         out.posted = true;
       } catch (e) {
@@ -273,6 +309,10 @@ function api_calendar(sessionId) {
     var byId = {};
     people.forEach(function (p) { byId[p.person_id] = p; });
     var viewer = sgn_viewer_(access, byId, targets, now);
+    // "Who's it for": students see their events, guardians parent events and their students' events.
+    var forViewer = { staff: viewer.staff || isManager(access) || hasRole(access, 'mentor'), person: byId[access.person_id],
+      guardian: (access.householdIds || []).length > 0, kids: targets.filter(function (p) { return p.type === 'student'; }) };
+    rows = rows.filter(function (e) { return eventForVisible(e.audience, forViewer); });
     var hhNames = {};
     db_all('Households').forEach(function (h) {
       var g = people.filter(function (p) { return p.person_id === h.primary_guardian_id; })[0];
@@ -297,10 +337,11 @@ function api_calendar(sessionId) {
       var mine = (att[e.event_id] || []).filter(function (a) { return targetIds[a.person_id]; });
       return {
         event_id: e.event_id, calendar_role: e.calendar_role, title: e.title, location: e.location, description: e.description,
-        link: e.gcal_link, type: e.meeting_type, status: e.status, start: t.start.toISOString(), end: t.end.toISOString(), date: t.date,
+        link: e.gcal_link, type: e.meeting_type, status: e.status, series: !!seriesIdOf(e.gcal_event_id), start: t.start.toISOString(), end: t.end.toISOString(), date: t.date,
         hours: e.hours, required: e.required === true || String(e.required).toUpperCase() === 'TRUE',
         takes_attendance: takesAttendance(e), rsvp_open: open,
-        rsvps: takesAttendance(e) ? targets.map(function (p) {
+        audience: eventForLabel(e.audience),
+        rsvps: takesAttendance(e) ? targets.filter(function (p) { return eventForOnRoster(e.audience, p); }).map(function (p) {
           var a = mine.filter(function (x) { return x.person_id === p.person_id; })[0];
           return { person_id: p.person_id, name: mem_name_(p).trim(), rsvp: a ? a.rsvp : 'no_response' };
         }) : [],
@@ -315,7 +356,7 @@ function api_calendar(sessionId) {
       return o;
     }).sort(function (a, b) { return a.start.localeCompare(b.start); });
     return { events: out, canRsvp: targets.length > 0, isFamily: (access.householdIds || []).length > 0, canAddSlots: viewer.staff, driverUntil: viewer.driverUntil, canConfirm: viewer.manager,
-      audiences: isManager(access) ? cal_audiences_() : [] };
+      audiences: isManager(access) ? cal_audiences_() : [], subteams: isManager(access) ? cal_subteams_() : [] };
   });
 }
 

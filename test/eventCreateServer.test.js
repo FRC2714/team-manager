@@ -35,12 +35,12 @@ test('only managers and admins can create events, and they see the audiences tha
   assert.strictEqual(e.call(MENTOR, 'api_eventCreate', { audience: 'team' }).error, 'FORBIDDEN');
   assert.deepStrictEqual(e.ok(MENTOR, 'api_calendar').audiences, []);
   assert.deepStrictEqual(e.ok(MGR, 'api_calendar').audiences.map((a) => a.key), ['team', 'mentors']);
-  assert.match(e.call(MGR, 'api_eventCreate', { audience: 'info', title: 'Closed', date: '2026-12-21', allDay: true }).error, /No calendar is picked/);
+  assert.match(e.call(MGR, 'api_eventCreate', { audience: 'info', who: ['parents'], title: 'Closed', date: '2026-12-21', allDay: true }).error, /No calendar is picked/);
 });
 
 test('a team event lands on the team calendar, shows up right away, and is announced', () => {
   const e = setup();
-  const r = e.ok(MGR, 'api_eventCreate', { audience: 'team', title: 'Build day', date: '2026-12-19', start: '09:00', end: '17:00', location: 'Shop', meals: true, announce: true, mention: true });
+  const r = e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['students', 'mentors'], title: 'Build day', date: '2026-12-19', start: '09:00', end: '17:00', location: 'Shop', meals: true, announce: true, mention: true });
   assert.ok(r.posted && !r.warning);
   assert.strictEqual(e.cals['team@cal'][0].summary, 'Build day [MEALS]');
   assert.strictEqual(e.cals['team@cal'][0].extendedProperties.private.team_manager_created_by, MGR);
@@ -66,7 +66,7 @@ test('mentor events go to the mentor calendar and channel; no announcement unles
 
 test('bad input comes back as field errors and nothing is created', () => {
   const e = setup();
-  const r = e.ok(MGR, 'api_eventCreate', { audience: 'team', title: '', date: '2026-12-01', start: '18:00', end: '17:00' });
+  const r = e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['students', 'mentors'], title: '', date: '2026-12-01', start: '18:00', end: '17:00' });
   assert.deepStrictEqual(Object.keys(r.errors).sort(), ['date', 'end', 'title']);
   assert.strictEqual(e.cals['team@cal'].length, 0);
 });
@@ -80,7 +80,7 @@ function withRemove(e) {
 
 test('a manager cancels an event: gone from Google, cancelled in the app, notice posted', () => {
   const e = withRemove(setup());
-  e.ok(MGR, 'api_eventCreate', { audience: 'team', title: 'Build day', date: '2026-12-19', start: '09:00', end: '17:00', location: 'Shop' });
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['students', 'mentors'], title: 'Build day', date: '2026-12-19', start: '09:00', end: '17:00', location: 'Shop' });
   const ev = e.rows('Events').find((x) => x.title === 'Build day');
   assert.strictEqual(e.call(MENTOR, 'api_eventCancel', ev.event_id, {}).error, 'FORBIDDEN');
   const r = e.ok(MGR, 'api_eventCancel', ev.event_id, { reason: 'Shop is closed for the storm.', announce: true, mention: true });
@@ -97,7 +97,7 @@ test('a manager cancels an event: gone from Google, cancelled in the app, notice
 
 test('cancelling without a notice posts nothing; an open check-in post is struck through', () => {
   const e = withRemove(setup());
-  e.ok(MGR, 'api_eventCreate', { audience: 'team', title: 'Meeting', date: '2026-12-15', start: '18:00', end: '21:00' });
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['students', 'mentors'], title: 'Meeting', date: '2026-12-15', start: '18:00', end: '21:00' });
   const ev = e.rows('Events').find((x) => x.title === 'Meeting');
   e.seed('CheckinPosts', [{ event_id: ev.event_id, channel_id: 'C-ANN', message_id: 'm1', status: 'open' }]);
   const r = e.ok(MGR, 'api_eventCancel', ev.event_id, {});
@@ -109,9 +109,50 @@ test('cancelling without a notice posts nothing; an open check-in post is struck
 
 test('events whose attendance is closed, or that are over, cannot be cancelled', () => {
   const e = withRemove(setup());
-  e.ok(MGR, 'api_eventCreate', { audience: 'team', title: 'Done', date: '2026-12-15', start: '08:00', end: '09:00' });
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['students', 'mentors'], title: 'Done', date: '2026-12-15', start: '08:00', end: '09:00' });
   const ev = e.rows('Events').find((x) => x.title === 'Done');
   e.seed('CheckinPosts', [{ event_id: ev.event_id, channel_id: 'C-ANN', message_id: 'm1', status: 'closed' }]);
   assert.match(e.call(MGR, 'api_eventCancel', ev.event_id, {}).error, /already closed/);
   assert.deepStrictEqual(e.removed, []);
+});
+
+test("who it's for: groups added as guests without emails, kept on the event, and stored on the row", () => {
+  const e = withRemove(setup());
+  e.seed('_config', [['subteams', 'Business, Programming'], ['group_students', 'students@t.com'], ['group_parents', 'parents@t.com'], ['group_mentors', 'mentors@t.com'], ['group_subteams', '{"Business":"business@t.com"}']].map(([key, value]) => ({ key, value })));
+  let opts;
+  const ins = e.g.Calendar.Events.insert;
+  e.g.Calendar.Events.insert = (ev, calId, o) => { opts = o; return ins(ev, calId); };
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['parents', 'sub:Business'], title: 'Sponsor night', date: '2026-12-18', start: '18:00', end: '20:00' });
+  const g = e.cals['team@cal'][0];
+  assert.deepStrictEqual(g.attendees.map((a) => a.email), ['parents@t.com', 'business@t.com']);
+  assert.strictEqual(opts.sendUpdates, 'none');
+  assert.strictEqual(g.extendedProperties.private.team_manager_for, 'parents,sub:Business');
+  assert.strictEqual(e.rows('Events')[0].audience, 'parents,sub:Business');
+  assert.match(e.ok(MGR, 'api_eventCreate', { audience: 'team', who: [], title: 'X', date: '2026-12-18', start: '18:00', end: '20:00' }).errors.who, /at least one/);
+  assert.match(e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['sub:Robots'], title: 'X', date: '2026-12-18', start: '18:00', end: '20:00' }).errors.who, /Unknown subteam/);
+});
+
+test('repeating event goes to Google with a weekly rule and the announcement says how it repeats', () => {
+  const e = setup();
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['students', 'mentors'], title: 'Build meeting', date: '2026-12-15', start: '18:00', end: '21:00', repeat: 'weekly', repeatDays: ['TU', 'TH'], repeatUntil: '2027-03-31', announce: true });
+  assert.deepStrictEqual(e.cals['team@cal'][0].recurrence, ['RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270401T050000Z']);
+  assert.match(e.discord.posts[0].embeds[0].description, /\*\*Repeats:\*\* Every Tuesday and Thursday until Mar 31/);
+});
+
+test('cancel this and every later one in a series: ends the series in Google and cancels later rows', () => {
+  const e = withRemove(setup());
+  const snap = (d) => JSON.stringify({ title: 'Build', start: d + 'T00:00:00.000Z', end: d + 'T03:00:00.000Z' });
+  e.cals['team@cal'].push({ id: 's1', status: 'confirmed', summary: 'Build', start: { dateTime: '2026-12-16T00:00:00.000Z' }, end: { dateTime: '2026-12-16T03:00:00.000Z' }, recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20270301T060000Z'] });
+  e.seed('Events', ['2026-12-16', '2026-12-23', '2026-12-30', '2027-01-06'].map((d) => ({ calendar_role: 'team_meeting', gcal_event_id: 's1_' + d.replace(/-/g, '') + 'T000000Z', title: 'Build', status: 'active', meeting_type: 'hourly', last_synced_snapshot: snap(d) })));
+  let patched;
+  e.g.Calendar.Events.get = (calId, id) => e.cals[calId].find((x) => x.id === id);
+  e.g.Calendar.Events.patch = (res, calId, id) => { patched = { res, id }; };
+  e.g.Calendar.Events.remove = () => { throw new Error('Not Found 404'); }; // the occurrence is already gone once the series ends
+  const rows = e.rows('Events');
+  const r = e.ok(MGR, 'api_eventCancel', rows[1].event_id, { following: true, announce: true });
+  assert.ok(r.posted);
+  assert.strictEqual(patched.id, 's1');
+  assert.deepStrictEqual(patched.res.recurrence, ['RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261222T235959Z']);
+  assert.deepStrictEqual(e.rows('Events').filter((x) => /^s1_/.test(x.gcal_event_id)).map((x) => x.status), ['active', 'cancelled', 'cancelled', 'cancelled']);
+  assert.match(e.discord.posts[0].embeds[0].description, /Every later one in this series is cancelled too \(3 in all\)/);
 });

@@ -79,7 +79,8 @@
     return promise.then(function () { if (doneMsg) toast(doneMsg); return refresh(); }).catch(toastError);
   }
 
-  // A modal dialog. o: {title, text, html, ok, danger, wide, closeOnly, fields: [{name, label, type, value, options, required, hint, placeholder}]}
+  // A modal dialog. o: {title, text, html, ok, close, danger, wide, closeOnly, fields: [{name, label, type, value, options, required, hint, placeholder}]}
+  // type 'checks': a row of checkboxes from options [[value, label]]; value and the result are arrays of the ticked values.
   // Resolves with {name: value} when submitted, or null when closed.
   function uiDialog(o) {
     return new Promise(function (resolve) {
@@ -94,7 +95,11 @@
         ev.preventDefault();
         if (o.closeOnly) return;
         var els = ev.target.elements, out = {};
-        Array.prototype.forEach.call(els, function (el) { if (el.name) out[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim(); });
+        Array.prototype.forEach.call(els, function (el) {
+          if (!el.name) return;
+          if (el.dataset.multi) { out[el.name] = out[el.name] || []; if (el.checked) out[el.name].push(el.value); return; }
+          out[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim();
+        });
         var missing = (o.fields || []).filter(function (f) { return f.required && !out[f.name]; })[0];
         if (missing) return els[missing.name].focus(); // only spaces typed
         result = out;
@@ -129,6 +134,9 @@
   function uiField(f) {
     var attrs = ' name="' + esc(f.name) + '"' + (f.required ? ' required' : '') + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') +
       (f.min != null ? ' min="' + f.min + '"' : '') + (f.disabled ? ' disabled' : '');
+    if (f.type === 'checks') return '<fieldset class="field checks"><legend>' + esc(f.label) + '</legend><div>' + f.options.map(function (o) {
+      return '<label class="check"><input type="checkbox" data-multi="1" name="' + esc(f.name) + '" value="' + esc(o[0]) + '"' + ((f.value || []).indexOf(o[0]) >= 0 ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>';
+    }).join('') + '</div>' + (f.error ? '<span class="error" role="alert">' + esc(f.error) + '</span>' : '') + (f.hint ? '<small class="muted">' + esc(f.hint) + '</small>' : '') + '</fieldset>';
     if (f.type === 'checkbox') return '<label class="check"><input type="checkbox"' + attrs + (f.value ? ' checked' : '') + '><span>' + esc(f.label) + (f.hint ? '<small>' + esc(f.hint) + '</small>' : '') + '</span></label>';
     var input = f.type === 'select' ? '<select' + attrs + '>' + f.options.map(function (o) {
       return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(f.value == null ? '' : f.value) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
