@@ -114,6 +114,7 @@ var CFG_DEFAULTS = [
   ['group_mentors', 'mentors@team2714.com'],
   ['group_alumni', 'alumni@team2714.com'],
   ['group_alumniparents', 'alumniparents@team2714.com'],
+  ['group_leads', ''], // optional Google Group of captains and subteam leads, added as a guest on Student leaders events
   ['group_subteams', '{"Business":"business@team2714.com"}'],
   ['workspace_domain', 'team2714.com'],
   ['workspace_student_ou', '/']

@@ -169,3 +169,20 @@ test('the calendar loads later events on request, up to the sync horizon', () =>
   assert.ok(has(more));
   assert.strictEqual(e.ok(MGR, 'api_calendar', 5000).days, 400);
 });
+
+test('student leaders: only students with the student_lead role are on the roster and see the event', () => {
+  const e = setup();
+  e.seed('People', [
+    { person_id: 'P-0020', type: 'student', first: 'Cap', last: 'Tain', status: 'active', team_email: 'cap@team2714.com' },
+    { person_id: 'P-0021', type: 'student', first: 'Reg', last: 'Ular', status: 'active', team_email: 'reg@team2714.com' }
+  ]);
+  e.seed('Roles', [{ email: 'cap@team2714.com', person_id: 'P-0020', roles: 'student, student_lead' }, { email: 'reg@team2714.com', person_id: 'P-0021', roles: 'student' }]);
+  ['cap@team2714.com', 'reg@team2714.com'].forEach(e.signIn);
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['leads', 'mentors'], title: 'Leads meeting', date: '2026-12-17', start: '18:00', end: '19:00' });
+  assert.deepStrictEqual(e.cals['team@cal'][0].attendees, undefined, 'no group_leads set, so no guest');
+  const capView = e.ok('cap@team2714.com', 'api_calendar').events.find((x) => x.title === 'Leads meeting');
+  assert.ok(capView && capView.rsvps.length === 1 && capView.audience === 'Student leaders, Mentors');
+  assert.ok(!e.ok('reg@team2714.com', 'api_calendar').events.some((x) => x.title === 'Leads meeting'));
+  const ev = e.rows('Events').find((x) => x.title === 'Leads meeting');
+  assert.strictEqual(e.g.att_roster_(ev).map((p) => p.person_id).sort().join(','), 'P-0010,P-0011,P-0020');
+});

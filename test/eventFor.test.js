@@ -16,6 +16,9 @@ test('roster and attendance follow the audience; blank keeps the old default', (
   assert.ok(D.eventForOnRoster('students', stu()) && !D.eventForOnRoster('students', men));
   assert.ok(D.eventForOnRoster('sub:Business', stu('Business')) && !D.eventForOnRoster('sub:Business', stu('Design')));
   assert.ok(!D.eventForOnRoster('parents', stu()) && !D.eventForOnRoster('parents', men));
+  assert.ok(D.eventForOnRoster('leads', { ...stu('X'), isLead: true }) && !D.eventForOnRoster('leads', stu('X')) && !D.eventForOnRoster('leads', men));
+  assert.ok(D.eventForTakesAttendance('leads'));
+  assert.strictEqual(D.eventForLabel('leads,mentors'), 'Student leaders, Mentors');
   assert.ok(!D.eventForTakesAttendance('parents') && D.eventForTakesAttendance('parents,mentors') && D.eventForTakesAttendance(''));
   assert.ok(!D.takesAttendance({ calendar_role: 'team_meeting', status: 'active', meeting_type: 'hourly', audience: 'parents' }));
 });
