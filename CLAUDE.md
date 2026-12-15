@@ -154,7 +154,7 @@ Conventions:
 
 Some steps are for Greg (needs super admin or a human sign-in). Mark them done in `docs/setup.md`.
 
-1. [Greg] Create the private GitHub repo under the team's GitHub org, e.g. `gh repo create <org>/team-manager --private`. Made public 2026-12-15 so other teams can learn from it. Because it is public: no secrets, no real names, emails or phone numbers of members or families, and no sheet, Drive or calendar IDs in the repo; sample data stays made up.
+1. [Greg] Create the private GitHub repo under the team's GitHub org, e.g. `gh repo create <org>/team-manager --private`. Made public 2026-12-15 so other teams can learn from it, then deleted and recreated the same day with cleaned history (issues copied, old pull requests gone). Because it is public: no secrets, no real names, emails or phone numbers of members or families, and no sheet, Drive or calendar IDs in the repo; sample data stays made up.
 2. [Greg] In Google Admin as super admin: create a custom admin role "Team Manager Automation" with Users (read, create, update, rename) and Groups (all) privileges only; assign it to manager@. Turn on 2-Step Verification for manager@ and store backup codes where the 4 managers can reach them.
 3. [manager@] Turn on the Apps Script API at https://script.google.com/home/usersettings.
 4. [manager@] Create the Shared Drive "Team Manager"; add the 4 managers as Managers.
