@@ -65,3 +65,33 @@ test('eventCancellation: struck-through details, reason, optional ping', () => {
   assert.match(m.embeds[0].description, /^~~\*\*When:\*\* Sat Dec 19, 9:00 am to 5:00 pm~~\n~~\*\*Where:\*\* Shop~~\n\nSnow day\n\nThe check-in post/);
   assert.match(D.eventCancellation({ title: 'X', when: 'w', mention: true }).content, /^@everyone /);
 });
+
+test('repeating events: weekly or every other week on chosen days until a last date', () => {
+  // Tue Dec 15 2026, 6 to 9 pm. Last day Mar 31 2027 ends at midnight Chicago (CDT by then) = 05:00 UTC Apr 1.
+  const r = D.buildCalendarEvent({ ...base, repeat: 'weekly', repeatDays: ['TH', 'TU'], repeatUntil: '2027-03-31' }, TODAY, TZ);
+  assert.deepStrictEqual(r.resource.recurrence, ['RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270401T050000Z']);
+  const def = D.buildCalendarEvent({ ...base, repeat: 'biweekly', repeatUntil: '2027-01-31' }, TODAY, TZ);
+  assert.deepStrictEqual(def.resource.recurrence, ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;UNTIL=20270201T060000Z'], 'defaults to the first date\'s weekday');
+  const allDay = D.buildCalendarEvent({ audience: 'info', title: 'Open shop', date: '2026-12-19', allDay: true, repeat: 'weekly', repeatUntil: '2027-02-27' }, TODAY, TZ);
+  assert.deepStrictEqual(allDay.resource.recurrence, ['RRULE:FREQ=WEEKLY;BYDAY=SA;UNTIL=20270227']);
+  assert.strictEqual(D.buildCalendarEvent(base, TODAY, TZ).resource.recurrence, undefined);
+});
+
+test('repeat input errors', () => {
+  const e = (i) => D.buildCalendarEvent({ ...base, ...i }, TODAY, TZ).errors || {};
+  assert.ok(e({ repeat: 'daily', repeatUntil: '2027-01-01' }).repeat);
+  assert.ok(e({ repeat: 'weekly' }).repeatUntil);
+  assert.ok(e({ repeat: 'weekly', repeatUntil: '2026-12-15' }).repeatUntil);
+  assert.ok(e({ repeat: 'weekly', repeatUntil: '2028-01-15' }).repeatUntil);
+  assert.ok(e({ allDay: true, endDate: '2026-12-17', repeat: 'weekly', repeatUntil: '2027-01-30' }).repeat);
+});
+
+test('series ids and ending a series before an occurrence', () => {
+  assert.strictEqual(D.seriesIdOf('abc123_20261215T000000Z'), 'abc123');
+  assert.strictEqual(D.seriesIdOf('abc123_20261219'), 'abc123');
+  assert.strictEqual(D.seriesIdOf('abc123_20261219#2026-12-19'), 'abc123');
+  assert.strictEqual(D.seriesIdOf('abc123'), '');
+  const rec = ['EXDATE;TZID=America/Chicago:20261222T180000', 'RRULE:FREQ=WEEKLY;BYDAY=TU,TH;COUNT=20'];
+  assert.deepStrictEqual(D.endSeriesBefore(rec, { startIso: '2027-01-05T00:00:00.000Z' }), ['EXDATE;TZID=America/Chicago:20261222T180000', 'RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270104T235959Z']);
+  assert.deepStrictEqual(D.endSeriesBefore(['RRULE:FREQ=WEEKLY;BYDAY=SA;UNTIL=20270227'], { allDay: true, startYmd: '2027-01-09' }), ['RRULE:FREQ=WEEKLY;BYDAY=SA;UNTIL=20270108']);
+});

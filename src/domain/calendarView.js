@@ -19,9 +19,10 @@ function eventTiming(row, tz) {
   return { type: row.meeting_type, date: '', start: new Date(snap.start), end: new Date(snap.end) };
 }
 
-// Events that take attendance: Team Meetings, not cancelled, not a multi-day parent.
+// Events that take attendance: Team Meetings, not cancelled, not a multi-day parent, and for students or
+// mentors (a parents-only event takes none).
 function takesAttendance(row) {
-  return row.calendar_role === 'team_meeting' && row.status !== 'cancelled' && row.meeting_type !== 'multi_day';
+  return row.calendar_role === 'team_meeting' && row.status !== 'cancelled' && row.meeting_type !== 'multi_day' && eventForTakesAttendance(row.audience);
 }
 
 // RSVP is open until the check-in cutoff, and closed once attendance was finalized.

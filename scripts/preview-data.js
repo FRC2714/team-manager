@@ -26,14 +26,14 @@
     var day = o.days != null;
     var team = !o.role;
     return { event_id: id, calendar_role: o.role || 'team_meeting', title: title, location: o.where === undefined ? 'Shop' : o.where, description: o.desc || '', link: 'https://calendar.google.com/', type: 'hourly', status: o.status || 'active',
-      start: at(n, day ? 0 : h1), end: at(day ? n + o.days : n, day ? 0 : h2), date: day ? ymd(n) : '', hours: 3, required: !o.optional, takes_attendance: team && !o.parent, rsvp_open: n >= 0,
+      start: at(n, day ? 0 : h1), end: at(day ? n + o.days : n, day ? 0 : h2), date: day ? ymd(n) : '', hours: 3, required: !o.optional, takes_attendance: team && !o.parent, rsvp_open: n >= 0, series: !!o.series, audience: o.audience || '',
       rsvps: team && !o.parent ? mine.map(function (p, i) { return { person_id: p, name: nameOf(p), rsvp: i + n === 0 ? 'attending' : 'no_response' }; }) : [], meal: o.meal || null };
   }
   var comp = ev('E-0109', 26, 0, 0, 'Scrimmage weekend', { days: 2, where: 'Greenville ISD fieldhouse', parent: true });
   comp.days = [ev('E-0110', 26, 0, 0, 'Scrimmage weekend', { days: 1 }), ev('E-0111', 27, 0, 0, 'Scrimmage weekend', { days: 1 })];
   var events = [
     ev('E-0100', -3, 18, 21, 'Build meeting'),
-    ev('E-0101', 0, 18, 21, 'Build meeting', { desc: 'Drivetrain assembly and swerve testing.\nBring safety glasses.' }),
+    ev('E-0101', 0, 18, 21, 'Build meeting', { desc: 'Drivetrain assembly and swerve testing.\nBring safety glasses.', series: true, audience: 'Students, Mentors' }),
     ev('E-0102', 2, 18, 21, 'Build meeting and team dinner', { meal: { slot_id: 'S-0001', headcount: 18, note: '2 dietary needs, see lead mentor', provider: '', mine: false } }),
     ev('E-0103', 3, 16, 18, 'Library robot demo', { optional: true, where: 'Public library' }),
     ev('E-0104', 4, 19, 20, 'Parent night', { status: 'cancelled' }),
@@ -117,7 +117,7 @@
         todos: manager ? [T('Attendance posts that failed to close', 1, '#attendance', 'bad'), T('Purchase requests to approve', 3, '#purchases', 'warn'), T('Fab jobs to review', 1, '#fab', 'warn'), T('Machines down', 1, '#fab/machines', 'bad'), T('Account changes to approve', 3, '#provisioning', 'info')] : ROLE === 'student' ? [T('Parts of yours sent back', 1, '#fab', 'bad')] : [] };
     },
     api_calendar: function () { return { events: events, canRsvp: true, isFamily: ROLE === 'parent', canAddSlots: staff, canConfirm: manager, driverUntil: ROLE === 'parent' || staff ? ymd(200) : '',
-      audiences: manager ? [{ key: 'team', label: 'Whole team (attendance is taken)' }, { key: 'info', label: 'Whole team, for information only' }, { key: 'mentors', label: 'Mentors only' }] : [] }; },
+      subteams: manager ? ['Design', 'Programming', 'Business'] : [], audiences: manager ? [{ key: 'team', label: 'Whole team (attendance is taken)' }, { key: 'info', label: 'Whole team, for information only' }, { key: 'mentors', label: 'Mentors only' }] : [] }; },
     api_eventCreate: function (v) {
       if (!v.title) return { errors: { title: 'Give the event a title.' } };
       var role = { team: 'team_meeting', info: 'informational', mentors: 'mentor' }[v.audience];

@@ -5,7 +5,7 @@
   var cal = { byId: {}, view: 'list', role: 'all', month: '', events: [] };
   function calIndex(events) { events.forEach(function (e) { cal.byId[e.event_id] = e; calIndex(e.days || []); }); }
   // What this person may do on events. The home page calls this too, since it shows the same event cards.
-  function calAllow(d) { state.calIsFamily = d.isFamily; cal.canAddSlots = d.canAddSlots; cal.canConfirm = d.canConfirm; cal.driverUntil = d.driverUntil; if (d.audiences) cal.audiences = d.audiences; }
+  function calAllow(d) { state.calIsFamily = d.isFamily; cal.canAddSlots = d.canAddSlots; cal.canConfirm = d.canConfirm; cal.driverUntil = d.driverUntil; if (d.audiences) cal.audiences = d.audiences; if (d.subteams) cal.subteams = d.subteams; }
   function calFmt(iso, o) { return new Date(iso).toLocaleString('en-US', Object.assign({}, CAL_TZ, o)); }
   // All-day events end at midnight after the last day, so step back an hour to land on it.
   function calLastDay(e) { return e.date ? new Date(new Date(e.end).getTime() - 3600000).toISOString() : e.end; }
@@ -89,10 +89,12 @@
     uiEdit({ title: 'Cancel this event?', ok: 'Cancel the event', close: 'Keep it', danger: true,
       text: e.title + ', ' + calWhen(e) + '. It is removed from the Google Calendar for everyone' + (e.takes_attendance ? ', no attendance is taken, and any check-in post in Discord is struck through' : '') + '. This cannot be undone here.',
       fields: [
+        e.series ? { name: 'scope', label: 'Which ones?', type: 'select', options: [['one', 'Only this one'], ['following', 'This one and every later one']], value: 'one' } : null,
         { name: 'reason', label: 'Reason (optional, shown in Discord)', type: 'textarea', placeholder: 'The shop is closed for the storm.' },
         { name: 'announce', label: 'Post the cancellation in Discord', type: 'checkbox', value: true, hint: 'Posts to ' + (team ? '#announcements' : '#mentors') + '.' },
         { name: 'mention', label: 'Ping @everyone in the post', type: 'checkbox' }
-      ] }, function (v) {
+      ].filter(Boolean) }, function (v) {
+      v.following = v.scope === 'following';
       return api('api_eventCancel', eventId, v).then(function (r) {
         if (r && r.warning) setTimeout(function () { toast(r.warning); }, 2500);
         return r;
@@ -104,7 +106,8 @@
   }
   function calTags(e) {
     return (e.status === 'cancelled' ? uiPill('Cancelled', 'bad') : e.takes_attendance && e.required ? uiPill('Required', 'hot') : e.takes_attendance ? uiPill('Optional') : '') +
-      (e.calendar_role !== 'team_meeting' ? uiPill(CAL_LABELS[e.calendar_role] || '', e.calendar_role === 'mentor' ? 'plum' : '') : '');
+      (e.calendar_role !== 'team_meeting' ? uiPill(CAL_LABELS[e.calendar_role] || '', e.calendar_role === 'mentor' ? 'plum' : '') : '') +
+      (e.audience && e.calendar_role !== 'mentor' ? uiPill('For ' + e.audience, 'info') : '') + (e.series ? uiPill('Repeats') : '');
   }
   function calEventHtml(e) {
     var multi = e.date && ymdTeam(e.start) !== ymdTeam(calLastDay(e));
@@ -186,13 +189,20 @@
     uiEdit({ title: 'New event', ok: 'Add event', wide: true,
       text: 'It goes on the Google Calendar for that audience. Team events get the usual check-in post in Discord before they start.',
       fields: [
-        { name: 'audience', label: 'Who is it for?', type: 'select', options: aud.map(function (a) { return [a.key, a.label]; }), value: aud[0].key },
+        { name: 'audience', label: 'Which calendar?', type: 'select', options: aud.map(function (a) { return [a.key, a.label]; }), value: aud[0].key },
+        { name: 'who', label: 'Who is it for?', type: 'checks', value: ['students', 'mentors'],
+          options: [['students', 'Students'], ['mentors', 'Mentors'], ['parents', 'Parents']].concat((cal.subteams || []).map(function (t) { return ['sub:' + t, t]; })),
+          hint: 'Those groups get it on their Google Calendars (no invite emails) and see it here. Attendance counts only the students and mentors it is for. Mentor-only events are always just for mentors.' },
         { name: 'title', label: 'Title', required: true, placeholder: 'Build meeting' },
         { name: 'date', label: 'Date', type: 'date', required: true, value: ymdTeam(Date.now()) },
         { name: 'start', label: 'Start time', type: 'time', value: '18:00' },
         { name: 'end', label: 'End time', type: 'time', value: '21:00' },
         { name: 'allDay', label: 'All day', type: 'checkbox', hint: 'No start or end time. Use Last day for events that span several days.' },
         { name: 'endDate', label: 'Last day (all-day events only, optional)', type: 'date' },
+        { name: 'repeat', label: 'Repeats', type: 'select', options: [['', 'Does not repeat'], ['weekly', 'Every week'], ['biweekly', 'Every other week']], value: '' },
+        { name: 'repeatDays', label: 'On these days (repeating events)', type: 'checks', value: [],
+          options: [['MO', 'Mon'], ['TU', 'Tue'], ['WE', 'Wed'], ['TH', 'Thu'], ['FR', 'Fri'], ['SA', 'Sat'], ['SU', 'Sun']], hint: 'Leave blank for the same weekday as the date.' },
+        { name: 'repeatUntil', label: 'Until (repeating events)', type: 'date', hint: 'Each meeting is its own event, with its own RSVPs and check-in post.' },
         { name: 'location', label: 'Location (optional)', placeholder: 'REV Robotics, 2941 Commodore Dr #110, Carrollton' },
         { name: 'description', label: 'Details (optional)', type: 'textarea' },
         { name: 'optional', label: 'Attendance is optional', type: 'checkbox', hint: 'Whole-team events are required unless you tick this.' },
