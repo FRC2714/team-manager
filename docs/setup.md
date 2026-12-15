@@ -45,7 +45,7 @@ Pasted by a human:
 - **Published (In production) 2026-12-13**, so any Google account, including personal Gmail, can use the redirect sign-in. No Google review was needed: no logo and only the `openid email` scopes. Adding a logo or more scopes later would require verification. The test user list no longer matters.
 - Branding: homepage https://www.team2714.com, privacy policy https://frc2714.github.io/privacy/ (public repo FRC2714/privacy, GitHub Pages; source text in docs/privacy-policy.html). Authorized domains: team2714.com, frc2714.github.io. Moving the policy to team2714.com/privacy is tracked in an issue; update the Branding page when it moves.
 - First admin: run `setupBootstrapAdmin` (server/setup.gs) from the editor as manager@. It adds manager@ to the Roles tab as manager and admin. Done 2026-12-13.
-- Everyone else gets roles on the web app's **Team access** page (managers and admins). Only admins can give or take away admin, and the last admin cannot be removed. Each change is logged to RoleChanges and Audit. Managers added 2026-12-13 (manager, admin): the four managers. Managers without a team account sign in through the Google redirect.
+- Everyone else gets roles on the web app's **Team access** page (managers and admins). Only admins can give or take away admin, and the last admin cannot be removed. Each change is logged to RoleChanges and Audit. The four managers were added 2026-12-13 as manager and admin. Who they are is on the Team access page, not in this repo.
 
 ## Web app deployment
 
