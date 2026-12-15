@@ -15,10 +15,35 @@
           }).join('') + '</div></section>' +
           '<section class="card"><div class="card-head"><h2>Team settings</h2><label class="search" style="max-width:280px">' + icon('search') + '<input id="set-q" type="search" aria-label="Find a setting" placeholder="Find a setting"></label></div><p class="muted">Changes save when you leave a box.</p><div id="set-list">' + d.config.map(function (c) {
             return '<label class="setting"><span><strong>' + esc(words(c.key)) + '</strong><small>' + esc(c.key) + '</small></span><input data-key="' + esc(c.key) + '" value="' + esc(c.value) + '"><span class="muted" data-saved="' + esc(c.key) + '" aria-live="polite"></span></label>';
-          }).join('') + '</div></section>';
+          }).join('') + '</div></section>' +
+          '<section class="card" id="sys-card"><div class="card-head"><h2>System check</h2><button type="button" id="sys-load">Check now</button></div><p class="muted">Scheduled jobs, which secrets are set (names only) and each job\'s last run. Repair adds missing tabs, columns, settings and triggers; it is safe to run again and takes up to a few minutes.</p><div id="sys-body"></div></section>';
       });
     },
     mount: function () {
+      var sysWhen = function (iso) { return iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never'; };
+      var sysShow = function (d) {
+        var missing = d.triggers.filter(function (t) { return !t.installed; });
+        $('sys-body').innerHTML =
+          '<p>' + (missing.length ? uiPill(missing.length + ' trigger' + (missing.length > 1 ? 's' : '') + ' missing', 'bad') : uiPill('All triggers installed', 'ok')) + ' ' +
+          d.secrets.map(function (s) { return uiPill(s.key + (s.set ? ' set' : ' missing'), s.set ? 'ok' : 'bad'); }).join(' ') + '</p>' +
+          (d.blank.length ? '<p class="muted">Blank settings: ' + esc(d.blank.join(', ')) + '</p>' : '') +
+          '<table><thead><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>Last OK</th><th>Status</th></tr></thead><tbody>' +
+          d.triggers.map(function (t) {
+            var j = d.jobs.filter(function (x) { return x.job === t.name; })[0] || {};
+            return '<tr><td>' + esc(t.name) + (t.installed ? '' : ' ' + uiPill('not installed', 'bad')) + '</td><td>' + esc(t.every) + '</td><td>' + esc(sysWhen(j.last)) + '</td><td>' + esc(sysWhen(j.lastOk)) + '</td><td>' +
+              (j.status ? uiPill(words(j.status), j.status === 'failed' ? 'bad' : 'ok') : '') + (j.error ? '<br><small class="error">' + esc(j.error) + '</small>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table>' +
+          '<p><button type="button" id="sys-repair">Repair</button> <span class="muted" id="sys-msg" aria-live="polite"></span></p>';
+        $('sys-repair').onclick = function () {
+          var b = this; b.disabled = true; $('sys-msg').textContent = 'Repairing. This can take a few minutes…';
+          api('api_systemRepair').then(function (r) { sysShow(r); $('sys-msg').textContent = 'Done'; })
+            .catch(function (e) { b.disabled = false; $('sys-msg').textContent = ''; toastError(e); });
+        };
+      };
+      $('sys-load').onclick = function () {
+        var b = this; b.disabled = true; $('sys-body').innerHTML = '<p class="muted">Checking…</p>';
+        api('api_systemCheck').then(function (d) { b.disabled = false; sysShow(d); }).catch(function (e) { b.disabled = false; $('sys-body').innerHTML = ''; toastError(e); });
+      };
       document.querySelectorAll('select[data-role]').forEach(function (s) {
         s.onchange = function () {
           var mark = document.querySelector('[data-saved="cal-' + s.dataset.role + '"]');
