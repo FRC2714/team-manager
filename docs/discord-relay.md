@@ -24,7 +24,8 @@ every Discord call goes through a small Cloudflare Worker, the relay.
 ## Change or redeploy the code
 1. Edit `relay/worker.mjs`, run `npm test`, commit and push.
 2. Cloudflare dashboard (signed in as manager@) > Workers & Pages > team2714-discord-relay > Edit code.
-3. Replace all of `worker.js` with the file contents, click Deploy.
+3. Replace all of `worker.js` with the file contents, put the real `APP_ID` and `GUILD_ID` in (from the
+   Settings page: discord_app_id and discord_guild_id; they are kept out of this public repo), click Deploy.
    (The dashboard editor was set to no auto-close and no autocomplete so typed code comes through exactly.)
 
 ## If the relay is down

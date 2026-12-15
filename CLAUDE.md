@@ -379,7 +379,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | --- | --- |
 | season | 2027 |
 | timezone | America/Chicago |
-| discord_guild_id | (guild id) |
+| discord_guild_id | (real Discord ids are on the Settings page, kept out of this public repo) |
 | discord_app_id | (app id) |
 | discord_channel_announcements | (announcements channel id) |
 | discord_channel_mentors | (mentors channel id) |

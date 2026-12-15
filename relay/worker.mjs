@@ -9,8 +9,10 @@
 //
 // Paste this whole file into the Cloudflare dashboard editor (Workers > Create > Hello World > Edit code).
 
-export const APP_ID = '(app id)';     // 2714 Team Manager application (and bot user) id
-export const GUILD_ID = '(guild id)';    // BBQ Robotics
+export const APP_ID = 'YOUR_APP_ID';      // 2714 Team Manager application (and bot user) id
+export const GUILD_ID = 'YOUR_GUILD_ID';  // BBQ Robotics server id
+// The real ids are kept out of this public repo. Before pasting into Cloudflare, replace both with
+// discord_app_id and discord_guild_id from the web app's Settings page.
 const DISCORD = 'https://discord.com';
 
 // The first dot-separated part of a bot token is the bot's user id in base64.

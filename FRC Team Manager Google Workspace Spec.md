@@ -396,7 +396,7 @@ The script works with Discord as a bot through Discord's web API on a schedule. 
 
 | Config value | ID |
 | --- | --- |
-| Server (BBQ Robotics) | (guild id) |
+| Server (BBQ Robotics) | (real ids are on the Settings page, kept out of this public repo) |
 | App (client) ID | (app id) |
 | #announcements | (announcements channel id) |
 | #mentors | (mentors channel id) |
