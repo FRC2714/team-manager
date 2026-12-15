@@ -156,3 +156,16 @@ test('cancel this and every later one in a series: ends the series in Google and
   assert.deepStrictEqual(e.rows('Events').filter((x) => /^s1_/.test(x.gcal_event_id)).map((x) => x.status), ['active', 'cancelled', 'cancelled', 'cancelled']);
   assert.match(e.discord.posts[0].embeds[0].description, /Every later one in this series is cancelled too \(3 in all\)/);
 });
+
+test('the calendar loads later events on request, up to the sync horizon', () => {
+  const e = setup();
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['students', 'mentors'], title: 'Week 3 meeting', date: '2027-03-18', start: '18:00', end: '21:00' });
+  const has = (d) => d.events.some((x) => x.title === 'Week 3 meeting');
+  const def = e.ok(MGR, 'api_calendar');
+  assert.strictEqual(def.days, 60);
+  assert.ok(!has(def));
+  const more = e.ok(MGR, 'api_calendar', 120);
+  assert.strictEqual(more.days, 120);
+  assert.ok(has(more));
+  assert.strictEqual(e.ok(MGR, 'api_calendar', 5000).days, 400);
+});

@@ -116,7 +116,7 @@
         readiness: staff ? { total: 24, ready: ready, gaps: ITEMS.map(function (l, k) { return { label: l, count: students.filter(function (s) { return !s.items[k].ok; }).length }; }).sort(function (a, b) { return b.count - a.count; }) } : null,
         todos: manager ? [T('Attendance posts that failed to close', 1, '#attendance', 'bad'), T('Purchase requests to approve', 3, '#purchases', 'warn'), T('Fab jobs to review', 1, '#fab', 'warn'), T('Machines down', 1, '#fab/machines', 'bad'), T('Account changes to approve', 3, '#provisioning', 'info')] : ROLE === 'student' ? [T('Parts of yours sent back', 1, '#fab', 'bad')] : [] };
     },
-    api_calendar: function () { return { events: events, canRsvp: true, isFamily: ROLE === 'parent', canAddSlots: staff, canConfirm: manager, driverUntil: ROLE === 'parent' || staff ? ymd(200) : '',
+    api_calendar: function (days) { return { days: days || 60, events: events, canRsvp: true, isFamily: ROLE === 'parent', canAddSlots: staff, canConfirm: manager, driverUntil: ROLE === 'parent' || staff ? ymd(200) : '',
       subteams: manager ? ['Design', 'Programming', 'Business'] : [], audiences: manager ? [{ key: 'team', label: 'Whole team (attendance is taken)' }, { key: 'info', label: 'Whole team, for information only' }, { key: 'mentors', label: 'Mentors only' }] : [] }; },
     api_eventCreate: function (v) {
       if (!v.title) return { errors: { title: 'Give the event a title.' } };

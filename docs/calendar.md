@@ -31,13 +31,14 @@
 - Not allowed once attendance is closed for the event or after it ends. The Audit tab records who cancelled it and the reason.
 - For a repeating event, "Which ones?" offers Only this one, or This one and every later one. The second ends the series in Google Calendar the day before (or deletes it if this is the first meeting) and marks every later meeting cancelled; their open check-in posts are struck through, and the Discord notice says how many were cancelled.
 - No guest emails are sent when an event is cancelled.
+- "Post the cancellation in Discord" starts ticked only for events in the next 14 days, so clearing far-off meetings (say, repeats that land on competition days) does not fill #announcements.
 - To undo, add the event again (New event, or in Google Calendar).
 - manager@ needs "Make changes to events" on each calendar. If it only has view access, saving says so.
 - To edit or cancel an event, change it in Google Calendar; the sync picks it up and updates any Discord posts as usual.
 
 **Hours:** timed events credit their length (to the quarter hour). All-day and multi-day days credit `all_day_hours` from `_config`.
 
-**Calendar page (everyone):** the next 60 days plus a collapsed past week. Mentor-only events show only to mentors and managers.
+**Calendar page (everyone):** the next 60 days plus a collapsed past week. "Show later events" adds 60 days at a time, and stepping the month view ahead loads that month, up to 400 days out (as far as the sync keeps events). Mentor-only events show only to mentors and managers.
 - **RSVP:** students and mentors answer for themselves; parents answer for their active students. RSVP closes at the check-in cutoff (midnight after the event, or `cutoff_late_event_time` the next morning for events that end after midnight). Web and Discord answers merge: the most recent wins.
 - **Meals:** a family clicks "We will bring it". The page shows the headcount from RSVPs and, if anyone coming has allergies on file, only "N with dietary needs, see lead mentor". Allergy details are never shown. Managers can withdraw any family's signup.
 
