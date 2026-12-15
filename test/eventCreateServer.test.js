@@ -70,3 +70,48 @@ test('bad input comes back as field errors and nothing is created', () => {
   assert.deepStrictEqual(Object.keys(r.errors).sort(), ['date', 'end', 'title']);
   assert.strictEqual(e.cals['team@cal'].length, 0);
 });
+
+// Cancelling: the fake calendar marks the event cancelled, as Google does for a deleted event.
+function withRemove(e) {
+  e.removed = [];
+  e.g.Calendar.Events.remove = (calId, id) => { e.removed.push(id); const it = e.cals[calId].find((x) => x.id === id); if (!it) throw new Error('Not Found 404'); it.status = 'cancelled'; };
+  return e;
+}
+
+test('a manager cancels an event: gone from Google, cancelled in the app, notice posted', () => {
+  const e = withRemove(setup());
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', title: 'Build day', date: '2026-12-19', start: '09:00', end: '17:00', location: 'Shop' });
+  const ev = e.rows('Events').find((x) => x.title === 'Build day');
+  assert.strictEqual(e.call(MENTOR, 'api_eventCancel', ev.event_id, {}).error, 'FORBIDDEN');
+  const r = e.ok(MGR, 'api_eventCancel', ev.event_id, { reason: 'Shop is closed for the storm.', announce: true, mention: true });
+  assert.ok(r.posted && !r.warning);
+  assert.deepStrictEqual(e.removed, ['g1']);
+  assert.strictEqual(e.rows('Events').find((x) => x.event_id === ev.event_id).status, 'cancelled');
+  const post = e.discord.posts[0];
+  assert.match(post.content, /^@everyone \*\*Cancelled:\*\* Build day/);
+  assert.match(post.embeds[0].description, /~~\*\*When:\*\* Sat Dec 19[\s\S]*Shop is closed for the storm\./);
+  assert.deepStrictEqual(post.allowed_mentions, { parse: ['everyone'] });
+  assert.ok(e.rows('Audit').some((a) => a.field === 'cancelled' && /storm/.test(a.new)));
+  assert.match(e.call(MGR, 'api_eventCancel', ev.event_id, {}).error, /already cancelled/);
+});
+
+test('cancelling without a notice posts nothing; an open check-in post is struck through', () => {
+  const e = withRemove(setup());
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', title: 'Meeting', date: '2026-12-15', start: '18:00', end: '21:00' });
+  const ev = e.rows('Events').find((x) => x.title === 'Meeting');
+  e.seed('CheckinPosts', [{ event_id: ev.event_id, channel_id: 'C-ANN', message_id: 'm1', status: 'open' }]);
+  const r = e.ok(MGR, 'api_eventCancel', ev.event_id, {});
+  assert.ok(!r.posted);
+  assert.strictEqual(e.discord.posts.length, 0);
+  assert.match(e.discord.edits[0].content, /Cancelled:/);
+  assert.strictEqual(e.rows('CheckinPosts')[0].status, 'cancelled');
+});
+
+test('events whose attendance is closed, or that are over, cannot be cancelled', () => {
+  const e = withRemove(setup());
+  e.ok(MGR, 'api_eventCreate', { audience: 'team', title: 'Done', date: '2026-12-15', start: '08:00', end: '09:00' });
+  const ev = e.rows('Events').find((x) => x.title === 'Done');
+  e.seed('CheckinPosts', [{ event_id: ev.event_id, channel_id: 'C-ANN', message_id: 'm1', status: 'closed' }]);
+  assert.match(e.call(MGR, 'api_eventCancel', ev.event_id, {}).error, /already closed/);
+  assert.deepStrictEqual(e.removed, []);
+});

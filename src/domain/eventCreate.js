@@ -76,4 +76,29 @@ function eventAnnouncement(o) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { EVENT_AUDIENCES, eventAudience, buildCalendarEvent, eventAnnouncement };
+// Why an event cannot be cancelled from the web app, or '' if it can.
+// ev: Events row; end: its end Date; finalized: attendance already closed for it (or one of its days).
+function cancelBlock(ev, end, now, finalized) {
+  if (!ev) return 'That event is not on the calendar anymore.';
+  if (ev.status === 'cancelled') return 'That event is already cancelled.';
+  if (ev.meeting_type === 'multi_day_child') return 'Cancel the whole event, or change its dates in Google Calendar.';
+  if (finalized) return 'Attendance for this event is already closed, so it cannot be cancelled.';
+  if (end.getTime() < now.getTime()) return 'This event is over.';
+  return '';
+}
+
+// Discord notice that an event is cancelled. o: {title, when, location, reason, role, mention, hadCheckin}
+function eventCancellation(o) {
+  var lines = ['~~**When:** ' + o.when + '~~'];
+  if (o.location) lines.push('~~**Where:** ' + o.location + '~~');
+  var reason = String(o.reason || '').trim();
+  if (reason) lines.push('', reason.length > 1500 ? reason.slice(0, 1500) + '...' : reason);
+  if (o.hadCheckin) lines.push('', 'The check-in post for it is closed. No attendance is taken.');
+  return {
+    content: (o.mention ? '@everyone ' : '') + '**Cancelled:** ' + o.title,
+    embeds: [{ title: 'Cancelled: ' + o.title, description: lines.join('\n'), color: 0x9e9e9e }],
+    allowed_mentions: { parse: o.mention ? ['everyone'] : [] }
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { EVENT_AUDIENCES, eventAudience, buildCalendarEvent, eventAnnouncement, cancelBlock, eventCancellation };

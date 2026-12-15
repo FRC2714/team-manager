@@ -88,7 +88,7 @@
       d.setAttribute('aria-labelledby', 'dlg-title');
       d.innerHTML = '<form method="dialog"><header><h2 id="dlg-title">' + esc(o.title) + '</h2><button type="button" class="icon-btn" data-close aria-label="Close">' + icon('x') + '</button></header>' +
         '<div class="dlg-body">' + (o.problem ? '<p class="note bad" role="alert">' + esc(o.problem) + '</p>' : '') + (o.text ? '<p>' + esc(o.text) + '</p>' : '') + (o.html || '') + (o.fields || []).map(uiField).join('') + '</div>' +
-        (o.closeOnly ? '' : '<footer><button type="button" data-close>Cancel</button><button type="submit" class="' + (o.danger ? 'danger' : 'primary') + '">' + esc(o.ok || 'Save') + '</button></footer>') + '</form>';
+        (o.closeOnly ? '' : '<footer><button type="button" data-close>' + esc(o.close || 'Cancel') + '</button><button type="submit" class="' + (o.danger ? 'danger' : 'primary') + '">' + esc(o.ok || 'Save') + '</button></footer>') + '</form>';
       d.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { d.close(); }; });
       d.querySelector('form').onsubmit = function (ev) {
         ev.preventDefault();
