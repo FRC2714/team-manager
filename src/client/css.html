@@ -201,4 +201,18 @@
     .ecard { break-inside: avoid; page-break-after: always; max-width: none; border: 2px solid #000; border-radius: 0; margin: 0 !important; } .ecard:last-child { page-break-after: auto; }
     .ecard > header { background: none; color: #000; border-bottom: 2px solid #000; } .ecard h3, a.tel { color: #000; text-decoration: none; } .emed, .ewarn { background: none; border: 1px solid #000; }
   }
+  /* ---------- Inventory and pit (view-inventory.html) ---------- */
+  .inv-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } .inv-add .field:first-child { flex: 1 1 240px; } .inv-add .field:nth-child(2) { flex: 0 0 110px; }
+  #inv-paste > * + * { margin-top: 10px; } #inv-paste textarea { width: 100%; font-family: var(--mono, monospace); font-size: 14px; } #inv-paste h3 { font-size: 14px; margin-top: 12px; }
+  .inv-step { display: inline-flex; align-items: center; gap: 4px; flex: none; } .inv-step button { min-width: 44px; min-height: 44px; padding: 0 10px; font-size: 20px; } .inv-step .inv-qty { min-width: 56px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .inv-big { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; } .inv-big label { display: inline-flex; align-items: center; gap: 8px; } .inv-big input { width: 110px; }
+  .inv-edit { display: block; } .inv-edit .actions { margin-top: 10px; }
+  .pit-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; flex: 1 1 260px; } .pit-row > input, .pit-row > .field { flex: 1 1 160px; } .pit-report textarea { width: 100%; } .pit-report > * + * { margin-top: 10px; } .pit-match input { max-width: 160px; }
+  .bat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  .bat { flex-direction: column; align-items: flex-start; min-height: 64px; text-align: left; gap: 2px; border-width: 2px; } .bat strong { font-size: 16px; } .bat small { font-size: 12px; font-weight: 500; }
+  .bat.ok { background: var(--ok-bg); border-color: #86efac; color: var(--ok); } .bat.warn { background: var(--warn-bg); border-color: #fcd34d; color: var(--warn); } .bat.info { background: var(--info-bg); border-color: #93c5fd; color: var(--info); } .bat.bad { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad-dk); } .bat.retired { opacity: .55; text-decoration: line-through; }
+  .bat[aria-pressed=true] { outline: 3px solid var(--fg); outline-offset: 1px; }
+  .pit-bat { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); } .pit-bat > * + * { margin-top: 12px; } .pit-bat h3 { font-size: 17px; }
+  .pit-btns { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  @media (max-width: 640px) { .inv-row .actions { flex: 1 0 100%; } .pit-row > .big { flex: 1 0 100%; } }
 </style>
