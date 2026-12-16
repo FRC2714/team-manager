@@ -21,7 +21,16 @@
       '<section class="card">' + (d.sponsors.length ? '<div class="rows">' + d.sponsors.map(function (s) {
         return '<div class="row wrap"><span class="grow"><strong>' + esc(s.org) + '</strong><small>' + esc([s.tier, s.amount ? '$' + Number(s.amount).toLocaleString('en-US') : '', s.in_kind, s.contact_name].filter(Boolean).join(' · ')) + '</small>' + (s.renewal_date ? '<small>Ask again ' + esc(niceDate(s.renewal_date)) + '</small>' : '') + '</span>' +
           (s.renewal_date && s.renewal_date <= d.today ? uiPill('Time to ask', 'warn') : '') + uiPill(s.thank_you_sent ? 'Thanked' : 'Not thanked yet', s.thank_you_sent ? 'ok' : 'warn') + (d.manager ? '<button type="button" onclick="sponEdit(\'' + esc(s.sponsor_id) + '\')">Edit</button>' : '') + '</div>';
-      }).join('') + '</div>' : uiEmpty('users', 'No sponsors yet')) + '</section>';
+      }).join('') + '</div>' : uiEmpty('users', 'No sponsors yet')) + '</section>' + partEmployers(d);
+  }
+  var PART_GIVES = { match: ['Matches donations', 'ok'], grant: ['Gives grants', 'ok'], both: ['Matches and grants', 'ok'], unsure: ['Not sure', 'warn'] };
+  function partEmployers(d) {
+    if (!d.manager) return '';
+    return '<section class="card"><h2>Family employers that match or give grants</h2><p class="muted">From registration. Ask the family to send a match request, or log volunteer hours for a grant.</p>' +
+      (d.employers.length ? '<div class="rows">' + d.employers.map(function (x) {
+        var g = PART_GIVES[x.gives] || [x.gives, ''];
+        return '<div class="row wrap"><span class="grow"><strong>' + esc(x.employer || 'Employer not given') + '</strong><small>' + esc(x.name) + (x.email ? ' · <a href="mailto:' + esc(x.email) + '">' + esc(x.email) + '</a>' : '') + '</small></span>' + uiPill(g[0], g[1]) + '</div>';
+      }).join('') + '</div>' : uiEmpty('users', 'No families have said yet', 'Families answer this on the registration form.')) + '</section>';
   }
   function partOutreach(d) {
     return '<section class="card">' + (d.activities.length ? '<div class="rows">' + d.activities.map(function (a, i) {

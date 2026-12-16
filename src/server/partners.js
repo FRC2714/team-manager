@@ -32,6 +32,12 @@ function api_partners(sessionId) {
         o.amount = money(s.amount); o.renewal_date = toYmd(s.renewal_date); o.thank_you_sent = toYmd(s.thank_you_sent) || (/^(true|yes)$/i.test(String(s.thank_you_sent)) ? 'yes' : '');
         return o;
       }).sort(function (a, b2) { return b2.amount - a.amount || String(a.org).localeCompare(String(b2.org)); }),
+      // Managers: guardians whose employer may match donations or give grants (from registration).
+      employers: isManager(access) ? db_where('People', function (p) {
+        return p.type === 'parent' && p.status !== 'inactive' && ['match', 'grant', 'both', 'unsure'].indexOf(String(p.employer_gives)) >= 0;
+      }).map(function (p) {
+        return { name: staff_name_(p), email: p.personal_email || p.team_email || '', employer: p.employer || '', gives: String(p.employer_gives) };
+      }).sort(function (a, b2) { return String(a.employer).localeCompare(String(b2.employer)) || a.name.localeCompare(b2.name); }) : [],
       activities: Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b2) { return b2.date.localeCompare(a.date); }),
       people: db_where('People', function (p) { return p.status === 'active' && (p.type === 'student' || p.type === 'mentor'); }).map(function (p) { return { person_id: p.person_id, name: staff_name_(p), type: p.type }; })
         .sort(function (a, b2) { return (a.type === 'student' ? 0 : 1) - (b2.type === 'student' ? 0 : 1) || a.name.localeCompare(b2.name); })

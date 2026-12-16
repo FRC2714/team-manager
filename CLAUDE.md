@@ -175,7 +175,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 
 | Tab | One row per | Columns |
 | --- | --- | --- |
-| People | Person | person_id, type (student, parent, mentor, alumni, sponsor_contact), first, last, preferred_name, pronouns, team_email, personal_email, phone, grad_year, school, subteam, status (active, inactive, alumni), household_id, photo_url, shirt_size, can_drive, screening_completed, screening_expires, discord_user_id, trained_machines (comma list of machine_ids), left_date, driver_verified_until |
+| People | Person | person_id, type (student, parent, mentor, alumni, sponsor_contact), first, last, preferred_name, pronouns, team_email, personal_email, phone, grad_year, school, subteam, status (active, inactive, alumni), household_id, photo_url, shirt_size, can_drive, screening_completed, screening_expires, discord_user_id, trained_machines (comma list of machine_ids), left_date, driver_verified_until, employer, employer_gives (match, grant, both, no, unsure; guardians answer at registration) |
 | Households | Family | household_id, address, primary_guardian_id, secondary_guardian_id, preferred_language, payment_contact_id, signin_emails (comma list of guardian Google accounts) |
 | Accounts | Person x service | account_id, person_id, service (workspace, discord, github, onshape, first_dashboard), handle, external_id, status (requested, invited, active, removed, mentor_task), last_checked, last_error |
 | Forms | Person x document x season | form_id, person_id, form_type (team_registration, first_consent, media_release, handbook_ack, code_of_conduct), season, status, file_link, received_date, expires, form_version |

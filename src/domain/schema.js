@@ -8,7 +8,7 @@ var SCHEMA_TRAILING = ['created_at', 'updated_at', 'updated_by'];
 // log: append-only log tab, no trailing columns.
 var SCHEMA_TABLES = {
   // ----- Master Sheet -----
-  People: { idPrefix: 'P', cols: ['person_id', 'type', 'first', 'last', 'preferred_name', 'pronouns', 'team_email', 'personal_email', 'phone', 'grad_year', 'school', 'subteam', 'status', 'household_id', 'photo_url', 'shirt_size', 'can_drive', 'screening_completed', 'screening_expires', 'discord_user_id', 'trained_machines', 'school_district', 'first_season', 'subteam_interest', 'leadership_interest', 'prior_robotics', 'left_date', 'driver_verified_until'] },
+  People: { idPrefix: 'P', cols: ['person_id', 'type', 'first', 'last', 'preferred_name', 'pronouns', 'team_email', 'personal_email', 'phone', 'grad_year', 'school', 'subteam', 'status', 'household_id', 'photo_url', 'shirt_size', 'can_drive', 'screening_completed', 'screening_expires', 'discord_user_id', 'trained_machines', 'school_district', 'first_season', 'subteam_interest', 'leadership_interest', 'prior_robotics', 'left_date', 'driver_verified_until', 'employer', 'employer_gives'] },
   Households: { idPrefix: 'H', cols: ['household_id', 'address', 'primary_guardian_id', 'secondary_guardian_id', 'preferred_language', 'payment_contact_id', 'signin_emails'] },
   Accounts: { idPrefix: 'AC', cols: ['account_id', 'person_id', 'service', 'handle', 'external_id', 'status', 'last_checked', 'last_error'] },
   Forms: { idPrefix: 'FO', cols: ['form_id', 'person_id', 'form_type', 'season', 'status', 'file_link', 'received_date', 'expires', 'form_version'] },
