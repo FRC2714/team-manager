@@ -9,7 +9,9 @@ function fab_isMentor_(access) { return (hasRole(access, 'mentor') && !access.me
 
 function fab_iso_(v) { return v ? (v instanceof Date ? v : new Date(v)).toISOString() : ''; }
 function fab_jobs_() { return db_all('FabJobs').map(function (j) { return Object.assign({}, j, { _released: fab_iso_(j.created_at) }); }); }
-function fab_trained_(personId) { var p = personId && db_get('People', personId); return p ? parseList(p.trained_machines) : []; }
+// Machine ids in People.trained_machines, upper-cased: older saves went through the lower-casing list helper.
+function fab_ids_(s) { return fabList_(s).map(function (x) { return x.toUpperCase(); }); }
+function fab_trained_(personId) { var p = personId && db_get('People', personId); return p ? fab_ids_(p.trained_machines) : []; }
 
 // Miscellaneous is built in and cannot be removed.
 function fab_ensureMisc_() {
@@ -38,10 +40,10 @@ function api_fab(sessionId) {
     var machines = db_all('Machines');
     var trainedBy = {};
     db_all('People').forEach(function (p) {
-      parseList(p.trained_machines).forEach(function (m) { (trainedBy[m] = trainedBy[m] || []).push({ person_id: p.person_id, name: names[p.person_id] }); });
+      fab_ids_(p.trained_machines).forEach(function (m) { (trainedBy[m] = trainedBy[m] || []).push({ person_id: p.person_id, name: names[p.person_id] }); });
     });
     var processes = {};
-    machines.forEach(function (m) { parseList(m.processes).forEach(function (p) { processes[p] = true; }); });
+    machines.forEach(function (m) { fabList_(m.processes).forEach(function (p) { processes[p] = true; }); });
     return {
       me: access.person_id, isLead: fab_isLead_(access), isMentor: fab_isMentor_(access),
       trained: fab_trained_(access.person_id),
@@ -277,7 +279,7 @@ function api_fabTrain(sessionId, machineId, personId, trained) {
     db_withLock(function () {
       var p = db_get('People', personId);
       if (!p) throw new Error('USER: Unknown person.');
-      var list = parseList(p.trained_machines).filter(function (m) { return m !== machineId; });
+      var list = fab_ids_(p.trained_machines).filter(function (m) { return m !== machineId; });
       if (trained) list.push(machineId);
       db_update('People', personId, { trained_machines: list.join(', ') }, access.email);
     });

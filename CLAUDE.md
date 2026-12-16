@@ -192,8 +192,8 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | Budget | Line x season | budget_id, line, season, allocated, committed, spent, owner_id |
 | Reimbursements | Reimbursement | reimb_id, person_id, req_id, amount, receipt_link, paid_date |
 | Projects | Fab project | project_id, name, archived (Miscellaneous is built in and cannot be removed) |
-| Machines | Machine | machine_id, name, processes (comma list), location, status (up, in_use, maintenance), maintenance_note, reported_by, reported_at, last_service, howto_link, photo_url, owner_id |
-| FabJobs | Fab job | job_id, requester_id, project_id, name, process, machine_id (blank = process queue), qty, material, color, due, priority, designer_notes, file_folder, onshape_url, onshape_document_id, onshape_version_id, onshape_element_id, onshape_part_id, part_number, release_checks (JSON), status (backlog, in_progress, review, done), queue_position, assignee_id, bin_location, send_back_reason |
+| Machines | Machine | machine_id, name, processes (comma list), location, status (up, in_use, maintenance), maintenance_note, reported_by, reported_at, last_service, howto_link, photo_url, owner_id, kind (printer, router, fiber, co2, other; sets processes), materials (JSON list of {name, max thickness, signoff}), max_size, notes |
+| FabJobs | Fab job | job_id, requester_id, project_id, name, process, machine_id (blank = process queue), qty, material, color, due, priority, designer_notes, file_folder, onshape_url, onshape_document_id, onshape_version_id, onshape_element_id, onshape_part_id, part_number, release_checks (JSON), status (backlog, in_progress, review, done), queue_position, assignee_id, bin_location, send_back_reason, batch_id (first job of a many-part release), batch_name, print_use (structural, low_force, prototype, flexible), thickness, qty_done, needs_signoff, signoff_by |
 | StatusHistory | Fab status change | history_id, job_id, from_status, to_status, actor_id, reason, at |
 | Inventory | Stock item | item_id, name, vendor, part_number, bin, qty, reorder_point, cost |
 | Sponsors | Sponsor | sponsor_id, org, contact_person_id, tier, amount, in_kind, thank_you_sent, logo_link, renewal_date, contact_name, contact_email, notes |
@@ -334,12 +334,14 @@ Flow: submitted, lead_review (optional), approved (by a manager, per purchase, c
 
 ### Fab queue
 Board: backlog, in_progress, review, done.
-- Release from an Onshape link to a saved version. Release checks (pure, tested): link is a version not a workspace (blocks); part number set (blocks); material set and not a placeholder (blocks); not already on the board (blocks); description set (warning). If the Onshape API is unavailable on Education, the form asks for part number and material by hand and review catches mistakes.
+- New parts (one or many, pasted from a spreadsheet or BOM; two or more become a batch): 3D print or Cut. Required: name, quantity, and an Onshape link or a files link. Release checks (pure, tested): a file (blocks); material from the machine catalog, not a placeholder (blocks); not already on the board (blocks); workspace instead of saved version (warning); no part number (warning). Prints say what they are for (structural, low force, fit check, flexible); cut parts have a thickness checked against the material's max. Changed 2026-12-16 at Greg's request (was: saved version and part number blocked).
+- Machine catalog: each machine has a kind, materials with optional max thickness and a mentor sign-off flag (router aluminum), biggest part size and notes. Jobs in a sign-off material cannot be claimed until a mentor signs off.
+- Bulk: tick cards (or a whole batch) to claim on one machine, send to review, accept with one bin, or send back with one reason. Operators record how many of a quantity are made.
 - Every job has a project (Miscellaneous built in), a process, and either a machine or the process queue ("any 3D printer").
 - Machine queue order: mentor-positioned jobs first in their order, then unpositioned assigned jobs, then process-queue jobs, each oldest release first then due date. A machine in maintenance or lacking the process cannot take a job.
 - Claim moves a job to in_progress with the claimer (or another member at a shared station) as assignee; one claimant per job; claiming someone else's job fails. Unclaim returns to backlog.
 - Review: accept to done with bin location; send back requires a reason the designer sees and returns to in_progress (or backlog if no assignee).
-- Only operators whose `trained_machines` include the machine can claim its jobs. Laser jobs are checked against the approved materials list in `_config` (no PVC or other chlorinated plastics).
+- Only operators whose `trained_machines` include the machine can claim its jobs. Lasers never take PVC, vinyl or polycarbonate (refused in the catalog and at release).
 - Every move writes StatusHistory. Status changes post to #fab mentioning the designer's Discord user.
 - Station view for the shop tablet: one machine's next job with material, qty, notes, how-to link, Claim and Done.
 - Metrics: release-to-done time, parts done per week, send-back rate by process. No per-student rankings.
@@ -409,7 +411,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | mentor_summary_time | SUN 12:00 |
 | no_response_alert_time | MON 09:00 |
 | travel_attendance_threshold / lettering_rules | From the team handbook (ask Greg). Written like `70%` and `attendance 75, hours 100, outreach 10` |
-| laser_approved_materials | Plywood, acrylic, MDF, cardboard, paper (confirm list) |
+| laser_approved_materials | Retired 2026-12-16: each machine lists its own materials on the Machines page |
 | purchase_vendors / budget_lines | As in section 10 |
 
 ### Discord bot facts (set up Dec 7, 2026)
