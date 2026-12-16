@@ -68,6 +68,7 @@ function checkinPosts() {
       ctx.done();
     });
   }, { lock: false });
+  helpPosts();
 }
 
 // Posts one check-in. postId: an earlier failed row to reuse (manual retry), else a new row.

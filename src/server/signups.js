@@ -16,20 +16,25 @@ function sgn_event_(eventId) {
   return { row: e, ymd: toYmd(t.start) };
 }
 
-function sgn_slot_(slotId, type) {
+// meal: true lets a meal slot through (only removing one does).
+function sgn_slot_(slotId, type, meal) {
   var s = db_get('Signups', slotId);
-  if (!s || !SLOT_LABELS[s.slot_type] || (type && s.slot_type !== type)) throw new Error('USER: That signup no longer exists.');
+  if (!s || !(SLOT_LABELS[s.slot_type] || (meal && s.slot_type === 'meal')) || (type && s.slot_type !== type)) throw new Error('USER: That signup no longer exists.');
   return s;
 }
 
 function api_slotAdd(sessionId, eventId, type, label, count) {
   return api_wrap_(function () {
     var access = staff_require_(sessionId, ['mentor', 'manager', 'admin']);
-    if (['chaperone', 'volunteer', 'shop_supervision'].indexOf(type) < 0) throw new Error('USER: Choose a kind of signup.');
-    count = Math.floor(Number(count));
+    if (['meal', 'chaperone', 'volunteer', 'shop_supervision'].indexOf(type) < 0) throw new Error('USER: Choose a kind of signup.');
+    count = type === 'meal' ? 1 : Math.floor(Number(count));
     if (!(count >= 1 && count <= 20)) throw new Error('USER: Enter how many people you need, 1 to 20.');
     db_withLock(function () {
       sgn_event_(eventId);
+      if (type === 'meal') {
+        if (db_where('Signups', function (x) { return x.event_id === eventId && x.slot_type === 'meal'; }).length) throw new Error('USER: This event already has a meal signup.');
+        return db_insert('Signups', { event_id: eventId, slot_type: 'meal', label: 'Team meal', person_id: '', household_id: '', notes: '' }, access.email);
+      }
       var rows = [];
       for (var i = 0; i < count; i++) rows.push({ event_id: eventId, slot_type: type, label: String(label || '').trim().slice(0, 80) || SLOT_LABELS[type] });
       db_insertMany('Signups', rows, access.email);
@@ -40,12 +45,13 @@ function api_slotAdd(sessionId, eventId, type, label, count) {
 
 function api_slotTake(sessionId, slotId, take) {
   return api_wrap_(function () {
-    var access = auth_require(sessionId);
+    var access = auth_require(sessionId), late = null;
     db_withLock(function () {
       var s = sgn_slot_(slotId);
       if (s.slot_type === 'ride') throw new Error('USER: Use the ride buttons for that.');
       if (!take) {
         if (s.person_id !== access.person_id && !isManager(access)) throw new Error('FORBIDDEN');
+        if (s.person_id && s.person_id === access.person_id) late = s;
         return sgn_release_(s, access.email);
       }
       if (s.person_id) throw new Error('USER: Someone already took that spot.');
@@ -55,6 +61,7 @@ function api_slotTake(sessionId, slotId, take) {
       if (twice) throw new Error('USER: You are already signed up.');
       db_update('Signups', slotId, { person_id: access.person_id, status: s.slot_type === 'chaperone' ? 'pending' : 'confirmed' }, access.email);
     });
+    if (late) help_lateWithdraw_(late.event_id, String(late.label || SLOT_LABELS[late.slot_type]).toLowerCase(), staff_name_(db_get('People', access.person_id)) || access.email);
     return {};
   });
 }
@@ -70,10 +77,10 @@ function api_slotRemove(sessionId, slotId) {
   return api_wrap_(function () {
     var access = auth_require(sessionId);
     db_withLock(function () {
-      var s = sgn_slot_(slotId);
+      var s = sgn_slot_(slotId, null, true);
       var own = s.slot_type === 'ride' && !!s.person_id && s.person_id === access.person_id;
       if (!own && !isManager(access) && !(hasRole(access, 'mentor') && !access.mentorViewOnly)) throw new Error('FORBIDDEN');
-      if (s.person_id) sgn_release_(s, access.email);
+      if (s.person_id && s.slot_type !== 'meal') sgn_release_(s, access.email);
       db_deleteWhere('Signups', function (r) { return r.slot_id === slotId; }, access.email);
     });
     return {};
@@ -170,8 +177,8 @@ function signupReminders() {
           title: 'You signed up for tomorrow',
           blocks: [{ list: lines }],
           intro: 'Thanks for helping out. Here is what you signed up for:',
-          button: { label: 'Open the calendar', path: '#calendar' },
-          note: 'Plans changed? Update your signup so someone else can step in.'
+          button: { label: 'See what you signed up for', path: '#help' },
+          note: 'Plans changed? Withdraw on the Help needed page so someone else can step in.'
         });
         ctx.done();
       } catch (e) { failed++; }
@@ -183,7 +190,7 @@ function signupReminders() {
       audience: 'staff', title: 'Signups still open',
       intro: 'These events are 3 days away and still have open slots:',
       blocks: [{ list: plan.open }],
-      button: { label: 'Open the calendar', path: '#calendar' }
+      button: { label: 'Open Help needed', path: '#help' }
     });
     if (failed) throw new Error(failed + ' reminder emails could not be sent.');
   }, { lock: false });

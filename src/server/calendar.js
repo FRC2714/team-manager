@@ -412,7 +412,7 @@ function api_rsvp(sessionId, eventId, personId, rsvp) {
 // A family offers (or withdraws) to provide a team meal. Managers can clear any slot.
 function api_mealSignup(sessionId, slotId, take) {
   return api_wrap_(function () {
-    var access = auth_require(sessionId);
+    var access = auth_require(sessionId), late = null;
     if (access.mentorViewOnly) throw new Error('FORBIDDEN');
     var hh = (access.householdIds || [])[0];
     db_withLock(function () {
@@ -424,9 +424,11 @@ function api_mealSignup(sessionId, slotId, take) {
         db_updateWhere('Signups', { slot_id: slotId }, { household_id: hh, person_id: access.person_id }, access.email);
       } else {
         if (s.household_id && (access.householdIds || []).indexOf(s.household_id) < 0 && !isManager(access)) throw new Error('FORBIDDEN');
+        if (s.household_id && (access.householdIds || []).indexOf(s.household_id) >= 0) late = s;
         db_updateWhere('Signups', { slot_id: slotId }, { household_id: '', person_id: '' }, access.email);
       }
     });
+    if (late) help_lateWithdraw_(late.event_id, 'the team meal', mem_name_(db_get('People', access.person_id) || {}).trim() || access.email);
     return { ok: true };
   });
 }

@@ -7,7 +7,8 @@ function homeTodos(parts) {
   var add = function (key, label, count, href, tone) { if (count > 0) out.push({ key: key, label: label, count: count, href: href, tone: tone }); };
   if (parts.posts) add('posts', 'Attendance posts that failed to close', parts.posts.posts.filter(function (p) { return p.status === 'failed'; }).length, '#attendance', 'bad');
   add('findings', 'Youth protection findings to review', parts.findings || 0, '#compliance', 'bad');
-  add('chaperones', 'Chaperones to confirm', parts.chaperones || 0, '#calendar', 'warn');
+  add('chaperones', 'Chaperones to confirm', parts.chaperones || 0, '#help', 'warn');
+  add('help', 'Open spots you could help with in the next 2 weeks', parts.help || 0, '#help', 'info');
   if (parts.purchases) {
     add('approve', 'Purchase requests to approve', parts.purchases.requests.filter(function (p) { return p.actions.indexOf('approve') >= 0; }).length, '#purchases', 'warn');
   }

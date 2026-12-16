@@ -79,6 +79,8 @@ var CFG_DEFAULTS = [
   ['github_org', 'FRC2714'],
   ['github_teams', '{"student":"students","mentor":"mentors","alumni":"alumni"}'], // role or subteam -> GitHub team slug (docs/provisioning.md)
   ['discord_posting', 'off'],
+  ['discord_channel_help', ''], // Help needed posts; blank = the team meetings channel (#announcements)
+  ['help_post_days_before', '2'],
   ['summary_email_parents', 'off'],
   ['discord_relay_url', 'https://team2714-discord-relay.manager-33d.workers.dev'],
   ['app_url', ''], // https://app.team2714.com/ once that site works (docs/web-domain.md); blank = the /exec URL

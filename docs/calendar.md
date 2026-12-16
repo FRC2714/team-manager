@@ -40,7 +40,7 @@
 
 **Hours:** timed events credit their length (to the quarter hour). All-day and multi-day days credit `all_day_hours` from `_config`.
 
-**Calendar page (everyone):** the next 60 days plus a collapsed past week. "Show later events" adds 60 days at a time, and stepping the month view ahead loads that month, up to 400 days out (as far as the sync keeps events). Mentor-only events show only to mentors and managers.
+**Calendar page (everyone):** the next 60 days plus a collapsed past week. "Show later events" adds 60 days at a time, and stepping the month view ahead loads that month, up to 400 days out (as far as the sync keeps events). Mentor-only events show only to mentors and managers. The filter buttons show All events, Hide cancelled, or Needs help (events with an open meal, chaperone, volunteer or supervision spot); the choice is remembered on that device. Events with open spots carry a "Help needed" link to the Help needed page, and in the month view they have an amber edge.
 - **RSVP:** students and mentors answer for themselves; parents answer for their active students. RSVP closes at the check-in cutoff (midnight after the event, or `cutoff_late_event_time` the next morning for events that end after midnight). Web and Discord answers merge: the most recent wins.
 - **Meals:** a family clicks "We will bring it". The page shows the headcount from RSVPs and, if anyone coming has allergies on file, only "N with dietary needs, see lead mentor". Allergy details are never shown. Managers can withdraw any family's signup.
 
