@@ -26,31 +26,34 @@ test('a manager asks for a meal and chaperones; a family takes them and withdraw
   const e = team();
   assert.strictEqual(e.call(KID, 'api_slotAdd', 'E-0001', 'meal', '', 1).error, 'FORBIDDEN');
   e.ok(MGR, 'api_slotAdd', 'E-0001', 'meal', '', 5);
-  assert.match(e.call(MGR, 'api_slotAdd', 'E-0001', 'meal', '', 1).error, /already has a meal/);
+  assert.match(e.call(MGR, 'api_slotAdd', 'E-0001', 'meal', '', 1).error, /already asks for every meal/);
   e.ok(MGR, 'api_slotAdd', 'E-0001', 'chaperone', '', 2);
-  assert.strictEqual(e.rows('Signups').filter((s) => s.slot_type === 'meal').length, 1);
+  assert.deepStrictEqual(e.rows('Signups').filter((s) => s.slot_type === 'meal').map((s) => [s.label, s.seats]), [['Vegetarian meal', 20], ['Meat meal', 20]]);
 
   const seen = event(e, MOM, 'E-0001');
-  assert.ok(seen.meal && !seen.meal.provider);
+  assert.deepStrictEqual(seen.meal.spots.map((m) => [m.text, m.provider]), [['Vegetarian meal for 20', ''], ['Meat meal for 20', '']]);
   assert.strictEqual(seen.slots.filter((s) => !s.taken && !s.blocked).length, 2);
-  assert.ok(e.ok(MOM, 'api_home').todos.some((t) => t.key === 'help' && t.count === 3), 'home points the family at 3 open spots');
+  assert.ok(e.ok(MOM, 'api_home').todos.some((t) => t.key === 'help' && t.count === 4), 'home points the family at 4 open spots');
 
-  e.ok(MOM, 'api_mealSignup', seen.meal.slot_id, true);
+  const veg = seen.meal.spots[0].slot_id;
+  e.ok(MOM, 'api_mealSignup', veg, true);
   e.ok(MOM, 'api_slotTake', seen.slots[0].slot_id, true);
   const mine = event(e, MOM, 'E-0001');
-  assert.ok(mine.meal.mine && mine.slots[0].mine && mine.slots[0].status === 'pending');
+  assert.ok(mine.meal.spots[0].mine && !mine.meal.spots[1].provider && mine.slots[0].mine && mine.slots[0].status === 'pending');
 
   const before = e.mail.length;
-  e.ok(MOM, 'api_mealSignup', seen.meal.slot_id, false);
+  e.ok(MOM, 'api_mealSignup', veg, false);
   e.ok(MOM, 'api_slotTake', seen.slots[0].slot_id, false);
   const sent = e.mail.slice(before);
   assert.strictEqual(sent.length, 2, 'one email per withdrawal, the event is tomorrow');
   assert.ok(sent.every((m) => m.to.includes(MGR) && /pulled out: Build meeting/.test(m.subject)));
-  assert.match(sent[0].htmlBody, /the team meal/);
+  assert.match(sent[0].htmlBody, /the vegetarian meal for 20/);
   assert.match(sent[0].htmlBody, /#help\/E-0001/);
 
-  e.ok(MGR, 'api_slotRemove', seen.meal.slot_id);
-  assert.strictEqual(event(e, MGR, 'E-0001').meal, null, 'a manager can take the meal ask away');
+  e.ok(MGR, 'api_slotRemove', veg);
+  assert.deepStrictEqual(event(e, MGR, 'E-0001').meal.spots.map((m) => m.text), ['Meat meal for 20'], 'a manager can take one meal ask away');
+  e.ok(MGR, 'api_slotRemove', seen.meal.spots[1].slot_id);
+  assert.strictEqual(event(e, MGR, 'E-0001').meal, null);
 });
 
 test('withdrawing more than 3 days ahead tells no one', () => {
@@ -89,4 +92,20 @@ test('Discord: nothing is posted while posting is off', () => {
   e.ok(MGR, 'api_slotAdd', 'E-0001', 'chaperone', '', 1);
   e.g.helpPosts();
   assert.strictEqual(e.discord.posts.length, 0);
+});
+
+test('calendar sync asks for every meal on [MEALS] days and converts older single meals', () => {
+  const e = team();
+  const ev = (event_id, day) => ({ event_id, title: 'Dinner ' + day, calendar_role: 'team_meeting', meeting_type: 'hourly', status: 'active', meals: true, start: day + ' 18:00', end: day + ' 21:00' });
+  e.seed('Events', [ev('E-0001', '2027-01-13'), ev('E-0002', '2027-01-23'), ev('E-0000', '2027-01-05')]);
+  e.seed('Signups', [
+    { slot_id: 'S-0001', event_id: 'E-0001', slot_type: 'meal', label: 'Team meal', household_id: '' },
+    { slot_id: 'S-0002', event_id: 'E-0002', slot_type: 'meal', label: 'Team meal', household_id: 'H-0001', person_id: 'P-0020' }]);
+  e.g.cal_ensureMealSlots_();
+  const meals = (id) => e.rows('Signups').filter((s) => s.event_id === id && s.slot_type === 'meal').map((s) => [s.label, s.household_id || '']);
+  assert.deepStrictEqual(meals('E-0001'), [['Vegetarian meal', ''], ['Meat meal', '']]);
+  assert.deepStrictEqual(meals('E-0002'), [['Team meal', 'H-0001'], ['Meat meal', '']], 'the family keeps what they signed up for');
+  assert.deepStrictEqual(meals('E-0000'), [], 'past events are left alone');
+  e.g.cal_ensureMealSlots_();
+  assert.strictEqual(e.rows('Signups').length, 4, 'running again adds nothing');
 });

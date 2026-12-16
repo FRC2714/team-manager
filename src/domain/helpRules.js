@@ -10,16 +10,16 @@ function helpNeeds(slots) {
   (slots || []).forEach(function (s) {
     if (HELP_KINDS.indexOf(s.slot_type) < 0) return;
     if (s.slot_type === 'meal' ? s.household_id : s.person_id) return;
-    var label = s.slot_type === 'meal' ? 'Team meal' : String(s.label || '').trim() || SLOT_LABELS[s.slot_type];
+    var label = s.slot_type === 'meal' ? mealLabel(s) : String(s.label || '').trim() || SLOT_LABELS[s.slot_type];
     var k = s.slot_type + '|' + label;
-    if (!at[k]) { at[k] = { type: s.slot_type, label: label, open: 0 }; out.push(at[k]); }
+    if (!at[k]) { at[k] = { type: s.slot_type, label: label, open: 0, serves: Number(s.seats) || 0 }; out.push(at[k]); }
     at[k].open++;
   });
   return out.sort(function (a, b) { return HELP_KINDS.indexOf(a.type) - HELP_KINDS.indexOf(b.type); });
 }
 
 function helpNeedText(n) {
-  if (n.type === 'meal') return 'Team meal: a family to bring it';
+  if (n.type === 'meal') return mealText(n) + ': a family to bring it';
   return n.label + ': ' + n.open + (n.open === 1 ? ' spot' : ' spots') + (n.type === 'volunteer' ? '' : ' (adults with current Youth Protection screening)');
 }
 
@@ -67,7 +67,7 @@ function helpOpenFor(events, nowMs, days, isFamily) {
   var n = 0, until = nowMs + days * 86400000;
   var count = function (e) {
     if (e.status === 'cancelled' || new Date(e.end).getTime() < nowMs || new Date(e.start).getTime() > until) return;
-    if (e.meal && !e.meal.provider && isFamily) n++;
+    if (e.meal && isFamily) (e.meal.spots || []).forEach(function (m) { if (!m.provider) n++; });
     (e.slots || []).forEach(function (s) { if (s.type !== 'ride' && !s.taken && !s.blocked) n++; });
   };
   (events || []).forEach(function (e) { count(e); (e.days || []).forEach(count); });

@@ -178,6 +178,25 @@ function api_registrationSubmit(sessionId, payload) {
   });
 }
 
+// Managers: save names, emails, phones and student details on a family already on file, without the full
+// registration check (for example to fix a guardian's Google email). No forms, consent, dues or emails sent.
+function api_registrationSave(sessionId, payload) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId);
+    if (!isManager(access)) throw new Error('FORBIDDEN');
+    var hid = payload && payload.household && payload.household.household_id || '';
+    if (!hid) throw new Error('USER: Save works on a family already on file. Use Submit for a new family.');
+    return db_withLock(function () {
+      var household = db_get('Households', hid);
+      if (!household) throw new Error('USER: That family record was not found.');
+      var plan = regPlanContacts(payload, { household: household, people: db_where('People', function (x) { return x.household_id === hid || x.type === 'parent'; }) });
+      if (plan.errors.length) return { saved: false, errors: plan.errors };
+      mem_applyOps_(plan.ops, access.email);
+      return { saved: true, changed: plan.ops.length, skipped: plan.skipped };
+    });
+  });
+}
+
 // Applies planned ops in order, mapping refs ($S0) to the IDs that inserts assign.
 function mem_applyOps_(ops, actor) {
   var refs = {};

@@ -6,3 +6,4 @@ node_modules/
 .DS_Store
 email-preview/
 web/dist/
+.claude/worktrees/

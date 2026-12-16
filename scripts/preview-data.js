@@ -34,10 +34,10 @@
   var events = [
     ev('E-0100', -3, 18, 21, 'Build meeting'),
     ev('E-0101', 0, 18, 21, 'Build meeting', { desc: 'Drivetrain assembly and swerve testing.\nBring safety glasses.', series: true, audience: 'Students, Mentors' }),
-    ev('E-0102', 2, 18, 21, 'Build meeting and team dinner', { meal: { slot_id: 'S-0001', headcount: 18, note: '2 dietary needs, see lead mentor', provider: '', mine: false } }),
+    ev('E-0102', 2, 18, 21, 'Build meeting and team dinner', { meal: { headcount: 18, note: '2 with dietary needs, see lead mentor', spots: [{ slot_id: 'S-0001', text: 'Vegetarian meal for 20', provider: '', mine: false }, { slot_id: 'S-0003', text: 'Meat meal for 20', provider: 'Patel family', mine: false }] } }),
     ev('E-0103', 3, 16, 18, 'Library robot demo', { optional: true, where: 'Public library' }),
     ev('E-0104', 4, 19, 20, 'Parent night', { status: 'cancelled' }),
-    ev('E-0105', 6, 10, 16, 'Open shop', { optional: true, meal: { slot_id: 'S-0002', headcount: 9, note: '', provider: 'Patel family', mine: false } }),
+    ev('E-0105', 6, 10, 16, 'Open shop', { optional: true, meal: { headcount: 9, note: '', spots: [{ slot_id: 'S-0002', text: 'Vegetarian meal for 20', provider: 'Kim family', mine: false }, { slot_id: 'S-0004', text: 'Meat meal for 20', provider: 'Patel family', mine: false }] } }),
     ev('E-0106', 9, 0, 0, 'School closed: winter break', { days: 12, role: 'informational', where: '' }),
     ev('E-0108', 24, 11, 13, 'Kickoff stream', { role: 'informational', where: '' }), comp
   ].concat(staff ? [ev('E-0107', 8, 19, 20, 'Mentor planning call', { role: 'mentor', where: 'Google Meet' })] : []);
@@ -130,7 +130,7 @@
     },
     api_eventCancel: function (id, v) { events.forEach(function (e) { if (e.event_id === id) e.status = 'cancelled'; }); return { posted: !!v.announce, warning: '' }; },
     api_rsvp: function (e, p, v) { if (e === 'E-0103') throw new Error('RSVP for this event just closed.'); events.concat(comp.days).forEach(function (x) { if (x.event_id === e) find(x.rsvps, 'person_id', p).rsvp = v; }); },
-    api_mealSignup: function (id, take) { events.forEach(function (e) { if (e.meal && e.meal.slot_id === id) { e.meal.provider = take ? 'Rodriguez family' : ''; e.meal.mine = take; } }); },
+    api_mealSignup: function (id, take) { events.forEach(function (e) { (e.meal ? e.meal.spots : []).forEach(function (m) { if (m.slot_id === id) { m.provider = take ? 'Rodriguez family' : ''; m.mine = take; } }); }); },
     api_profile: function (id) { return profile(id || ME); },
     api_updateHandles: function () { return null; },
     api_readiness: function () { return { items: ITEMS.map(function (l, k) { return { key: 'k' + k, label: l }; }), rows: students, total: students.length }; },
@@ -166,9 +166,9 @@
     api_systemRepair: function () { return { triggers: [{ name: 'calendarSync', every: 'every 15 min', installed: true }], secrets: [{ key: 'GITHUB_TOKEN', set: false }], blank: [], jobs: [] }; },
     api_settingsGet: function () { return { config: Object.keys(config).map(function (k) { return { key: k, value: config[k] }; }), calendars: [{ id: 'c1', name: 'BBQ Robotics: Team Meetings', access: 'owner' }, { id: 'c2', name: 'BBQ Robotics: Informational', access: 'owner' }], roles: [{ role: 'team_meeting', label: 'Team Meetings (attendance is taken)', calendar_id: 'c1' }, { role: 'informational', label: 'Informational (closures, deadlines)', calendar_id: 'c2' }, { role: 'mentor', label: 'Mentor-only', calendar_id: '' }] }; },
     api_settingsSet: function (k, v) { config[k] = v; }, api_calendarAssign: function () { return null; },
-    api_slotAdd: function (e, type, label, n) { if (type === 'meal') { find(events, 'event_id', e).meal = { slot_id: 'S-' + Date.now(), headcount: 0, note: '', provider: '', mine: false }; return {}; } for (var i = 0; i < n; i++) find(events, 'event_id', e).slots.push(slot(type, label || 'Volunteer', '')); return {}; },
+    api_slotAdd: function (e, type, label, n) { if (type === 'meal') { find(events, 'event_id', e).meal = { headcount: 0, note: '', spots: [{ slot_id: 'S-v' + Date.now(), text: 'Vegetarian meal for 20', provider: '', mine: false }, { slot_id: 'S-m' + Date.now(), text: 'Meat meal for 20', provider: '', mine: false }] }; return {}; } for (var i = 0; i < n; i++) find(events, 'event_id', e).slots.push(slot(type, label || 'Volunteer', '')); return {}; },
     api_slotTake: function (id, take) { events.forEach(function (e) { (e.slots || []).forEach(function (s) { if (s.slot_id === id) { s.taken = s.mine = take; s.name = take ? nameOf(ME) : ''; s.status = take ? (s.type === 'chaperone' ? 'pending' : 'confirmed') : ''; } }); }); return {}; },
-    api_slotRemove: function (id) { events.forEach(function (e) { if (e.meal && e.meal.slot_id === id) e.meal = null; e.slots = (e.slots || []).filter(function (s) { return s.slot_id !== id; }); }); return {}; },
+    api_slotRemove: function (id) { events.forEach(function (e) { if (e.meal) { e.meal.spots = e.meal.spots.filter(function (m) { return m.slot_id !== id; }); if (!e.meal.spots.length) e.meal = null; } e.slots = (e.slots || []).filter(function (s) { return s.slot_id !== id; }); }); return {}; },
     api_rideOffer: function (e, seats, notes) { find(events, 'event_id', e).slots.push(slot('ride', 'Ride', nameOf(ME), { mine: true, left: Number(seats), notes: notes })); return {}; },
     api_rideSeat: function (id, pid, take) { events.forEach(function (e) { (e.slots || []).forEach(function (s) { if (s.slot_id === id) { find(s.kids, 'person_id', pid).riding = take; s.left += take ? -1 : 1; } }); }); return {}; },
     api_chaperoneConfirm: function (id) { events.forEach(function (e) { (e.slots || []).forEach(function (s) { if (s.slot_id === id) s.status = 'confirmed'; }); }); return {}; },
@@ -203,6 +203,7 @@
       return { season: '2027', duesAmount: 350, subteams: SUB.slice(0, 5), shirtSizes: ['S', 'M', 'L', 'XL'], gradeOptions: [9, 10, 11, 12].map(function (g) { return { value: 2039 - g, label: g + 'th grade (class of ' + (2039 - g) + ')' }; }), firstSeasonOptions: [{ value: 2027, label: 'First season' }, { value: 2026, label: '2nd season (joined 2026)' }], handbookUrl: 'https://example.com/handbook', firstJoinUrl: 'https://example.com/first-join', zelleTag: 'team-zelle-example', employerGives: [['match', 'Matches donations'], ['grant', 'Gives grants, such as volunteer grants'], ['both', 'Both'], ['no', 'No'], ['unsure', 'Not sure']], codeOfConductUrl: '', registrationDue: ymd(12),
         prefill: ROLE === 'new' ? null : { household: { household_id: 'H-0001', address: '100 Example Lane, Austin TX', preferred_language: 'English' }, guardians: [{ first: 'Elena', last: 'Rodriguez', personal_email: 'elena@example.com', phone: '(512) 555-0142', can_drive: true }], payment_contact_index: 0, students: [kid(0), kid(1)] } };
     },
+    api_registrationSave: function (f) { var bad = f.guardians.map(function (g, i) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(g.personal_email) ? null : { field: 'guardians.' + i + '.personal_email', message: 'That is not a valid email.' }; }).filter(Boolean); return bad.length ? { saved: false, errors: bad } : { saved: true, changed: 1, skipped: [] }; },
     api_registrationSubmit: function (f) { return f.signature ? { saved: true } : { saved: false, errors: [{ field: 'signature', message: 'Type your name to sign.' }, { field: 'media_release', message: 'Choose yes or no for the media release.' }] }; }
   };
 

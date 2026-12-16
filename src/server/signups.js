@@ -23,6 +23,16 @@ function sgn_slot_(slotId, type, meal) {
   return s;
 }
 
+// Meal slots an event still needs (one per meal in _config meal_slots).
+function sgn_mealPlan_(eventId, all) {
+  var mine = (all || db_where('Signups', function (x) { return x.slot_type === 'meal' && x.event_id === eventId; })).filter(function (x) { return x.event_id === eventId; });
+  return mealSlotPlan(mine, parseMealSlots(cfg_get('meal_slots', '')));
+}
+function sgn_applyMealPlan_(eventId, plan, actor) {
+  plan.relabel.forEach(function (r) { db_updateWhere('Signups', { slot_id: r.slot_id }, { label: r.label, seats: r.seats }, actor); });
+  if (plan.add.length) db_insertMany('Signups', plan.add.map(function (w) { return { event_id: eventId, slot_type: 'meal', label: w.label, seats: w.serves, person_id: '', household_id: '', notes: '' }; }), actor);
+}
+
 function api_slotAdd(sessionId, eventId, type, label, count) {
   return api_wrap_(function () {
     var access = staff_require_(sessionId, ['mentor', 'manager', 'admin']);
@@ -32,8 +42,9 @@ function api_slotAdd(sessionId, eventId, type, label, count) {
     db_withLock(function () {
       sgn_event_(eventId);
       if (type === 'meal') {
-        if (db_where('Signups', function (x) { return x.event_id === eventId && x.slot_type === 'meal'; }).length) throw new Error('USER: This event already has a meal signup.');
-        return db_insert('Signups', { event_id: eventId, slot_type: 'meal', label: 'Team meal', person_id: '', household_id: '', notes: '' }, access.email);
+        var plan = sgn_mealPlan_(eventId);
+        if (!plan.add.length && !plan.relabel.length) throw new Error('USER: This event already asks for every meal.');
+        return sgn_applyMealPlan_(eventId, plan, access.email);
       }
       var rows = [];
       for (var i = 0; i < count; i++) rows.push({ event_id: eventId, slot_type: type, label: String(label || '').trim().slice(0, 80) || SLOT_LABELS[type] });

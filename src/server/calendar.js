@@ -93,15 +93,24 @@ function cal_applyItems_(items, role, allDayHours) {
   return n;
 }
 
-// One meal slot per team event day with [MEALS] (children for multi-day events, never the parent).
+// Meal slots for each team event day with [MEALS] (children for multi-day events, never the parent): one family
+// per meal in _config meal_slots. Events that ended are left alone.
 function cal_ensureMealSlots_() {
-  var have = {};
-  db_where('Signups', function (s) { return s.slot_type === 'meal'; }).forEach(function (s) { have[s.event_id] = true; });
-  var want = db_where('Events', function (e) {
-    return e.calendar_role === 'team_meeting' && cal_bool_(e.meals) && e.status !== 'cancelled' && e.meeting_type !== 'multi_day' && !have[e.event_id];
+  var meals = db_where('Signups', function (s) { return s.slot_type === 'meal'; });
+  var wanted = parseMealSlots(cfg_get('meal_slots', '')), nowIso = new Date().toISOString();
+  var byEvent = {};
+  meals.forEach(function (s) { (byEvent[s.event_id] = byEvent[s.event_id] || []).push(s); });
+  var adds = [];
+  db_where('Events', function (e) {
+    return e.calendar_role === 'team_meeting' && cal_bool_(e.meals) && e.status !== 'cancelled' && e.meeting_type !== 'multi_day' && String(cal_iso_(e.end)) >= nowIso.slice(0, 10);
+  }).forEach(function (e) {
+    var plan = mealSlotPlan(byEvent[e.event_id] || [], wanted);
+    plan.relabel.forEach(function (r) { db_updateWhere('Signups', { slot_id: r.slot_id }, { label: r.label, seats: r.seats }, 'system:calendarSync'); });
+    plan.add.forEach(function (w) { adds.push({ event_id: e.event_id, slot_type: 'meal', label: w.label, seats: w.serves, person_id: '', household_id: '', notes: '' }); });
   });
-  if (want.length) db_insertMany('Signups', want.map(function (e) { return { event_id: e.event_id, slot_type: 'meal', label: 'Team meal', person_id: '', household_id: '', notes: '' }; }), 'system:calendarSync');
+  if (adds.length) db_insertMany('Signups', adds, 'system:calendarSync');
 }
+function cal_iso_(v) { return v instanceof Date ? v.toISOString() : String(v || ''); }
 
 function cal_bool_(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
 
@@ -330,7 +339,7 @@ function api_calendar(sessionId, days) {
     var meals = {};
     var slots = {};
     db_all('Signups').forEach(function (s) {
-      if (s.slot_type === 'meal') meals[s.event_id] = s; else (slots[s.event_id] = slots[s.event_id] || []).push(s);
+      if (s.slot_type === 'meal') (meals[s.event_id] = meals[s.event_id] || []).push(s); else (slots[s.event_id] = slots[s.event_id] || []).push(s);
     });
     var byId = {};
     people.forEach(function (p) { byId[p.person_id] = p; });
@@ -348,16 +357,18 @@ function api_calendar(sessionId, days) {
     });
     var dietary = null; // loaded once, only if a meal slot is shown
     function mealInfo(e) {
-      var s = meals[e.event_id];
-      if (!s) return null;
+      var list = meals[e.event_id];
+      if (!list || !list.length) return null;
       if (!dietary) {
         dietary = {};
         db_where('Emergency', function (r) { return String(r.allergies || '').trim(); }).forEach(function (r) { dietary[r.person_id] = true; });
       }
       var attending = (att[e.event_id] || []).filter(function (a) { return a.rsvp === 'attending'; }).map(function (a) { return a.person_id; });
       var m = mealSummary(attending, dietary);
-      return { slot_id: s.slot_id, headcount: m.headcount, note: m.note,
-        provider: s.household_id ? hhNames[s.household_id] || 'A family' : '', mine: !!s.household_id && (access.householdIds || []).indexOf(s.household_id) >= 0 };
+      return { headcount: m.headcount, note: m.note, spots: list.map(function (s) {
+        return { slot_id: s.slot_id, label: mealLabel(s), serves: Number(s.seats) || 0, text: mealText(s),
+          provider: s.household_id ? hhNames[s.household_id] || 'A family' : '', mine: !!s.household_id && (access.householdIds || []).indexOf(s.household_id) >= 0 };
+      }) };
     }
     function shape(e) {
       var t = eventTiming(e, TEAM_TZ);
@@ -428,7 +439,7 @@ function api_mealSignup(sessionId, slotId, take) {
         db_updateWhere('Signups', { slot_id: slotId }, { household_id: '', person_id: '' }, access.email);
       }
     });
-    if (late) help_lateWithdraw_(late.event_id, 'the team meal', mem_name_(db_get('People', access.person_id) || {}).trim() || access.email);
+    if (late) help_lateWithdraw_(late.event_id, 'the ' + mealText(late).charAt(0).toLowerCase() + mealText(late).slice(1), mem_name_(db_get('People', access.person_id) || {}).trim() || access.email);
     return { ok: true };
   });
 }

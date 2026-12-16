@@ -31,14 +31,19 @@
     }).join('') + (e.rsvp_open ? '' : '<small class="muted">RSVP closed</small>');
   }
   function calRsvpHtml(e) { return e.takes_attendance && e.rsvps.length ? '<div class="rsvps" data-rsvp="' + esc(e.event_id) + '">' + calRsvpRows(e) + '</div>' : ''; }
+  // One row per meal (for example a vegetarian and a meat meal), each brought by its own family.
   function calMealHtml(e) {
-    var m = e.meal, action = '';
+    var m = e.meal, over = new Date(e.end).getTime() < Date.now();
     if (!m) return '';
-    if (state.calIsFamily && !m.provider) action = '<button type="button" class="primary" onclick="calMeal(\'' + esc(m.slot_id) + '\', true)">We will bring it</button>';
-    if (m.mine || (m.provider && isManagerUser())) action = '<button type="button" onclick="calMeal(\'' + esc(m.slot_id) + '\', false)">Withdraw</button>';
-    if (cal.canAddSlots && new Date(e.end).getTime() >= Date.now()) action += '<button type="button" class="icon-btn" aria-label="Remove the meal signup" onclick="calSlotRemove(\'' + esc(m.slot_id) + '\')">' + icon('x') + '</button>';
-    return '<div class="meal"><span><strong>Team meal</strong> ' + (m.provider ? 'from the ' + esc(m.provider) : 'still needs a family') +
-      '<small>' + m.headcount + ' coming so far' + (m.note ? ' (' + esc(m.note) + ')' : '') + '</small></span>' + action + '</div>';
+    var coming = m.headcount + ' coming so far' + (m.note ? ' (' + m.note + ')' : '');
+    return (m.spots || []).map(function (s) {
+      var id = esc(s.slot_id), action = '';
+      if (!over && state.calIsFamily && !s.provider) action = '<button type="button" class="primary" onclick="calMeal(\'' + id + '\', true)">We will bring it</button>';
+      if (!over && (s.mine || (s.provider && isManagerUser()))) action = '<button type="button" onclick="calMeal(\'' + id + '\', false)">Withdraw</button>';
+      if (cal.canAddSlots && !over) action += '<button type="button" class="icon-btn" aria-label="Remove the ' + esc(s.text) + ' signup" onclick="calSlotRemove(\'' + id + '\')">' + icon('x') + '</button>';
+      return '<div class="meal"><span><strong>' + esc(s.text) + '</strong> ' + (s.provider ? 'from the ' + esc(s.provider) : 'still needs a family') +
+        '<small>' + esc(coming) + '</small></span>' + action + '</div>';
+    }).join('');
   }
   // Rides, chaperones, volunteers and shop supervision. Every button closes an open event window, saves and redraws.
   function calDo(promise, msg) { document.querySelectorAll('dialog').forEach(function (d) { d.close(); }); return act(promise, msg); }
@@ -51,9 +56,9 @@
   function calAddSlot(eventId) {
     document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
     var kinds = [['volunteer', 'Volunteers'], ['chaperone', 'Chaperones (screened adults)'], ['shop_supervision', 'Shop supervision (screened adults)']];
-    if (!cal.byId[eventId].meal) kinds.push(['meal', 'A family to bring a team meal']);
+    if (!cal.byId[eventId].meal) kinds.push(['meal', 'Families to bring the team meals']);
     uiEdit({ title: 'Ask for help', ok: 'Add', text: cal.byId[eventId].title + '. It shows on the Help needed page, and Discord gets a post 2 days before if spots are still open.', fields: [{ name: 'type', label: 'What do you need?', type: 'select', options: kinds },
-      { name: 'label', label: 'Describe it (optional)', placeholder: 'Drive the trailer' }, { name: 'count', label: 'How many people? (meals: one family)', type: 'number', min: 1, value: 1, required: true }] }, function (v) { return api('api_slotAdd', eventId, v.type, v.label, v.count); }, 'Added to Help needed');
+      { name: 'label', label: 'Describe it (optional)', placeholder: 'Drive the trailer' }, { name: 'count', label: 'How many people? (not used for meals)', type: 'number', min: 1, value: 1, required: true }] }, function (v) { return api('api_slotAdd', eventId, v.type, v.label, v.count); }, 'Added to Help needed');
   }
   function calOffer(eventId) {
     document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
