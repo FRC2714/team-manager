@@ -37,7 +37,8 @@ function api_home(sessionId) {
       provisioning: manager ? home_part_(api_provisioning(sessionId)) : null,
       findings: manager ? db_where('Findings', function (f) { return f.status === 'open'; }).length : 0,
       chaperones: manager ? home_pendingChaperones_() : 0,
-      posts: manager ? home_part_(api_checkinPosts(sessionId)) : null
+      posts: manager ? home_part_(api_checkinPosts(sessionId)) : null,
+      help: calendar && !access.mentorViewOnly ? helpOpenFor(calendar.events, Date.now(), 14, calendar.isFamily) : 0
     });
     if (canViewReadiness(access)) {
       var board = home_part_(api_readiness(sessionId, 'all'));

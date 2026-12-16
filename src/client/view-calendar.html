@@ -2,7 +2,8 @@
   // Team calendar: past week and the next 60 days (more on request, up to 400) as a list or a month grid, RSVP for yourself or your students, meal signups.
   var CAL_LABELS = { team_meeting: 'Team', informational: 'Info', mentor: 'Mentors' };
   var CAL_TZ = { timeZone: 'America/Chicago' };
-  var cal = { byId: {}, view: 'list', role: 'all', month: '', events: [], days: 60 };
+  var cal = { byId: {}, view: 'list', role: 'all', month: '', events: [], days: 60, show: localStorage.getItem('cal_show') || 'all' };
+  var CAL_SHOW = [['all', 'All events'], ['active', 'Hide cancelled'], ['help', 'Needs help']];
   var CAL_MAX_DAYS = 400; // how far ahead calendarSync keeps events
   function calIndex(events) { events.forEach(function (e) { cal.byId[e.event_id] = e; calIndex(e.days || []); }); }
   // What this person may do on events. The home page calls this too, since it shows the same event cards.
@@ -35,6 +36,7 @@
     if (!m) return '';
     if (state.calIsFamily && !m.provider) action = '<button type="button" class="primary" onclick="calMeal(\'' + esc(m.slot_id) + '\', true)">We will bring it</button>';
     if (m.mine || (m.provider && isManagerUser())) action = '<button type="button" onclick="calMeal(\'' + esc(m.slot_id) + '\', false)">Withdraw</button>';
+    if (cal.canAddSlots && new Date(e.end).getTime() >= Date.now()) action += '<button type="button" class="icon-btn" aria-label="Remove the meal signup" onclick="calSlotRemove(\'' + esc(m.slot_id) + '\')">' + icon('x') + '</button>';
     return '<div class="meal"><span><strong>Team meal</strong> ' + (m.provider ? 'from the ' + esc(m.provider) : 'still needs a family') +
       '<small>' + m.headcount + ' coming so far' + (m.note ? ' (' + esc(m.note) + ')' : '') + '</small></span>' + action + '</div>';
   }
@@ -48,8 +50,10 @@
   }
   function calAddSlot(eventId) {
     document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
-    uiEdit({ title: 'Ask for help', ok: 'Add', text: cal.byId[eventId].title, fields: [{ name: 'type', label: 'What do you need?', type: 'select', options: [['volunteer', 'Volunteers'], ['chaperone', 'Chaperones (screened adults)'], ['shop_supervision', 'Shop supervision (screened adults)']] },
-      { name: 'label', label: 'Describe it (optional)', placeholder: 'Drive the trailer' }, { name: 'count', label: 'How many people?', type: 'number', min: 1, value: 1, required: true }] }, function (v) { return api('api_slotAdd', eventId, v.type, v.label, v.count); }, 'Added to the calendar');
+    var kinds = [['volunteer', 'Volunteers'], ['chaperone', 'Chaperones (screened adults)'], ['shop_supervision', 'Shop supervision (screened adults)']];
+    if (!cal.byId[eventId].meal) kinds.push(['meal', 'A family to bring a team meal']);
+    uiEdit({ title: 'Ask for help', ok: 'Add', text: cal.byId[eventId].title + '. It shows on the Help needed page, and Discord gets a post 2 days before if spots are still open.', fields: [{ name: 'type', label: 'What do you need?', type: 'select', options: kinds },
+      { name: 'label', label: 'Describe it (optional)', placeholder: 'Drive the trailer' }, { name: 'count', label: 'How many people? (meals: one family)', type: 'number', min: 1, value: 1, required: true }] }, function (v) { return api('api_slotAdd', eventId, v.type, v.label, v.count); }, 'Added to Help needed');
   }
   function calOffer(eventId) {
     document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
@@ -108,8 +112,11 @@
   function calTags(e) {
     return (e.status === 'cancelled' ? uiPill('Cancelled', 'bad') : e.takes_attendance && e.required ? uiPill('Required', 'hot') : e.takes_attendance ? uiPill('Optional') : '') +
       (e.calendar_role !== 'team_meeting' ? uiPill(CAL_LABELS[e.calendar_role] || '', e.calendar_role === 'mentor' ? 'plum' : '') : '') +
-      (e.audience && e.calendar_role !== 'mentor' ? uiPill('For ' + e.audience, 'info') : '') + (e.series ? uiPill('Repeats') : '');
+      (e.audience && e.calendar_role !== 'mentor' ? uiPill('For ' + e.audience, 'info') : '') + (e.series ? uiPill('Repeats') : '') +
+      (calNeeds(e) && new Date(e.end).getTime() >= Date.now() ? '<a class="pill warn" href="#help/' + esc(e.event_id) + '">Help needed: ' + calNeeds(e) + ' open</a>' : '');
   }
+  // Open meal, chaperone, volunteer and supervision spots on an event and its days (view-help.html counts them).
+  function calNeeds(e) { return e.status === 'cancelled' ? 0 : [e].concat(e.days || []).reduce(function (n, x) { return n + helpOpenCount(x); }, 0); }
   function calEventHtml(e) {
     var multi = e.date && ymdTeam(e.start) !== ymdTeam(calLastDay(e));
     return '<article class="ev' + (e.status === 'cancelled' ? ' cancelled' : '') + (ymdTeam(e.start) === ymdTeam(Date.now()) ? ' today' : '') + '">' +
@@ -133,7 +140,11 @@
     act(api('api_mealSignup', slotId, take), take ? 'Thank you! You are signed up for this meal' : 'Meal signup removed');
   }
 
-  function calShown() { return cal.events.filter(function (e) { return cal.role === 'all' || e.calendar_role === cal.role; }); }
+  function calShown() {
+    return cal.events.filter(function (e) {
+      return (cal.role === 'all' || e.calendar_role === cal.role) && (cal.show === 'all' || e.status !== 'cancelled') && (cal.show !== 'help' || calNeeds(e) > 0);
+    });
+  }
   function calList() {
     var now = Date.now(), past = [], groups = [];
     // Weeks start on Monday; dates are handled as noon UTC so daylight saving never shifts them.
@@ -147,7 +158,7 @@
       groups[groups.length - 1].events.push(e);
     });
     return '<section class="card flush">' + (groups.map(function (g) { return '<h2 class="week">' + g.label + '</h2><div class="evs">' + g.events.map(calEventHtml).join('') + '</div>'; }).join('') ||
-      uiEmpty('calendar', 'No upcoming events', 'Nothing is on this calendar for the next ' + cal.days + ' days.')) +
+      uiEmpty('calendar', cal.show === 'help' ? 'No events need help' : 'No upcoming events', cal.show === 'help' ? 'Every meal, chaperone and volunteer spot in the next ' + cal.days + ' days is taken.' : 'Nothing is on this calendar for the next ' + cal.days + ' days.')) +
       (cal.days < CAL_MAX_DAYS ? '<div class="actions center" style="padding:12px"><button type="button" onclick="calMore()">Show later events</button></div>' : '') + '</section>' +
       (past.length ? '<details class="card"><summary>Past week (' + past.length + ')</summary><div class="evs">' + past.map(calEventHtml).join('') + '</div></details>' : '');
   }
@@ -161,7 +172,7 @@
       var d = new Date(start); d.setUTCDate(start.getUTCDate() + i);
       var ymd = d.toISOString().slice(0, 10);
       cells += '<div class="day' + (ymd.slice(0, 7) !== ym ? ' dim' : '') + (ymd === today ? ' today' : '') + '"><b>' + d.getUTCDate() + '</b>' + list.filter(function (x) { return x.from <= ymd && ymd <= x.to; }).map(function (x) {
-        return '<button type="button" class="chip ' + esc(x.e.calendar_role) + (x.e.status === 'cancelled' ? ' cancelled' : '') + '" title="' + esc(x.e.title) + '" onclick="calOpen(\'' + esc(x.e.event_id) + '\')">' + (x.e.date ? '' : esc(calTime(x.e.start).replace(' ', '').toLowerCase()) + ' ') + esc(x.e.title) + '</button>';
+        return '<button type="button" class="chip ' + esc(x.e.calendar_role) + (x.e.status === 'cancelled' ? ' cancelled' : '') + (calNeeds(x.e) ? ' needs' : '') + '" title="' + esc(x.e.title) + (calNeeds(x.e) ? ' (help needed)' : '') + '" onclick="calOpen(\'' + esc(x.e.event_id) + '\')">' + (x.e.date ? '' : esc(calTime(x.e.start).replace(' ', '').toLowerCase()) + ' ') + esc(x.e.title) + '</button>';
       }).join('') + '</div>';
     }
     return '<section class="card flush"><div class="card-head"><h2>' + first.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }) + '</h2><div class="actions">' +
@@ -184,10 +195,11 @@
   }
   function calSetView(v) { cal.view = v; calDraw(); }
   function calSetRole(v) { cal.role = v; calDraw(); }
+  function calSetShow(v) { cal.show = v; localStorage.setItem('cal_show', v); calDraw(); }
   function calDraw() {
     var roles = Object.keys(CAL_LABELS).filter(function (r) { return cal.events.some(function (e) { return e.calendar_role === r; }); });
     $('cal-tools').innerHTML = (roles.length > 1 ? uiTabs([['all', 'All']].concat(roles.map(function (r) { return [r, CAL_LABELS[r]]; })), cal.role, 'Calendar', 'calSetRole') : '') +
-      '<span class="month-only">' + uiTabs([['list', 'List'], ['month', 'Month']], cal.view, 'Layout', 'calSetView') + '</span>';
+      uiTabs(CAL_SHOW, cal.show, 'Show', 'calSetShow') + '<span class="month-only">' + uiTabs([['list', 'List'], ['month', 'Month']], cal.view, 'Layout', 'calSetView') + '</span>';
     $('cal-body').innerHTML = cal.view === 'month' && window.innerWidth > 640 ? calMonth() : calList();
   }
   // Managers and admins: add an event to the audience's Google Calendar and, if ticked, announce it in Discord.

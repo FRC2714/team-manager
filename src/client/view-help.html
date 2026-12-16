@@ -1,0 +1,100 @@
+<script>
+  // Help needed: upcoming events with open meal, chaperone, volunteer and shop supervision spots,
+  // what you (and your students) signed up for, and a way to withdraw. #help/E-0105 jumps to one event.
+  var HELP_DAYS = 120;
+  var HELP_KINDS_UI = [['all', 'Everything'], ['meal', 'Meals'], ['chaperone', 'Chaperones'], ['volunteer', 'Volunteers and supervision']];
+  var help = { kind: 'all', events: [] };
+
+  // Each event and each day of a multi-day event, still to come, with the title to show.
+  function helpFlat(events) {
+    var now = Date.now(), out = [];
+    events.forEach(function (e) {
+      if (e.status === 'cancelled' || new Date(e.end).getTime() < now) return;
+      out.push({ e: e, title: e.title });
+      (e.days || []).forEach(function (c) { if (new Date(c.end).getTime() >= now) out.push({ e: c, title: e.title + ', ' + calFmt(c.start, { weekday: 'short', month: 'short', day: 'numeric' }) }); });
+    });
+    return out;
+  }
+  function helpKindOf(type) { return type === 'shop_supervision' ? 'volunteer' : type; }
+  // Spots still open: [type]. Rides are offered, not filled, so they never count.
+  function helpOpen(e) {
+    var out = [];
+    if (e.meal && !e.meal.provider) out.push('meal');
+    (e.slots || []).forEach(function (s) { if (s.type !== 'ride' && !s.taken) out.push(s.type); });
+    return out;
+  }
+  function helpHasSpots(e) { return !!e.meal || (e.slots || []).some(function (s) { return s.type !== 'ride'; }); }
+  function helpOpenCount(e) { return helpOpen(e).length; }
+
+  // What you or your students signed up for: [{what, sub, button}].
+  function helpMine(x) {
+    var e = x.e, out = [];
+    if (e.meal && e.meal.mine) out.push({ what: 'Bringing the team meal', sub: e.meal.headcount + ' coming so far', btn: 'helpDrop(\'meal\', \'' + esc(e.meal.slot_id) + '\')' });
+    (e.slots || []).forEach(function (s) {
+      var id = esc(s.slot_id);
+      if (s.type === 'ride') {
+        if (s.mine) out.push({ what: 'Driving', sub: (s.riders.length ? 'Riders: ' + s.riders.join(', ') : 'No riders yet') + (s.notes ? '. ' + s.notes : ''), btn: 'helpDrop(\'car\', \'' + id + '\')', label: 'Cancel my ride' });
+        s.kids.filter(function (k) { return k.riding; }).forEach(function (k) { out.push({ what: k.name + ' rides with ' + s.name, sub: s.notes, btn: 'helpDrop(\'seat\', \'' + id + '\', \'' + esc(k.person_id) + '\')', label: 'Give up the seat' }); });
+      } else if (s.mine) out.push({ what: s.label, sub: s.status === 'pending' ? 'Waiting for a manager to confirm' : 'Confirmed', btn: 'helpDrop(\'slot\', \'' + id + '\')' });
+    });
+    return out;
+  }
+  function helpDrop(kind, id, pid) {
+    var late = 'If the event is less than 3 days away, the managers are told so they can find someone.';
+    var spec = { meal: ['Withdraw from the meal?', 'Another family can then sign up to bring it. ' + late, 'Withdraw'],
+      slot: ['Withdraw from this spot?', 'It opens up for someone else. ' + late, 'Withdraw'],
+      car: ['Cancel your ride?', 'Your car is removed and anyone riding with you loses their seat. Let their families know.', 'Cancel my ride'],
+      seat: ['Give up this seat?', 'The seat opens up for another student.', 'Give up the seat'] }[kind];
+    uiConfirm(spec[0], spec[1], spec[2], true).then(function (ok) {
+      if (!ok) return;
+      var call = kind === 'meal' ? api('api_mealSignup', id, false) : kind === 'slot' ? api('api_slotTake', id, false) : kind === 'car' ? api('api_slotRemove', id) : api('api_rideSeat', id, pid, false);
+      act(call, 'Done. Thank you for letting us know');
+    });
+  }
+
+  function helpEventHtml(x, focus) {
+    var e = x.e, open = helpOpenCount(e);
+    return '<article class="ev' + (focus ? ' focus' : '') + '" id="help-' + esc(e.event_id) + '">' +
+      '<div class="ev-date"><span>' + calFmt(e.start, { weekday: 'short' }) + '</span><b>' + calFmt(e.start, { day: 'numeric' }) + '</b><span>' + calFmt(e.start, { month: 'short' }) + '</span></div>' +
+      '<div><div class="ev-title"><span>' + esc(x.title) + '</span>' + (open ? uiPill(open + ' open', 'warn') : uiPill('Covered', 'ok')) + '</div>' +
+      '<div class="ev-meta">' + esc(e.date ? 'All day' : calTime(e.start) + ' to ' + calTime(e.end)) + (e.location ? ' · ' + esc(e.location) : '') + '</div>' +
+      calMealHtml(e) + calSlotsHtml(e) + '</div></article>';
+  }
+  function helpSetKind(k) { help.kind = k; $('help-body').innerHTML = helpBody(); }
+  function helpBody() {
+    var focus = state.helpFocus, list = helpFlat(help.events), mine = [];
+    list.forEach(function (x) { helpMine(x).forEach(function (m) { mine.push({ x: x, m: m }); }); });
+    var match = function (x) { return help.kind === 'all' || helpOpen(x.e).some(function (t) { return helpKindOf(t) === help.kind; }); };
+    var open = list.filter(function (x) { return helpOpenCount(x.e) && match(x); });
+    var covered = list.filter(function (x) { return helpHasSpots(x.e) && !helpOpenCount(x.e) && help.kind === 'all'; });
+    var focused = focus ? list.filter(function (x) { return x.e.event_id === focus; })[0] : null;
+    var h = '';
+    if (focused && open.indexOf(focused) < 0) h += '<section class="card flush"><h2 class="week">The event you opened</h2><div class="evs">' + helpEventHtml(focused, true) + '</div></section>';
+    if (focus && !focused) h += '<p class="note warn">That event is over, cancelled, or not one you can see.</p>';
+    if (mine.length) h += '<section class="card"><h2>You signed up for</h2><div class="rows">' + mine.map(function (r) {
+      return '<div class="row"><span class="grow"><strong>' + esc(r.m.what) + '</strong><small>' + esc(r.x.title + ', ' + calWhen(r.x.e) + (r.m.sub ? '. ' + r.m.sub : '')) + '</small></span>' +
+        '<button type="button" onclick="' + r.m.btn + '">' + esc(r.m.label || 'Withdraw') + '</button></div>';
+    }).join('') + '</div><p class="muted">Plans changed? Withdraw here so someone else can step in.</p></section>';
+    h += '<section class="card flush"><h2 class="week">Still needs help</h2>' + (open.length ? '<div class="evs">' + open.map(function (x) { return helpEventHtml(x, x === focused); }).join('') + '</div>'
+      : uiEmpty('check', help.kind === 'all' ? 'Nothing open right now' : 'Nothing open of that kind', 'Every meal, chaperone and volunteer spot in the next ' + HELP_DAYS + ' days is taken. Thank you!')) + '</section>';
+    if (covered.length) h += '<details class="card"><summary>Covered (' + covered.length + ')</summary><div class="evs">' + covered.map(function (x) { return helpEventHtml(x, x === focused); }).join('') + '</div></details>';
+    if (cal.canAddSlots) h += '<p class="muted">To ask for help on another event, open it on the <a href="#calendar">Calendar</a> and choose Ask for help.</p>';
+    return h;
+  }
+
+  VIEWS.help = {
+    render: function (arg) {
+      state.helpFocus = arg || '';
+      return api('api_calendar', HELP_DAYS).then(function (d) {
+        calAllow(d); calIndex(d.events);
+        help.events = d.events;
+        return uiHead('Help needed', 'Meals, chaperones and volunteers for the next ' + HELP_DAYS + ' days. Sign up here, and withdraw here if your plans change.',
+          '<div class="actions">' + uiTabs(HELP_KINDS_UI, help.kind, 'Kind of help', 'helpSetKind') + '</div>') + '<div id="help-body" class="stack">' + helpBody() + '</div>';
+      });
+    },
+    mount: function (arg) {
+      var el = arg && document.getElementById('help-' + arg);
+      if (el) setTimeout(function () { el.scrollIntoView({ block: 'center' }); }, 50);
+    }
+  };
+</script>

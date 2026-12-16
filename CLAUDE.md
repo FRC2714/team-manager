@@ -109,6 +109,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone"** (since 20
 │   │   ├── compliance.js
 │   │   ├── records.js         dues, FIRST consent, screening, drivers, Monday emails (docs/records.md)
 │   │   ├── signups.js         rides, chaperones, volunteers, shop supervision (docs/signups.md)
+│   │   ├── help.js            Help needed: Discord ask before events with open spots, late-withdrawal email
 │   │   ├── trips.js           travel rosters and emergency packets (docs/trips.md)
 │   │   ├── offboarding.js     people leaving, 90-day deletion, June rollover (docs/season.md)
 │   │   ├── inventory.js       stock, batteries, pit log (docs/inventory.md)
@@ -128,6 +129,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone"** (since 20
 │   │   ├── fabRules.js        release checks, queue ordering, status transitions
 │   │   ├── rosterImport.js    application form rows -> People, Households, Accounts, Emergency
 │   │   ├── rosterView.js      roster table rows and shirt size counts
+│   │   ├── helpRules.js       open spots, Discord help post timing and text, late withdrawal
 │   │   ├── recordsRules.js, signupRules.js, tripRules.js, offboardRules.js, inventoryRules.js, reportRules.js
 │   │   ├── homeView.js        home page to-dos, readiness summary, next events
 │   │   └── tableCache.js      packing sheet tabs for the cache
@@ -181,7 +183,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | Forms | Person x document x season | form_id, person_id, form_type (team_registration, first_consent, media_release, handbook_ack, code_of_conduct), season, status, file_link, received_date, expires, form_version |
 | Dues | Person x season | dues_id, person_id, season, amount_due, amount_paid, method (zelle, check, other), paid_date, scholarship, balance |
 | Calendars | Google Calendar | calendar_key, calendar_id, role (team_meeting, informational, mentor), discord_channel_id |
-| Events | Calendar event | event_id, calendar_role, gcal_event_id, gcal_link, title, description, location, start, end, meeting_type (hourly, all_day, multi_day, multi_day_child), parent_event_id, hours, required, meals, status (active, edited, cancelled), last_synced_snapshot (JSON), audience (comma list: students, leads (student_lead role), mentors, parents, sub:<Subteam>; blank = everyone) |
+| Events | Calendar event | event_id, calendar_role, gcal_event_id, gcal_link, title, description, location, start, end, meeting_type (hourly, all_day, multi_day, multi_day_child), parent_event_id, hours, required, meals, status (active, edited, cancelled), last_synced_snapshot (JSON), audience (comma list: students, leads (student_lead role), mentors, parents, sub:<Subteam>; blank = everyone), help_post (JSON of the Help needed post in Discord) |
 | CheckinPosts | Event x Discord post | post_id, event_id, channel_id, message_id, posted_at, cutoff_at, status (open, closed, failed, cancelled), last_error, shown_snapshot (JSON of the event as the post shows it) |
 | Attendance | Person x event | attendance_id, event_id, person_id, rsvp (attending, not_attending, no_response), rsvp_source (discord, web), rsvp_at, reactions (raw list), has_clock, note, checked_in_at, checked_out_at, hours_credited, nudged_at |
 | Signups | Slot | slot_id, event_id, slot_type (meal, ride, chaperone, volunteer, shop_supervision), label, person_id, household_id, notes, status (pending, confirmed), seats, riders (comma list of person_ids) |
@@ -296,7 +298,7 @@ Existing Google Groups (team2714.com). The system keeps membership correct; the 
 - Season = July 1 to June 30.
 
 ### Signups (web app, because parents are not on Discord)
-Meal (auto for `[MEALS]`, headcount from RSVPs, dietary counts with allergies shown only as "see lead mentor"), ride (drivers with confirmed license and insurance), chaperone (screened adults; grants emergency card access for those dates), volunteer, shop supervision (warn if unfilled). Reminders by email.
+All of these are on the Help needed page (`#help`) with sign up and withdraw; withdrawing less than 3 days out emails the managers, and Discord gets a post 2 days before an event with open spots. Meal (auto for `[MEALS]` or added by staff, headcount from RSVPs, dietary counts with allergies shown only as "see lead mentor"), ride (drivers with confirmed license and insurance), chaperone (screened adults; grants emergency card access for those dates), volunteer, shop supervision (warn if unfilled). Reminders by email.
 
 ---
 
@@ -388,6 +390,8 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | summary_email_parents | on or off (default off). When on, the team weekly summary is also emailed to parents@ |
 | discord_relay_url | https://team2714-discord-relay.manager-33d.workers.dev (blank = call Discord directly) |
 | discord_posting | on or off. Scheduled Discord posts (check-ins, summaries, reports) run only when on, so ChronicleBot can be switched over on a chosen day |
+| discord_channel_help | Channel for Help needed posts (blank = the team meetings channel) |
+| help_post_days_before | 2 |
 | discord_channel_fab | (create #fab or pick an existing channel; ask) |
 | discord_role_ids | (read from `GET /guilds/{guild}/roles` at setup: manager, Lead, Student, Mentor, Parent, Alumni) |
 | github_org | (team org name) |
@@ -423,7 +427,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | --- | --- | --- |
 | registrationIntake | Form submit or web app submit | Validate, write rows, checklist, queue provisioning, confirmation email |
 | calendarSync | Every 15 min | Incremental sync of 3 calendars; detect edits and cancellations; update posts and summaries |
-| checkinPosts | Every 15 min | Post check-ins whose post time has arrived; create meal slots |
+| checkinPosts | Every 15 min | Post check-ins whose post time has arrived; then helpPosts: the Help needed post 2 days before events with open spots, edited as they fill |
 | lateNudge | Every 10 min | DM clock-without-👍 reactors once |
 | attendanceCutoff | Hourly | Finalize events past cutoff, lock posts, write Attendance, post reports |
 | weeklySummaries | Hourly, acts when due | Team summary and mentor summary; catch up if a run was missed |
