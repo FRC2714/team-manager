@@ -74,6 +74,7 @@ Secrets live only in Script Properties. Never put them in the sheet, the code, c
 ## Documentation
 
 - [`CLAUDE.md`](CLAUDE.md): the full build spec and every design decision
+- [`docs/developing.md`](docs/developing.md): for developers: access needed, setup, making a change, deploying, working with others
 - [`docs/setup.md`](docs/setup.md): setup steps and who does each
 - [`docs/web-app-down.md`](docs/web-app-down.md): what to do if the app stops working
 - [`docs/web-domain.md`](docs/web-domain.md): how app.team2714.com is served
