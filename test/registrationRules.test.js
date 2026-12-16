@@ -189,3 +189,15 @@ test('Discord role given when Connect Discord adds someone to the server', () =>
   assert.deepStrictEqual(plain(D.provJoinRoles({ type: 'parent', status: 'active' }, false)), []);
   assert.deepStrictEqual(plain(D.provJoinRoles({ type: 'mentor', status: 'active' }, false)), []);
 });
+
+test('guardian employer: saved, prefilled, and only known answers allowed', () => {
+  const pl = payload();
+  Object.assign(pl.guardians[0], { employer: 'Acme Robotics', employer_gives: 'match' });
+  assert.strictEqual(D.regValidate(pl, CTX).length, 0);
+  const g = D.regPlan(pl, invited, CTX).ops.find((o) => o.tab === 'People' && o.ref === '$G0').row;
+  assert.deepStrictEqual([g.employer, g.employer_gives], ['Acme Robotics', 'match']);
+  pl.guardians[0].employer_gives = 'lots';
+  assert.ok(D.regValidate(pl, CTX).some((e) => e.field === 'guardians.0.employer_gives'));
+  const pre = D.regPrefill({ household: { household_id: 'H-1', primary_guardian_id: 'P-1' }, people: [{ person_id: 'P-1', type: 'parent', first: 'A', last: 'B', employer: 'Acme', employer_gives: 'grant' }], accounts: [] });
+  assert.deepStrictEqual([pre.guardians[0].employer, pre.guardians[0].employer_gives], ['Acme', 'grant']);
+});

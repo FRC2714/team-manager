@@ -4,7 +4,7 @@
 // Payload shape (from the web app):
 // {
 //   household: {household_id, address, preferred_language},
-//   guardians: [{person_id, first, last, personal_email, phone, can_drive, discord}],   // 1 or 2, first is primary
+//   guardians: [{person_id, first, last, personal_email, phone, can_drive, discord, employer, employer_gives}],   // 1 or 2, first is primary
 //   payment_contact_index: 0 | 1,
 //   students: [{
 //     person_id, first, last, preferred_name, pronouns, grad_year, school, subteam, shirt_size, photo_url,
@@ -49,6 +49,8 @@ var REG_SHIRT_SIZES = ['YS', 'YM', 'YL', 'XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'
 var REG_EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 var REG_GITHUB_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 var REG_DISCORD_RE = /^[a-z0-9_.]{2,32}$/;
+// Does a guardian's employer match donations or give grants (often volunteer grants for hours with the team)?
+var REG_EMPLOYER_GIVES = [['match', 'Matches donations'], ['grant', 'Gives grants, such as volunteer grants'], ['both', 'Both'], ['no', 'No'], ['unsure', 'Not sure']];
 var REG_PROVISION_ACTIVE = ['pending', 'approved', 'done'];
 
 function regStr_(v) { return String(v == null ? '' : v).trim(); }
@@ -73,6 +75,7 @@ function regValidate(p, ctx) {
     req(g.last, f + 'last', 'Last name');
     req(g.phone, f + 'phone', 'Phone');
     if (!REG_EMAIL_RE.test(regEmail_(g.personal_email))) err(f + 'personal_email', 'A valid Google account email is required.');
+    if (regStr_(g.employer_gives) && !REG_EMPLOYER_GIVES.some(function (o) { return o[0] === regStr_(g.employer_gives); })) err(f + 'employer_gives', 'Choose an answer from the list.');
     if (regStr_(g.discord) && !REG_DISCORD_RE.test(regStr_(g.discord).toLowerCase().replace(/^@/, ''))) err(f + 'discord', 'Discord usernames are 2 to 32 lowercase letters, numbers, dots or underscores.');
   });
   if (guardians.length === 2 && regEmail_(guardians[0].personal_email) === regEmail_(guardians[1].personal_email)) {
@@ -184,7 +187,8 @@ function regPlan(p, existing, ctx) {
     var email = regEmail_(g.personal_email);
     var hit = findById(g.person_id, 'parent', 'guardian ' + (i + 1)) ||
       people.filter(function (x) { return x.type === 'parent' && regEmail_(x.personal_email) === email; })[0] || null;
-    var fields = { first: regStr_(g.first), last: regStr_(g.last), personal_email: email, phone: regStr_(g.phone), can_drive: !!g.can_drive };
+    var fields = { first: regStr_(g.first), last: regStr_(g.last), personal_email: email, phone: regStr_(g.phone), can_drive: !!g.can_drive,
+      employer: regStr_(g.employer).slice(0, 100), employer_gives: regStr_(g.employer_gives) };
     if (hit) { ops.push({ tab: 'People', op: 'update', match: { person_id: hit.person_id }, patch: fields }); gids.push(hit.person_id); }
     else {
       ops.push({ tab: 'People', op: 'insert', ref: '$G' + i, row: Object.assign({ type: 'parent', status: 'active', household_id: hid }, fields) });
@@ -326,7 +330,7 @@ function regPrefill(existing) {
   return {
     household: { household_id: hh.household_id || '', address: hh.address || '', preferred_language: hh.preferred_language || '' },
     guardians: guardians.map(function (g) {
-      return { person_id: g.person_id, first: g.first, last: g.last, personal_email: g.personal_email, phone: g.phone, can_drive: g.can_drive === true || g.can_drive === 'TRUE', discord: handle(g.person_id, 'discord') };
+      return { person_id: g.person_id, first: g.first, last: g.last, personal_email: g.personal_email, phone: g.phone, can_drive: g.can_drive === true || g.can_drive === 'TRUE', discord: handle(g.person_id, 'discord'), employer: g.employer || '', employer_gives: g.employer_gives || '' };
     }),
     payment_contact_index: Math.max(0, guardians.map(function (g) { return g.person_id; }).indexOf(hh.payment_contact_id)),
     students: students.map(function (s) {
@@ -341,4 +345,4 @@ function regPrefill(existing) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { gradeFor, gradYearForGrade, yearsOnTeam, gradeOptions, firstSeasonOptions, REG_SHIRT_SIZES, regValidate, regPlan, regResolveRefs, regPrefill };
+if (typeof module !== 'undefined') module.exports = { REG_EMPLOYER_GIVES, gradeFor, gradYearForGrade, yearsOnTeam, gradeOptions, firstSeasonOptions, REG_SHIRT_SIZES, regValidate, regPlan, regResolveRefs, regPrefill };

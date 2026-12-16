@@ -116,6 +116,7 @@ function api_registrationGet(sessionId, householdId) {
       duesAmount: Number(cfg_get('dues_amount', 0)),
       subteams: parseConfigList_(cfg_get('subteams', '')),
       shirtSizes: REG_SHIRT_SIZES,
+      employerGives: REG_EMPLOYER_GIVES,
       gradeOptions: gradeOptions(mem_season_()),
       firstSeasonOptions: firstSeasonOptions(mem_season_()),
       handbookUrl: String(cfg_get('handbook_url', '')),

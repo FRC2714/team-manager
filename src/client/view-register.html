@@ -66,13 +66,14 @@
       regInput('household.preferred_language', 'Preferred language') + '</div></section>');
 
     // Guardians
-    h.push('<section class="card" id="reg-guardians"><h2>Parents and guardians</h2><p class="muted">Each guardian signs in with the Google account entered here.</p>');
+    h.push('<section class="card" id="reg-guardians"><h2>Parents and guardians</h2><p class="muted">Each guardian signs in with the Google account entered here. Many employers match donations or give grants for volunteer hours; if yours does, a manager may ask you about it.</p>');
     f.guardians.forEach(function (g, i) {
       var p = 'guardians.' + i + '.';
       h.push('<fieldset><legend>Guardian ' + (i + 1) + (i === 0 ? ' (primary)' : '') + '</legend><div class="grid">' +
         regInput(p + 'first', 'First name') + regInput(p + 'last', 'Last name') +
         regInput(p + 'personal_email', 'Google account email', { type: 'email' }) + regInput(p + 'phone', 'Phone', { type: 'tel' }) +
-        regInput(p + 'discord', 'Discord username', { optional: true }) + '</div>' +
+        regInput(p + 'discord', 'Discord username', { optional: true }) + regInput(p + 'employer', 'Employer', { optional: true }) +
+        regSelect(p + 'employer_gives', 'Does your employer match donations or give grants?', cfg.employerGives.map(function (o) { return { value: o[0], label: o[1] }; })) + '</div>' +
         regCheck(p + 'can_drive', 'Can drive students (license and insurance)') +
         '<label class="check"><input type="radio" name="paycontact" data-path="payment_contact_index" data-num value="' + i + '"' + (Number(f.payment_contact_index) === i ? ' checked' : '') + '> Handles dues</label>' +
         (i === 1 ? ' <button type="button" class="link" data-action="remove-guardian">Remove</button>' : '') + '</fieldset>');
@@ -177,7 +178,7 @@
       var a = ev.target.dataset && ev.target.dataset.action;
       if (!a) return;
       var f = REG.form, i = Number(ev.target.dataset.index);
-      if (a === 'add-guardian') f.guardians.push({ first: '', last: '', personal_email: '', phone: '', can_drive: false, discord: '' });
+      if (a === 'add-guardian') f.guardians.push({ first: '', last: '', personal_email: '', phone: '', can_drive: false, discord: '', employer: '', employer_gives: '' });
       else if (a === 'remove-guardian') { f.guardians.splice(1, 1); f.payment_contact_index = 0; }
       else if (a === 'add-student') { var s = regBlankStudent(); s.last = f.students[0].last || ''; f.students.push(s); }
       else if (a === 'remove-student') f.students.splice(i, 1);
