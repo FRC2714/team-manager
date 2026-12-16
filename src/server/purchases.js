@@ -26,7 +26,7 @@ function api_purchases(sessionId) {
   return api_wrap_(function () {
     var access = auth_require(sessionId, PUR_VIEW_ROLES_);
     var names = pur_names_(), lists = pur_lists_(), season = String(cfg_get('season', ''));
-    var all = pur_all_();
+    var all = pur_all_(), stock = db_all('Inventory');
     var canBudget = isManager(access) || hasRole(access, 'mentor');
     var summary = budgetSummary(db_all('Budget'), all, lists.lines, season);
     var view = function (p) {
@@ -35,7 +35,7 @@ function api_purchases(sessionId) {
       return {
         req_id: p.req_id, item: p.item, vendor: p.vendor, part_number: p.part_number, link: p.link, qty: p.qty, unit_price: money(p.unit_price),
         shipping: money(p.shipping), total: money(p.total), budget_line: p.budget_line, priority: p.priority, need_by: p.need_by ? pur_ymd_(p.need_by) : '',
-        why: p.why, subteam: p.subteam, status: p.status, requester: names[p.requester_id] || '', mine: p.requester_id === access.person_id,
+        why: p.why, subteam: p.subteam, status: p.status, group_id: p.group_id || p.req_id, inStock: purchaseInInventory(p, stock), requester: names[p.requester_id] || '', mine: p.requester_id === access.person_id,
         approver: names[p.approver_id] || '', card_holder: names[p.card_holder_id] || '', order_number: p.order_number, order_date: p.order_date ? pur_ymd_(p.order_date) : '',
         tracking: p.tracking, received_date: p.received_date ? pur_ymd_(p.received_date) : '', receipt_link: p.receipt_link, submitted: p._ymd,
         comments: comments, actions: actions,
@@ -47,8 +47,11 @@ function api_purchases(sessionId) {
       me: access.person_id, isManager: isManager(access), canBudget: canBudget, season: season,
       vendors: lists.vendors, lines: lists.lines, priorities: PURCHASE_PRIORITIES,
       subteams: configList(cfg_get('subteams', ''), []),
+      mySubteam: (db_get('People', access.person_id) || {}).subteam || '', vendorHosts: PURCHASE_VENDOR_HOSTS, maxLines: PURCHASE_MAX_LINES,
       requests: all.sort(function (a, b) { return String(b.req_id).localeCompare(String(a.req_id), undefined, { numeric: true }); }).map(view)
     };
+    out.subteamLines = {};
+    out.subteams.concat([out.mySubteam, '']).forEach(function (t) { out.subteamLines[t] = purchaseLineForSubteam(t, lists.lines); });
     if (canBudget) out.budget = summary.map(function (r) { return Object.assign({}, r, { owner: names[r.owner_id] || '' }); });
     if (isManager(access)) {
       out.cardHolders = db_all('Roles').filter(function (r) { var x = parseList(r.roles); return x.indexOf('manager') >= 0 || x.indexOf('mentor') >= 0; })
@@ -63,19 +66,40 @@ function api_purchases(sessionId) {
   });
 }
 
+// A new request: one "why" and one or more lines. input: {why, subteam, budget_line, priority, lines: [{item, link,
+// vendor, part_number, qty, unit_price, need_by}], confirmDuplicate}. Each line becomes its own Purchases row; the
+// rows share group_id, which is the first line's req_id. Errors and duplicate warnings are keyed by line index.
 function api_purchaseSubmit(sessionId, input) {
   return api_wrap_(function () {
     var access = auth_require(sessionId, PUR_VIEW_ROLES_);
     if (!access.person_id) throw new Error('USER: Your account is not linked to a person on the roster.');
-    var v = validatePurchase(input || {}, pur_lists_());
-    if (Object.keys(v.errors).length) return { errors: v.errors };
-    var dupes = duplicateOpen(db_all('Purchases'), v.clean.part_number);
-    if (dupes.length && !(input && input.confirmDuplicate)) return { duplicates: dupes.map(function (d) { return d.req_id + ' (' + d.status.replace(/_/g, ' ') + ')'; }) };
-    var row;
+    var v = validatePurchaseList(input || {}, pur_lists_());
+    if (purchaseListHasErrors(v)) return { errors: v.errors, lineErrors: v.lineErrors };
+    var found = purchaseLineDuplicates(db_all('Purchases'), v.clean.lines);
+    if (Object.keys(found).length && !(input && input.confirmDuplicate)) {
+      var dupes = {};
+      Object.keys(found).forEach(function (k) { dupes[v.index[k]] = found[k]; });
+      return { duplicates: dupes };
+    }
+    var rows;
     db_withLock(function () {
-      row = db_insert('Purchases', Object.assign({}, v.clean, { requester_id: access.person_id, status: 'submitted', comments: '[]' }), access.email);
+      var ids = db_nextIds_('Purchases', v.clean.lines.length);
+      rows = db_insertMany('Purchases', v.clean.lines.map(function (l, i) {
+        return Object.assign({}, l, { req_id: ids[i], group_id: ids[0], requester_id: access.person_id, why: v.clean.why, subteam: v.clean.subteam,
+          budget_line: v.clean.budget_line, priority: v.clean.priority, status: 'submitted', comments: '[]' });
+      }), access.email);
     });
-    return { req_id: row.req_id };
+    return { req_id: rows[0].req_id, group_id: rows[0].group_id, count: rows.length };
+  });
+}
+
+// Pasted links or spreadsheet rows -> lines for the new request table (rules in purchaseRules.parsePurchasePaste).
+function api_purchaseParse(sessionId, text) {
+  return api_wrap_(function () {
+    auth_require(sessionId, PUR_VIEW_ROLES_);
+    var lines = parsePurchasePaste(String(text || '').slice(0, 50000), pur_lists_().vendors);
+    if (!lines.length) throw new Error('USER: No links or items found. Paste one link per line, or rows copied from a spreadsheet.');
+    return { lines: lines };
   });
 }
 
@@ -105,31 +129,91 @@ function api_purchaseAction(sessionId, reqId, action, fields) {
         db_insert('Reimbursements', { person_id: plan.patch.card_holder_id, req_id: reqId, amount: plan.patch.total }, access.email);
       }
       if (action === 'receive' && fields && fields.stock) inv_addPurchase_(p, fields.bin, access.email);
-      pur_notifyRequester_(p, action, plan.comment);
+      pur_notifyRequesters_([p], action, plan.comment);
     });
     return result;
   });
 }
 
-// Email the requester (their team account) when their request is approved, rejected or ordered.
-function pur_notifyRequester_(p, action, comment) {
+var PUR_BULK_ACTIONS_ = ['approve', 'reject', 'cart', 'uncart', 'order', 'receive', 'close'];
+
+// One action on many lines at once (approve a whole list, order a vendor's cart, receive an order).
+// fields: as for api_purchaseAction; for order, total is the whole order's actual total and is split across the lines
+// by their estimated totals (splitOrderTotal); for receive, stock is {req_id: true} for lines to add to Inventory.
+// Lines that cannot take the action are skipped and listed. Returns {done, skipped: [{req_id, reason}]} or {errors}.
+function api_purchaseBulk(sessionId, reqIds, action, fields) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, PUR_VIEW_ROLES_);
+    if (PUR_BULK_ACTIONS_.indexOf(action) < 0) throw new Error('USER: That cannot be done to several lines at once.');
+    fields = fields || {};
+    var ids = (Array.isArray(reqIds) ? reqIds : []).map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 200);
+    var result = {};
+    db_withLock(function () {
+      var byId = {};
+      db_all('Purchases').forEach(function (p) { byId[p.req_id] = p; });
+      var gone = ids.filter(function (id) { return !byId[id]; }).map(function (id) { return { req_id: id, reason: 'That request no longer exists.' }; });
+      var now = new Date();
+      var plan = planPurchaseBulk(action, ids.filter(function (id) { return byId[id]; }).map(function (id) { return byId[id]; }), access, fields, now);
+      if (Object.keys(plan.errors).length) {
+        if (plan.errors._) throw new Error('USER: ' + plan.errors._);
+        result.errors = plan.errors; return;
+      }
+      var who = mem_name_(db_get('People', access.person_id) || {}).trim() || access.email;
+      var stock = fields.stock === true ? null : (fields.stock || {});
+      var done = plan.plans.map(function (pl) {
+        var p = byId[pl.req_id], before = Object.assign({}, p);
+        if (pl.comment) pl.patch.comments = addComment(p.comments, who, now.toISOString(), (action === 'reject' ? 'Rejected: ' : '') + pl.comment);
+        db_update('Purchases', pl.req_id, pl.patch, access.email);
+        if (action === 'receive' && (stock === null || stock[pl.req_id])) inv_addPurchase_(before, fields.bin, access.email);
+        return Object.assign(before, pl.patch);
+      });
+      // One reimbursement for the whole order; req_id lists every line on it.
+      if (action === 'order' && fields.personal) {
+        db_insert('Reimbursements', { person_id: done[0].card_holder_id, req_id: done.map(function (p) { return p.req_id; }).join(', '),
+          amount: money(String(fields.total).replace(/[$,]/g, '')) }, access.email);
+      }
+      pur_notifyRequesters_(done, action, plan.plans[0].comment);
+      result = { done: done.length, skipped: plan.skipped.concat(gone) };
+    });
+    return result;
+  });
+}
+
+// Emails each requester (their team account) once when their lines are approved, rejected or ordered.
+// rows: Purchases rows as they are after the change.
+function pur_notifyRequesters_(rows, action, comment) {
   if (['approve', 'reject', 'order'].indexOf(action) < 0) return;
+  var byPerson = {};
+  rows.forEach(function (p) { (byPerson[p.requester_id] = byPerson[p.requester_id] || []).push(p); });
+  Object.keys(byPerson).forEach(function (pid) { pur_notifyOne_(byPerson[pid], action, comment); });
+}
+
+function pur_notifyOne_(list, action, comment) {
+  var p = list[0], many = list.length > 1;
   var person = db_get('People', p.requester_id);
   var to = person && (person.team_email || person.personal_email);
   if (!to) return;
   var verb = { approve: 'was approved', reject: 'was not approved', order: 'was ordered' }[action];
+  var verbs = { approve: 'were approved', reject: 'were not approved', order: 'were ordered' }[action];
   var tone = { approve: 'ok', reject: 'bad', order: 'info' }[action];
-  var rows = [['Request', p.req_id], ['Item', p.item], ['Vendor', p.vendor]];
-  if (p.qty) rows.push(['Quantity', String(p.qty)]);
-  if (money(p.total) > 0) rows.push(['Total', '$' + money(p.total).toFixed(2)]);
-  if (action === 'order' && p.tracking) rows.push(['Tracking', p.tracking]);
+  var detail;
+  if (many) {
+    detail = { heading: 'Items', list: list.map(function (x) { return x.item + (x.qty ? ' x' + x.qty : '') + ' (' + x.req_id + ', ' + x.vendor + ')'; }) };
+  } else {
+    var rows = [['Request', p.req_id], ['Item', p.item], ['Vendor', p.vendor]];
+    if (p.qty) rows.push(['Quantity', String(p.qty)]);
+    if (money(p.total) > 0) rows.push(['Total', '$' + money(p.total).toFixed(2)]);
+    detail = { heading: 'Details', rows: rows };
+  }
+  var tracking = action === 'order' ? list.map(function (x) { return x.tracking; }).filter(Boolean)[0] : '';
   try {
-    mail_send_(to, 'Purchase request ' + p.req_id + ' ' + verb, {
-      title: 'Your purchase request ' + verb,
+    mail_send_(to, many ? 'Purchase request ' + (p.group_id || p.req_id) + ': ' + list.length + ' items ' + verbs : 'Purchase request ' + p.req_id + ' ' + verb, {
+      title: many ? list.length + ' items on your purchase request ' + verbs : 'Your purchase request ' + verb,
       blocks: [
-        { callout: '"' + p.item + '" ' + verb + '.', tone: tone },
+        { callout: many ? list.length + ' items ' + verbs + '.' : '"' + p.item + '" ' + verb + '.', tone: tone },
         comment ? { heading: 'Note from the manager', text: comment } : null,
-        { heading: 'Details', rows: rows }
+        detail,
+        tracking ? { heading: 'Tracking', text: tracking } : null
       ],
       button: { label: 'Open purchases', path: '#purchases' }
     });
@@ -150,7 +234,7 @@ function api_receiptUpload(sessionId, reqId, dataUrl) {
     var file = DriveApp.getFolderById(cfg_secret('FOLDER_RECEIPTS')).createFile(Utilities.newBlob(bytes, m[1].toLowerCase(), name));
     var link = file.getUrl();
     db_withLock(function () {
-      db_where('Reimbursements', function (r) { return r.req_id === reqId && !r.receipt_link; })
+      db_where('Reimbursements', function (r) { return parseList(r.req_id).indexOf(String(reqId).toLowerCase()) >= 0 && !r.receipt_link; })
         .forEach(function (r) { db_update('Reimbursements', r.reimb_id, { receipt_link: link }, access.email); });
     });
     return { link: link };

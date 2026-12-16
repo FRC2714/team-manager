@@ -19,7 +19,7 @@ var SCHEMA_TABLES = {
   Attendance: { idPrefix: 'AT', cols: ['attendance_id', 'event_id', 'person_id', 'rsvp', 'rsvp_source', 'rsvp_at', 'reactions', 'has_clock', 'note', 'checked_in_at', 'checked_out_at', 'hours_credited', 'nudged_at'] },
   Signups: { idPrefix: 'S', cols: ['slot_id', 'event_id', 'slot_type', 'label', 'person_id', 'household_id', 'notes', 'status', 'seats', 'riders'] },
   WeeklySummaries: { idPrefix: 'WS', cols: ['summary_id', 'kind', 'channel_id', 'message_id', 'window_start', 'window_end', 'shown_snapshot', 'thread_message_id'] },
-  Purchases: { idPrefix: 'R', cols: ['req_id', 'requester_id', 'item', 'vendor', 'part_number', 'link', 'qty', 'unit_price', 'shipping', 'total', 'budget_line', 'priority', 'need_by', 'why', 'subteam', 'status', 'approver_id', 'approved_at', 'card_holder_id', 'order_number', 'order_date', 'tracking', 'received_date', 'receipt_link', 'comments'] },
+  Purchases: { idPrefix: 'R', cols: ['req_id', 'requester_id', 'item', 'vendor', 'part_number', 'link', 'qty', 'unit_price', 'shipping', 'total', 'budget_line', 'priority', 'need_by', 'why', 'subteam', 'status', 'approver_id', 'approved_at', 'card_holder_id', 'order_number', 'order_date', 'tracking', 'received_date', 'receipt_link', 'comments', 'group_id'] },
   Budget: { idPrefix: 'B', cols: ['budget_id', 'line', 'season', 'allocated', 'committed', 'spent', 'owner_id'] },
   Reimbursements: { idPrefix: 'RB', cols: ['reimb_id', 'person_id', 'req_id', 'amount', 'receipt_link', 'paid_date'] },
   Projects: { idPrefix: 'PR', cols: ['project_id', 'name', 'archived'] },
