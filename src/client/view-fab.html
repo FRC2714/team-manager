@@ -150,6 +150,102 @@
   function fabArchive(id) { uiConfirm('Archive this project?', 'It will no longer show in the project list. Its jobs stay on record.', 'Archive').then(function (ok) { if (ok) act(api('api_fabProject', '', id), 'Project archived'); }); }
   function fabAddProject() { uiDialog({ title: 'New project', ok: 'Add', fields: [{ name: 'name', label: 'Project name', required: true }] }).then(function (v) { if (v) act(api('api_fabProject', v.name, ''), 'Project added'); }); }
 
+  // ---------- New parts: one shared setup (3D print or Cut), then a table of parts ----------
+  function fabNewForm() { return { kind: 'print', machine_id: '', material: 'PLA+', other_material: '', color: '', thickness: '', print_use: '', rows: [{}, {}, {}], project_id: '', due: '', priority: 'normal', batch_name: '', designer_notes: '', errors: {}, checks: {} }; }
+  function fabCutMachines() { return fab.d.machines.filter(function (m) { return m.kind ? m.kind !== 'printer' : !/print/i.test(m.processes); }); }
+  function fabPrinters() { return fab.d.machines.filter(function (m) { return m.kind === 'printer' || /print/i.test(m.processes); }); }
+  function fabFormProcess(f) {
+    if (f.kind === 'print') return '3D print';
+    var m = fabMachine(f.machine_id);
+    return m ? m.processes.split(/\s*,\s*/).filter(function (p) { return !/print/i.test(p); })[0] || m.processes.split(/\s*,\s*/)[0] : '';
+  }
+  function fabFormMaterials(f) {
+    if (f.kind === 'print') { var m = fabMachine(f.machine_id); return (m ? m.materials.concat([{ name: 'Other' }]) : fab.d.materials['3D print']) || [{ name: 'PLA+' }, { name: 'TPU' }, { name: 'Other' }]; }
+    var c = fabMachine(f.machine_id); return c ? c.materials : [];
+  }
+  function fabFormErr(key) {
+    var e = fab.form.errors, i = Object.keys(e).filter(function (k) { return e[k][key]; })[0];
+    return i == null ? '' : '<span class="error" role="alert">' + esc(e[i][key]) + '</span>';
+  }
+  function fabF(key, value, redraw) { fab.form[key] = value; if (redraw) fabFormDraw(); }
+  function fabR(i, key, value) { fab.form.rows[i][key] = value; }
+  function fabKind(k) { var f = fab.form; f.kind = k; f.machine_id = k === 'cut' ? (fabCutMachines()[0] || {}).machine_id || '' : ''; f.material = k === 'print' ? 'PLA+' : ((fabFormMaterials(f)[0] || {}).name || ''); fabFormDraw(); }
+  function fabMachinePick(id) { var f = fab.form; f.machine_id = id; var mats = fabFormMaterials(f).map(function (m) { return m.name; }); if (mats.indexOf(f.material) < 0) f.material = mats[0] || ''; fabFormDraw(); }
+  function fabRowAdd(n) { for (var i = 0; i < n; i++) fab.form.rows.push({}); fabFormDraw(); }
+  function fabRowDrop(i) { fab.form.rows.splice(i, 1); if (!fab.form.rows.length) fab.form.rows.push({}); fab.form.errors = {}; fab.form.checks = {}; fabFormDraw(); }
+  function fabFormDraw() { var y = window.scrollY; $('view').innerHTML = fabRelease(); window.scrollTo(0, y); }
+  function fabPaste() {
+    uiDialog({ title: 'Paste parts', ok: 'Add them', wide: true, fields: [{ name: 'text', label: 'Rows from a spreadsheet or an Onshape BOM', type: 'textarea', required: true,
+      hint: 'Columns like Name, Quantity, Part number, Link. A header row is optional. Or one part per line with its link.' }] }).then(function (v) {
+      if (!v) return;
+      api('api_fabParse', v.text).then(function (r) {
+        if (!r.rows.length) return toast('No parts found in that text.', 'bad');
+        var f = fab.form, keep = f.rows.filter(function (x) { return x.name || x.link; });
+        f.rows = keep.concat(r.rows.map(function (x) { return { name: x.name, qty: x.qty, part_number: x.part_number, link: x.link }; }));
+        f.errors = {}; f.checks = {};
+        fabFormDraw(); toast(r.rows.length + ' parts added');
+      }).catch(toastError);
+    });
+  }
+  function fabRelease() {
+    if (!fab.form) fab.form = fabNewForm();
+    var f = fab.form, d = fab.d, print = f.kind === 'print', mats = fabFormMaterials(f), cuts = fabCutMachines();
+    var sel = function (name, value, opts, onchange) { return '<select name="' + name + '" onchange="' + onchange + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === value ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
+    var text = function (key, label, ph, hint) { return '<label class="field"><span>' + label + '</span><input name="' + key + '" value="' + esc(f[key]) + '" placeholder="' + esc(ph || '') + '" oninput="fabF(\'' + key + '\', this.value)">' + fabFormErr(key) + (hint ? '<small class="muted">' + esc(hint) + '</small>' : '') + '</label>'; };
+    var setup = '<div class="grid">' +
+      '<label class="field"><span>' + (print ? 'Printer' : 'Machine') + '</span>' + (print
+        ? sel('machine_id', f.machine_id, [['', 'Any 3D printer']].concat(fabPrinters().map(function (m) { return [m.machine_id, m.name]; })), 'fabMachinePick(this.value)')
+        : cuts.length ? sel('machine_id', f.machine_id, cuts.map(function (m) { return [m.machine_id, m.name + (m.max_size ? ' (up to ' + m.max_size + ')' : '')]; }), 'fabMachinePick(this.value)') : '<span class="muted">No cutting machines yet. A mentor adds them on the Machines page.</span>') + fabFormErr('machine_id') + fabFormErr('process') + '</label>' +
+      '<label class="field"><span>Material</span>' + sel('material', f.material, mats.map(function (m) { return [m.name, m.name + (m.max ? ' (up to ' + m.max + ')' : '') + (m.signoff ? ' (mentor signs off)' : '')]; }), 'fabF(\'material\', this.value, true)') + fabFormErr('material') + '</label>' +
+      (f.material === 'Other' ? text('other_material', 'Which filament?', 'PETG-CF') : '') +
+      (print ? text('color', 'Color (optional)', 'Black') : text('thickness', 'Thickness', '1/4 in', 'Inches or mm, like 1/4 in or 6 mm.')) + '</div>' +
+      (print ? '<fieldset class="uses"><legend>What is it for?</legend><div class="use-grid">' + (d.printUses || []).map(function (u) {
+        var on = f.print_use === u[0] || (!f.print_use && u[0] === 'flexible' && f.material === 'TPU');
+        return '<label class="use' + (on ? ' on' : '') + '"><input type="radio" name="print_use" value="' + esc(u[0]) + '"' + (on ? ' checked' : '') + ' onchange="fabF(\'print_use\', this.value, true)"><b>' + esc(u[1]) + '</b><small>' + esc(u[2]) + '</small></label>';
+      }).join('') + '</div>' + fabFormErr('print_use') + '</fieldset>' : '');
+    var rows = '<div class="scroll"><table class="ptable"><thead><tr><th>Part name</th><th class="num">Qty</th><th>Onshape or files link</th><th>Part number</th><th></th></tr></thead><tbody>' + f.rows.map(function (r, i) {
+      var e = f.errors[i] || {}, bad = (f.checks[i] || []).filter(function (c) { return !c.ok; });
+      var msgs = ['name', 'qty', 'file', 'file_folder', 'onshape_url', 'link'].map(function (k) { return e[k]; }).filter(Boolean).concat(bad.map(function (c) { return (c.level === 'block' ? '' : 'Note: ') + c.msg; }));
+      var cell = function (k, ph, type) { return '<td><input' + (type ? ' type="' + type + '" min="1"' : '') + ' aria-label="' + esc(ph) + ', row ' + (i + 1) + '" value="' + esc(r[k] == null ? '' : r[k]) + '" placeholder="' + esc(ph) + '" oninput="fabR(' + i + ', \'' + k + '\', this.value)"></td>'; };
+      return '<tr>' + cell('name', 'Intake hub') + '<td style="width:6em"><input type="number" min="1" aria-label="Quantity, row ' + (i + 1) + '" value="' + esc(r.qty || '') + '" placeholder="1" oninput="fabR(' + i + ', \'qty\', this.value)"></td>' +
+        cell('link', 'https://cad.onshape.com/...') + cell('part_number', '2714-27-101') + '<td><button type="button" class="link" aria-label="Remove row ' + (i + 1) + '" onclick="fabRowDrop(' + i + ')">' + icon('x') + '</button></td></tr>' +
+        (msgs.length ? '<tr class="perr"><td colspan="5"><span class="' + (Object.keys(e).length || bad.some(function (c) { return c.level === 'block'; }) ? 'error' : 'muted') + '">' + esc(msgs.join(' ')) + '</span></td></tr>' : '');
+    }).join('') + '</tbody></table></div>';
+    var more = '<details class="more"' + (f.project_id || f.due || f.designer_notes || f.batch_name ? ' open' : '') + '><summary>More: project, due date, priority, notes</summary><div class="grid">' +
+      '<label class="field"><span>Project</span>' + sel('project_id', f.project_id, [['', 'Miscellaneous']].concat(d.projects.filter(function (p) { return p.name !== 'Miscellaneous'; }).map(function (p) { return [p.project_id, p.name]; })), 'fabF(\'project_id\', this.value)') + fabFormErr('project_id') +
+      (d.isLead ? '<button type="button" class="link" onclick="fabAddProject()">New project</button>' : '') + '</label>' +
+      '<label class="field"><span>Due</span><input type="date" value="' + esc(f.due) + '" onchange="fabF(\'due\', this.value)">' + fabFormErr('due') + '</label>' +
+      '<label class="field"><span>Priority</span>' + sel('priority', f.priority, [['normal', 'Normal'], ['high', 'High'], ['low', 'Low']], 'fabF(\'priority\', this.value)') + '</label>' +
+      text('batch_name', 'Batch name', 'Intake v2', 'For 2 or more parts. They show as one card on the board.') +
+      '<label class="field" style="grid-column:1/-1"><span>Notes for the operator</span><textarea oninput="fabF(\'designer_notes\', this.value)">' + esc(f.designer_notes) + '</textarea></label></div></details>';
+    var n = f.rows.filter(function (r) { return r.name || r.link; }).length;
+    return uiHead('New parts', 'Pick how they are made, then list the parts. Each needs a name, a quantity and a link.', '<a class="btn" href="#fab">Back to the board</a>') +
+      '<form class="card" onsubmit="fabSubmit(event)">' + uiTabs([['print', '3D print'], ['cut', 'Cut']], f.kind, 'How it is made', 'fabKind') + setup +
+      '<h2 style="margin-top:18px">Parts</h2>' + rows +
+      '<div class="actions"><button type="button" onclick="fabRowAdd(1)">' + icon('plus') + 'Add a row</button><button type="button" onclick="fabRowAdd(5)">Add 5</button><button type="button" onclick="fabPaste()">Paste from a spreadsheet</button></div>' +
+      more + '<div class="actions" style="margin-top:16px"><button class="primary" type="submit">Send ' + (n === 1 ? '1 part' : n + ' parts') + ' to the queue</button>' +
+      '<button type="button" class="link" onclick="fab.form=null; fabFormDraw()">Start over</button></div></form>';
+  }
+  function fabSubmit(ev) {
+    ev.preventDefault();
+    var f = fab.form, shared = { process: fabFormProcess(f), machine_id: f.machine_id, material: f.material, other_material: f.other_material, color: f.kind === 'print' ? f.color : '',
+      thickness: f.kind === 'cut' ? f.thickness : '', print_use: f.kind === 'print' ? (f.print_use || (f.material === 'TPU' ? 'flexible' : '')) : '',
+      project_id: f.project_id, due: f.due, priority: f.priority, batch_name: f.batch_name, designer_notes: f.designer_notes };
+    var keep = [], rows = [];
+    f.rows.forEach(function (r, i) { if (r.name || r.link) { keep.push(i); rows.push({ name: r.name, qty: r.qty || 1, link: r.link, part_number: r.part_number }); } });
+    if (!rows.length) return toast('Add at least one part.', 'bad');
+    // Drop the blank rows so the server's row numbers line up with the table.
+    f.rows = keep.map(function (i) { return f.rows[i]; });
+    api('api_fabReleaseMany', shared, rows).then(function (r) {
+      f.errors = r.errors || {}; f.checks = r.checks || {};
+      if (r.errors || r.checks) { fabFormDraw(); return toast('Fix the marked parts. Nothing was sent yet.', 'bad'); }
+      var warned = Object.keys(r.warnings || {}).length;
+      fab.form = null; fab.sel = {}; fab.at = 0;
+      toast(r.job_ids.length + (r.job_ids.length === 1 ? ' part' : ' parts') + ' sent to the queue' + (warned ? '. ' + warned + ' had notes (no part number or a workspace link)' : ''));
+      location.hash = '#fab';
+    }).catch(toastError);
+  }
+
   function fabMachines() {
     var d = fab.d;
     var kindLabel = {}; (d.kinds || []).forEach(function (k) { kindLabel[k[0]] = k[1]; });
