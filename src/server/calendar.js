@@ -159,28 +159,12 @@ function api_eventCreate(sessionId, input) {
     var calRow = db_where('Calendars', function (c) { return c.role === plan.role && c.calendar_id; })[0];
     if (!calRow) throw new Error('USER: No calendar is picked for that audience yet. Choose one on the Settings page.');
     plan.resource.extendedProperties = { private: { team_manager_created_by: access.email, team_manager_for: who.list.join(',') } };
-    // The groups go on as guests so the event shows on their own calendars. No invitation emails are sent.
-    var ctx = prov_ctx_();
-    var guests = eventForGuests(who.list, Object.assign({ leads: cfg_get('group_leads', '') }, ctx.groups), ctx.subteamGroups);
-    if (guests.length) {
-      plan.resource.attendees = guests.map(function (g) { return { email: g }; });
-      plan.resource.guestsCanSeeOtherGuests = false;
-      plan.resource.guestsCanInviteOthers = false;
-    }
+    // No guests: the team calendars are shared with the groups (cal_shareWithGroups_), so every event shows on
+    // people's own calendars without Google's cap on outside guests. The audience lives in extendedProperties.
     var created, guestWarning = '';
-    var insert = function () { return Calendar.Events.insert(plan.resource, calRow.calendar_id, { sendUpdates: 'none' }); };
     var limited = function (e) { return /usage limit|quota|rate limit/i.test(String(e && e.message)); };
     try {
-      try { created = insert(); }
-      catch (e0) {
-        // Google caps how many guests (outside team2714.com, counted per group member) one account can add.
-        // Save the event without the group guests; the app still shows it to the right people.
-        if (!limited(e0) || !plan.resource.attendees) throw e0;
-        console.warn('event insert hit a usage limit with guests; retrying without: ' + e0.message);
-        delete plan.resource.attendees;
-        created = insert();
-        guestWarning = 'Saved without adding ' + guests.join(', ') + ' as guests: Google limits how many guests manager@ can add. The event still shows in the app and on the team calendar.';
-      }
+      created = Calendar.Events.insert(plan.resource, calRow.calendar_id, { sendUpdates: 'none' });
     } catch (e) {
       console.error('event insert: ' + e.message);
       if (limited(e)) throw new Error('USER: Google has paused new events from manager@ for now (Calendar usage limits). It usually clears within a few hours. Try again later.');
@@ -216,6 +200,33 @@ function api_eventCreate(sessionId, input) {
       }
     }
     return out;
+  });
+}
+
+// Shares each team calendar with its groups (students@, parents@, mentors@; mentors@ only for Mentor-only) as
+// "see all event details". Google emails each new member an "add this calendar" link, once. Safe to re-run:
+// groups that already have access are skipped. Returns [{calendar, added: [group], error}].
+function cal_shareWithGroups_() {
+  var groups = prov_ctx_().groups;
+  return db_where('Calendars', function (c) { return c.calendar_id; }).map(function (c) {
+    var out = { calendar: c.calendar_key || c.role, role: c.role, added: [], error: '' };
+    try {
+      var acl = Calendar.Acl.list(c.calendar_id).items || [];
+      calendarSharesMissing(acl, calendarShareGroups(c.role, groups)).forEach(function (g) {
+        Calendar.Acl.insert({ role: 'reader', scope: { type: 'group', value: g } }, c.calendar_id, { sendNotifications: true });
+        out.added.push(g);
+      });
+    } catch (e) { out.error = cal_googleReason_(e); }
+    return out;
+  });
+}
+
+function api_calendarShare(sessionId) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, ['manager', 'admin']);
+    var res = cal_shareWithGroups_();
+    db_audit_(access.email, 'Calendars', res.filter(function (r) { return r.added.length; }).map(function (r) { return [r.calendar, 'shared', '', r.added.join(', ')]; }));
+    return res;
   });
 }
 

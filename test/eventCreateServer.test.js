@@ -116,7 +116,7 @@ test('events whose attendance is closed, or that are over, cannot be cancelled',
   assert.deepStrictEqual(e.removed, []);
 });
 
-test("who it's for: groups added as guests without emails, kept on the event, and stored on the row", () => {
+test("who it's for: no group guests (the calendars are shared instead), kept on the event, and stored on the row", () => {
   const e = withRemove(setup());
   e.seed('_config', [['subteams', 'Business, Programming'], ['group_students', 'students@t.com'], ['group_parents', 'parents@t.com'], ['group_mentors', 'mentors@t.com'], ['group_subteams', '{"Business":"business@t.com"}']].map(([key, value]) => ({ key, value })));
   let opts;
@@ -124,7 +124,7 @@ test("who it's for: groups added as guests without emails, kept on the event, an
   e.g.Calendar.Events.insert = (ev, calId, o) => { opts = o; return ins(ev, calId); };
   e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['parents', 'sub:Business'], title: 'Sponsor night', date: '2026-12-18', start: '18:00', end: '20:00' });
   const g = e.cals['team@cal'][0];
-  assert.deepStrictEqual(g.attendees.map((a) => a.email), ['parents@t.com', 'business@t.com']);
+  assert.strictEqual(g.attendees, undefined, 'no guests, so Google\'s guest cap never applies');
   assert.strictEqual(opts.sendUpdates, 'none');
   assert.strictEqual(g.extendedProperties.private.team_manager_for, 'parents,sub:Business');
   assert.strictEqual(e.rows('Events')[0].audience, 'parents,sub:Business');
@@ -179,7 +179,7 @@ test('student leaders: only students with the student_lead role are on the roste
   e.seed('Roles', [{ email: 'cap@team2714.com', person_id: 'P-0020', roles: 'student, student_lead' }, { email: 'reg@team2714.com', person_id: 'P-0021', roles: 'student' }]);
   ['cap@team2714.com', 'reg@team2714.com'].forEach(e.signIn);
   e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['leads', 'mentors'], title: 'Leads meeting', date: '2026-12-17', start: '18:00', end: '19:00' });
-  assert.deepStrictEqual(e.cals['team@cal'][0].attendees, undefined, 'no group_leads set, so no guest');
+  assert.deepStrictEqual(e.cals['team@cal'][0].attendees, undefined);
   const capView = e.ok('cap@team2714.com', 'api_calendar').events.find((x) => x.title === 'Leads meeting');
   assert.ok(capView && capView.rsvps.length === 1 && capView.audience === 'Student leaders, Mentors');
   assert.ok(!e.ok('reg@team2714.com', 'api_calendar').events.some((x) => x.title === 'Leads meeting'));
@@ -194,18 +194,26 @@ test("Google's reason is shown when Calendar refuses an event", () => {
   assert.match(r.error, /did not take the event: Invalid recurrence rule\. Fix that/);
 });
 
-test('Calendar usage limit: saved again without the group guests, with a warning; a second limit says to wait', () => {
+test('Calendar usage limit: says to wait and try later', () => {
   const e = setup();
-  e.seed('_config', [['group_parents', 'parents@t.com']].map(([key, value]) => ({ key, value })));
-  const ins = e.g.Calendar.Events.insert;
-  e.g.Calendar.Events.insert = (ev, calId, o) => {
-    if (ev.attendees) throw new Error('API call to calendar.events.insert failed with error: Calendar usage limits exceeded.');
-    return ins(ev, calId, o);
-  };
-  const r = e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['parents'], title: 'Family night', date: '2026-12-18', start: '18:00', end: '20:00' });
-  assert.strictEqual(e.cals['team@cal'][0].attendees, undefined);
-  assert.match(r.warning, /without adding parents@t\.com as guests/);
-  assert.strictEqual(e.rows('Events')[0].audience, 'parents');
   e.g.Calendar.Events.insert = () => { throw new Error('API call to calendar.events.insert failed with error: Calendar usage limits exceeded.'); };
   assert.match(e.call(MGR, 'api_eventCreate', { audience: 'team', who: ['parents'], title: 'Y', date: '2026-12-18', start: '18:00', end: '20:00' }).error, /paused new events from manager@/);
+});
+
+test('sharing: each team calendar goes to its groups once, with Google\'s add-this-calendar email; re-running adds nothing', () => {
+  const e = setup();
+  e.seed('_config', [['group_students', 'students@t.com'], ['group_parents', 'Parents@t.com'], ['group_mentors', 'mentors@t.com']].map(([key, value]) => ({ key, value })));
+  const acl = { 'team@cal': [{ role: 'owner', scope: { type: 'user', value: 'manager@t.com' } }, { role: 'reader', scope: { type: 'group', value: 'mentors@t.com' } }], 'mentor@cal': [] };
+  const sent = [];
+  e.g.Calendar.Acl = {
+    list: (id) => ({ items: acl[id] }),
+    insert: (rule, id, o) => { sent.push([id, rule.scope.value, rule.role, o.sendNotifications]); acl[id].push(rule); return rule; }
+  };
+  assert.strictEqual(e.call(MENTOR, 'api_calendarShare').error, 'FORBIDDEN');
+  const r = e.ok(MGR, 'api_calendarShare');
+  assert.deepStrictEqual(sent, [['team@cal', 'students@t.com', 'reader', true], ['team@cal', 'parents@t.com', 'reader', true], ['mentor@cal', 'mentors@t.com', 'reader', true]]);
+  assert.deepStrictEqual(r.map((x) => [x.calendar, x.added.length, x.error]), [['team_meeting', 2, ''], ['mentor', 1, '']]);
+  assert.deepStrictEqual(e.ok(MGR, 'api_calendarShare').map((x) => x.added.length), [0, 0]);
+  e.g.Calendar.Acl.list = () => { throw new Error('API call to calendar.acl.list failed with error: Forbidden'); };
+  assert.strictEqual(e.ok(MGR, 'api_calendarShare')[0].error, 'Forbidden');
 });
