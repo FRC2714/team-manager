@@ -151,6 +151,22 @@ Conventions:
 - **User-facing text**: plain, short, no em dashes. Write "REV" in all caps when referring to the vendor.
 - **Commits**: small and descriptive. Push to GitHub before `clasp push` to production deployments.
 
+### Working as a team (more than one developer, added 2026-12-16)
+Several people (and their Claude Code sessions) change this app. `docs/developing.md` is the developer guide: access needed, setup, making a change, deploying. These rules apply to every person and every agent:
+- **GitHub issues are the to-do list.** Every open piece of work lives in an issue on FRC2714/team-manager: bugs, requests, follow-ups, ideas, decisions waiting on a manager. Not chat, Discord or memory.
+  - Before starting, check the open issues (`gh issue list`) for the same work.
+  - Assign the issue to the person doing it.
+  - Label it `bug` or `enhancement`, `phase N`, and `needs decision` when a manager must choose.
+- **Agents keep issues up to date as they work:**
+  - Open an issue for any request or follow-up that is not finished in the same session, including work deferred, blocked or waiting on a decision.
+  - Comment with findings and blockers, and link the pull request (`Closes #N` in its body).
+  - Close the issue once the change is deployed, with the version number (for example @41).
+  - If work stops partway, comment where it stands and what is left.
+- **Docs change with the code**, in the same pull request: the module runbook in `docs/`, and this file when a table, column, setting, job or decision changes. A doc that no longer matches the app is a bug.
+- **Branch, pull request, merge.** Branch from an up-to-date `main`; never commit straight to `main`. Small pull requests, merged often.
+- **Deploy only from an up-to-date `main`:** `git checkout main && git pull`, `npm test`, `clasp push -f`, then `clasp update-deployment <the one deployment id>`. `clasp push` uploads the whole working folder, so pushing a branch or a stale checkout silently removes other people's merged work from the live app. Never create a new deployment.
+- **Each person uses their own login** (their own team2714.com account for clasp, their own GitHub account). Nobody signs in as manager@ to develop. Apps Script Editor access acts as manager@, a super admin, so only managers grant it and they remove it when someone stops working on the app.
+
 ---
 
 ## 5. Setup checklist (do in order)
