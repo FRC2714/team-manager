@@ -14,7 +14,7 @@
   var students = FIRST.map(function (f, i) {
     var id = 'P-' + String(i + 1).padStart(4, '0');
     return { person_id: id, name: f + ' ' + LAST[i], first: f, last: LAST[i], subteam: SUB[i % 6], i: i, grad_year: 2027 + i % 4,
-      items: ITEMS.map(function (l, k) { var ok = i % 4 === 0 || (i * 7 + k * 5) % 11 > 3; return { key: 'k' + k, label: l, ok: ok, detail: !ok && l === 'FIRST consent' ? 'Done on the FIRST dashboard; a manager marks it here.' : '' }; }) };
+      items: ITEMS.map(function (l, k) { var ok = i % 4 === 0 || (i * 7 + k * 5) % 11 > 3; return { key: l === 'FIRST consent' ? 'first_consent' : 'k' + k, label: l, ok: ok, detail: !ok && l === 'FIRST consent' ? 'Done on the FIRST dashboard; a manager marks it here.' : '' }; }) };
   });
   var mentors = ['Dana Kessler', 'Raj Pillai', 'Corinne Webb'].map(function (n, i) { return { person_id: 'P-010' + i, name: n }; });
   var ME = { manager: 'P-0100', expired: 'P-0100', mentor: 'P-0101', student: 'P-0002', parent: 'P-0200', new: '' }[ROLE];
@@ -204,7 +204,7 @@
     api_chaperoneConfirm: function (id) { events.forEach(function (e) { (e.slots || []).forEach(function (s) { if (s.slot_id === id) s.status = 'confirmed'; }); }); return {}; },
     api_records: function () { return { manager: manager, canEdit: true, season: '2027', duesAmount: 350, today: ymd(0), students: recs, adults: manager ? adults : undefined }; },
     api_duesSave: function (id, v) { if (isNaN(Number(v.amount_paid))) return { errors: { amount_paid: 'Enter 0 or more.' } }; find(recs, 'person_id', id).dues = { amount_due: Number(v.amount_due || 350), amount_paid: Number(v.amount_paid), balance: v.scholarship === 'approved' ? 0 : Math.max(0, Number(v.amount_due || 350) - v.amount_paid), method: v.method, paid_date: v.paid_date, scholarship: v.scholarship || '' }; return {}; },
-    api_firstConsent: function (ids, done) { ids.forEach(function (id) { find(recs, 'person_id', id).first_consent = done; }); return {}; },
+    api_firstConsent: function (ids, done) { ids.forEach(function (id) { var r = find(recs, 'person_id', id); if (r) r.first_consent = done; var s = find(students, 'person_id', id); (s && s.items || []).forEach(function (it) { if (it.key === 'first_consent') it.ok = done; }); }); return {}; },
     api_screeningSave: function (id, v) { if (v.expires <= v.completed) return { errors: { expires: 'This must be after the completed date.' } }; Object.assign(find(adults, 'person_id', id), { completed: v.completed, expires: v.expires, current: v.expires >= ymd(0) }); return {}; },
     api_driverSave: function (id, u) { find(adults, 'person_id', id).driver_until = u; return {}; },
     api_compliance: function () { return { open: finds.filter(function (f) { return f.status === 'open'; }), acknowledged: finds.filter(function (f) { return f.status === 'acknowledged'; }), closed: finds.filter(function (f) { return /closed|resolved/.test(f.status); }), last: { at: at(0, 4), error: '' } }; },
