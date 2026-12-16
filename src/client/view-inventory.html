@@ -1,69 +1,219 @@
 <script>
-  // Shop stock (#inventory) and the pit: batteries and issues (#pit).
-  var inv = { d: null, low: false }, pit = { d: null };
-  function invEdit(id) {
-    var i = id ? inv.d.items.filter(function (x) { return x.item_id === id; })[0] : {};
-    uiEdit({ title: id ? i.name : 'Add an item', fields: [{ name: 'name', label: 'Part', value: i.name, required: true }, { name: 'part_number', label: 'Part number', value: i.part_number }, { name: 'vendor', label: 'Vendor', value: i.vendor }, { name: 'bin', label: 'Bin or shelf', value: i.bin },
-      { name: 'qty', label: 'How many', type: 'number', min: 0, value: i.qty || 0 }, { name: 'reorder_point', label: 'Reorder at', type: 'number', min: 0, value: i.reorder_point || 0, hint: 'It shows as low at this count. 0 means never.' }, { name: 'cost', label: 'Cost each ($)', value: i.cost || '' }] },
-      function (v) { return api('api_itemSave', id || '', v); }, 'Saved');
+  // Shop stock (#inventory) and the pit: batteries and issues (#pit). Rules: src/domain/inventoryRules.js, docs/inventory.md.
+  var inv = { d: null, low: false, edit: '' }, pit = { d: null, sel: '' };
+  function invGet(id) { return inv.d.items.filter(function (x) { return x.item_id === id; })[0]; }
+  function invIsLow(i) { return i.reorder_point > 0 && i.qty <= i.reorder_point; }
+  // Same as reorderQty in inventoryRules.js: back up to twice the reorder point, at least 1.
+  function invOrderQty(i) { return i.reorder_point > 0 ? Math.max(1, 2 * i.reorder_point - i.qty) : 1; }
+
+  // ---------- Counts: + and - save at once, the screen changes first ----------
+  // Clicks within half a second go as one change. One call per item at a time, so answers arrive in order.
+  // The server gets a change (+3, -1), never a total, so two people counting at once both count.
+  function invStep(id, d) {
+    var i = invGet(id);
+    if (d < 0) d = -Math.min(-d, i.qty);
+    if (!d) return;
+    i.qty += d; i.unsent = (i.unsent || 0) + d;
+    invPaintCount(i);
+    clearTimeout(i.timer);
+    i.timer = setTimeout(function () { invFlush(i); }, 500);
   }
-  function invRemove(id) { uiConfirm('Remove this item?', 'It is deleted from the stock list.', 'Remove', true).then(function (ok) { if (ok) act(api('api_itemRemove', id), 'Removed'); }); }
-  function invAdjust(id, sign) {
-    var i = inv.d.items.filter(function (x) { return x.item_id === id; })[0];
-    uiEdit({ title: (sign < 0 ? 'Take ' : 'Put back ') + i.name, ok: sign < 0 ? 'Take' : 'Put back', text: i.qty + ' in stock' + (i.bin ? ', ' + i.bin : '') + '.', fields: [{ name: 'n', label: 'How many', type: 'number', min: 1, value: 1, required: true }] },
-      function (v) { return api('api_itemAdjust', id, sign * Number(v.n)); }, 'Count updated');
+  function invFlush(i) {
+    if (i.busy || !i.unsent) return;
+    var send = i.unsent;
+    i.unsent = 0; i.busy = true;
+    api('api_itemAdjust', i.item_id, send).then(function (r) { i.qty = r.qty + (i.unsent || 0); })
+      .catch(function (err) { i.qty -= send; toastError(err); })
+      .then(function () { i.busy = false; invPaintCount(i); invFlush(i); });
+  }
+  function invPaintCount(i) {
+    var n = document.querySelector('[data-qty="' + i.item_id + '"]'), low = document.querySelector('[data-low="' + i.item_id + '"]'), minus = document.querySelector('[data-minus="' + i.item_id + '"]');
+    i.low = invIsLow(i);
+    if (n) n.textContent = i.qty;
+    if (low) low.innerHTML = i.low ? uiPill('Low', 'bad') : '';
+    if (minus) minus.disabled = i.qty <= 0;
+    $('inv-tabs').innerHTML = invTabs();
+  }
+  // Bigger changes: type how many, then Add or Take.
+  function invBig(id, open) {
+    var box = document.querySelector('[data-big="' + id + '"]');
+    box.hidden = !open;
+    if (open) { box.querySelector('input').value = ''; box.querySelector('input').focus(); } else document.querySelector('[data-count="' + id + '"]').focus();
+  }
+  function invBigGo(id, sign) {
+    var box = document.querySelector('[data-big="' + id + '"]'), n = Math.round(Number(box.querySelector('input').value));
+    if (!(n > 0)) { toast('Enter how many.', 'bad'); return box.querySelector('input').focus(); }
+    invBig(id, false);
+    invStep(id, sign * n);
+  }
+
+  // ---------- Add, edit, remove ----------
+  function invAdd(ev) {
+    ev.preventDefault();
+    var f = ev.target, name = f.elements.name.value.trim();
+    if (!name) { toast('Name the part.', 'bad'); return f.elements.name.focus(); }
+    api('api_itemSave', '', { name: name, qty: f.elements.qty.value || 0 }).then(function (r) {
+      if (r.errors) return toast(r.errors[Object.keys(r.errors)[0]], 'bad');
+      inv.d.items.push(r.item);
+      inv.d.items.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+      f.reset(); f.elements.name.focus();
+      toast('Added ' + r.item.name);
+      invDraw();
+    }).catch(toastError);
+  }
+  function invEditOpen(id) { inv.edit = id; invDraw(); var f = $('inv-edit'); if (f) f.elements.name.focus(); }
+  function invEditSave(ev) {
+    ev.preventDefault();
+    var f = ev.target, i = invGet(inv.edit), patch = {};
+    ['name', 'bin', 'part_number', 'vendor', 'reorder_point', 'cost'].forEach(function (k) { if (String(f.elements[k].value).trim() !== String(i[k] == null ? '' : i[k])) patch[k] = f.elements[k].value; });
+    if (!Object.keys(patch).length) return invEditOpen('');
+    f.querySelectorAll('.error').forEach(function (e) { e.textContent = ''; });
+    api('api_itemSave', i.item_id, patch).then(function (r) {
+      if (r.errors) return formErrors(f, 'inv-e-', r.errors);
+      ['name', 'bin', 'part_number', 'vendor', 'reorder_point', 'cost'].forEach(function (k) { i[k] = r.item[k]; });
+      i.low = invIsLow(i);
+      toast('Saved');
+      invEditOpen('');
+    }).catch(toastError);
+  }
+  function invRemove(id) { uiConfirm('Remove ' + invGet(id).name + '?', 'It is deleted from the stock list.', 'Remove', true).then(function (ok) { if (ok) act(api('api_itemRemove', id), 'Removed'); }); }
+  // Puts the item on a new purchase request (the Purchases page reads and clears purPrefill).
+  function invOrder(id) {
+    var i = invGet(id);
+    sessionStorage.purPrefill = JSON.stringify([{ item: i.name, part_number: i.part_number || '', vendor: i.vendor || '', qty: invOrderQty(i), link: '' }]);
+    location.hash = '#purchases/new';
+  }
+
+  // ---------- Paste a list ----------
+  function invPasteOpen(open) {
+    $('inv-paste').hidden = !open;
+    $('inv-paste-out').innerHTML = '';
+    if (open) $('inv-paste-text').focus();
+  }
+  function invPastePreview() {
+    var text = $('inv-paste-text').value;
+    if (!text.trim()) return toast('Paste some rows first.', 'bad');
+    api('api_itemPaste', text, true).then(function (p) {
+      var t = function (title, rows) { return rows.length ? '<h3>' + esc(title) + ' (' + rows.length + ')</h3><div class="scroll"><table><tbody>' + rows.join('') + '</tbody></table></div>' : ''; };
+      var body = t('New items', p.add.map(function (a) { return '<tr><td>' + esc(a.name) + '</td><td class="num">' + esc(a.qty) + '</td><td>' + esc([a.bin, a.part_number].filter(Boolean).join(', ')) + '</td></tr>'; })) +
+        t('Added to items you have', p.update.map(function (u) { return '<tr><td>' + esc(u.name) + '</td><td class="num">' + esc(u.from) + ' to ' + esc(u.to) + '</td><td>' + esc(u.bin ? 'bin ' + u.bin : '') + '</td></tr>'; })) +
+        t('Lines skipped', p.errors.map(function (e) { return '<tr><td>Line ' + esc(e.line) + ': ' + esc(e.text) + '</td><td colspan="2">' + esc(e.error) + '</td></tr>'; }));
+      var n = p.add.length + p.update.length;
+      $('inv-paste-out').innerHTML = (body || '<p class="muted">Nothing to add.</p>') + (n ? '<div class="actions"><button type="button" class="primary" onclick="invPasteSave()">Save ' + n + (n === 1 ? ' item' : ' items') + '</button></div>' : '');
+    }).catch(toastError);
+  }
+  function invPasteSave() {
+    act(api('api_itemPaste', $('inv-paste-text').value, false).then(function (r) { toast('Added ' + r.added + ' new, updated ' + r.updated); }));
+  }
+
+  // ---------- List ----------
+  function invRow(i) {
+    var id = esc(i.item_id), d = inv.d, name = esc(i.name);
+    if (inv.edit === i.item_id) {
+      var f = function (k, label, attrs) { return '<label class="field">' + label + '<input name="' + k + '" value="' + esc(i[k] == null ? '' : i[k]) + '"' + (attrs || '') + '><span class="error" id="inv-e-' + k + '"></span></label>'; };
+      return '<form class="row inv-edit" id="inv-edit" onsubmit="invEditSave(event)"><div class="grid">' + f('name', 'Part', ' required maxlength="120"') + f('bin', 'Bin or shelf') + f('part_number', 'Part number') + f('vendor', 'Vendor', ' list="inv-vendors"') +
+        f('reorder_point', 'Reorder at', ' type="number" min="0" inputmode="numeric"') + f('cost', 'Cost each ($)', ' inputmode="decimal"') + '</div><div class="actions"><button type="submit" class="primary">Save</button><button type="button" onclick="invEditOpen(\'\')">Cancel</button></div></form>';
+    }
+    return '<div class="row wrap inv-row"><span class="grow"><strong>' + name + '</strong> <span data-low="' + id + '">' + (i.low ? uiPill('Low', 'bad') : '') + '</span><small>' + esc([i.bin ? 'Bin ' + i.bin : '', i.part_number, i.vendor].filter(Boolean).join(' · ')) + '</small></span>' +
+      '<span class="inv-step" role="group" aria-label="Count of ' + name + '"><button type="button" data-minus="' + id + '" aria-label="Take one ' + name + '" onclick="invStep(\'' + id + '\', -1)"' + (i.qty > 0 ? '' : ' disabled') + '>&minus;</button>' +
+      '<button type="button" class="inv-qty" data-count="' + id + '" aria-label="Change the count by more" title="Change by more"><span data-qty="' + id + '" aria-live="polite">' + esc(i.qty) + '</span></button>' +
+      '<button type="button" aria-label="Add one ' + name + '" onclick="invStep(\'' + id + '\', 1)">+</button></span>' +
+      '<span class="actions"><button type="button" class="link" onclick="invOrder(\'' + id + '\')">Running low</button>' + (d.canEdit ? '<button type="button" class="link" onclick="invEditOpen(\'' + id + '\')">Edit</button>' : '') +
+      (d.canRemove ? '<button type="button" class="icon-btn" aria-label="Remove ' + name + '" onclick="invRemove(\'' + id + '\')">' + icon('x') + '</button>' : '') + '</span>' +
+      '<form class="inv-big" data-big="' + id + '" hidden onsubmit="event.preventDefault()" onkeydown="if (event.key === \'Escape\') invBig(\'' + id + '\', false)"><label>How many?<input type="number" min="1" inputmode="numeric"></label>' +
+      '<button type="button" onclick="invBigGo(\'' + id + '\', 1)">Add</button><button type="button" onclick="invBigGo(\'' + id + '\', -1)">Take</button><button type="button" class="link" onclick="invBig(\'' + id + '\', false)">Cancel</button></form></div>';
   }
   function invDraw() {
     var q = $('inv-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean), d = inv.d;
-    var list = d.items.filter(function (i) { var h = [i.name, i.part_number, i.vendor, i.bin].join(' ').toLowerCase(); return (!inv.low || i.low) && q.every(function (w) { return h.indexOf(w) >= 0; }); });
-    $('inv-list').innerHTML = list.length ? '<div class="rows" style="padding:10px 20px">' + list.map(function (i) {
-      var id = esc(i.item_id);
-      return '<div class="row wrap"><span class="grow"><strong>' + esc(i.name) + '</strong><small>' + esc([i.vendor, i.part_number, i.bin].filter(Boolean).join(' · ')) + '</small></span>' + (i.low ? uiPill('Low', 'bad') : '') + '<strong>' + esc(i.qty) + '</strong><span class="actions"><button type="button" onclick="invAdjust(\'' + id + '\', -1)">Take</button><button type="button" onclick="invAdjust(\'' + id + '\', 1)">Put back</button>' +
-        (d.canEdit ? '<button type="button" onclick="invEdit(\'' + id + '\')">Edit</button>' : '') + (hasAnyRole(['mentor', 'manager', 'admin']) ? '<button type="button" class="icon-btn" aria-label="Remove ' + esc(i.name) + '" onclick="invRemove(\'' + id + '\')">' + icon('x') + '</button>' : '') + '</span></div>';
-    }).join('') + '</div>' : uiEmpty('box', d.items.length ? 'Nothing matches' : 'No stock yet', d.items.length ? '' : 'Add items here, or tick “Add it to inventory” when an order arrives.');
+    var list = d.items.filter(function (i) { var h = [i.name, i.part_number, i.vendor, i.bin].join(' ').toLowerCase(); return i.item_id === inv.edit || ((!inv.low || i.low) && q.every(function (w) { return h.indexOf(w) >= 0; })); });
+    $('inv-list').innerHTML = list.length ? '<div class="rows" style="padding:10px 20px">' + list.map(invRow).join('') + '</div>'
+      : uiEmpty('box', d.items.length ? 'Nothing matches' : 'No stock yet', d.items.length ? '' : d.canEdit ? 'Add items above, paste a list, or tick “Add it to inventory” when an order arrives.' : 'Leads and mentors add items.');
+    $('inv-tabs').innerHTML = invTabs();
+    $('inv-list').querySelectorAll('.inv-qty').forEach(function (b) { b.onclick = function () { invBig(b.dataset.count, true); }; });
   }
-  function invLow(v) { inv.low = v === 'low'; $('inv-tabs').innerHTML = invTabs(); invDraw(); }
+  function invLow(v) { inv.low = v === 'low'; invDraw(); }
   function invTabs() { return uiTabs([['all', 'All', '', inv.d.items.length], ['low', 'Low', '', inv.d.items.filter(function (i) { return i.low; }).length]], inv.low ? 'low' : 'all', 'Show', 'invLow'); }
   VIEWS.inventory = {
     render: function () {
       return api('api_inventory').then(function (d) {
-        inv.d = d;
-        return uiHead('Inventory', 'What is in the shop and where it lives.', d.canEdit ? '<button type="button" class="primary" onclick="invEdit()">' + icon('plus') + 'Add item</button>' : '') +
-          '<div class="actions"><label class="search">' + icon('search') + '<input id="inv-q" type="search" aria-label="Search stock" placeholder="Name, part number, bin" oninput="invDraw()"></label><div id="inv-tabs">' + invTabs() + '</div></div><section class="card flush" id="inv-list"></section>';
+        inv.d = d; inv.edit = '';
+        var add = d.canEdit ? '<section class="card"><form class="inv-add" onsubmit="invAdd(event)"><label class="field">Add an item<input name="name" maxlength="120" placeholder="Name" autocomplete="off"></label>' +
+          '<label class="field">How many<input name="qty" type="number" min="0" inputmode="numeric" placeholder="0"></label><button type="submit" class="primary">' + icon('plus') + 'Add</button></form>' +
+          '<div id="inv-paste" hidden><label class="field">Paste rows: name, how many, bin. Tabs or commas. A header row is fine.<textarea id="inv-paste-text" rows="6" placeholder="M5 x 16 screw, 200, A-11"></textarea></label>' +
+          '<div class="actions"><button type="button" class="primary" onclick="invPastePreview()">Check the list</button><button type="button" onclick="invPasteOpen(false)">Cancel</button></div><div id="inv-paste-out"></div></div></section>' : '';
+        return uiHead('Inventory', 'What is in the shop and where it lives.', d.canEdit ? '<button type="button" onclick="invPasteOpen(true)">Paste a list</button>' : '') + add +
+          '<datalist id="inv-vendors">' + (d.vendors || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' +
+          '<div class="actions"><label class="search">' + icon('search') + '<input id="inv-q" type="search" aria-label="Search stock" placeholder="Name, part number, bin" oninput="invDraw()"></label><div id="inv-tabs"></div></div><section class="card flush" id="inv-list"></section>';
       });
     },
     mount: invDraw
   };
 
+  // ---------- Pit ----------
+  // The last match number anyone typed on this device fills the match boxes.
+  function pitMatch(v) { try { if (v != null) { if (String(v).trim()) localStorage.pitMatch = String(v).trim(); return; } return localStorage.pitMatch || ''; } catch (e) { return ''; } }
   function pitBattery(id) {
     var b = id ? pit.d.batteries.filter(function (x) { return x.battery_id === id; })[0] : {};
     uiEdit({ title: id ? 'Battery ' + b.label : 'Add a battery', fields: [{ name: 'label', label: 'Label on the battery', value: b.label, required: true }, { name: 'year', label: 'Year bought', value: b.year },
       { name: 'status', label: 'Use', type: 'select', value: b.status || 'good', options: [['good', 'Matches'], ['practice', 'Practice only'], ['retired', 'Retired']] }, { name: 'notes', label: 'Notes', value: b.notes }] }, function (v) { return api('api_batterySave', id || '', v); }, 'Battery saved');
   }
-  function pitLog(id) {
-    var b = pit.d.batteries.filter(function (x) { return x.battery_id === id; })[0];
-    uiEdit({ title: 'Battery ' + b.label, ok: 'Log it', fields: [{ name: 'action', label: 'What happened?', type: 'select', options: Object.keys(pit.d.actions).map(function (k) { return [k, pit.d.actions[k]]; }) }, { name: 'match', label: 'Match (optional)', placeholder: 'Q14' },
-      { name: 'voltage', label: 'Volts (optional)', placeholder: '12.7' }, { name: 'resistance', label: 'Internal resistance in ohms (optional)', placeholder: '0.015' }, { name: 'note', label: 'Note (optional)' }] }, function (v) { return api('api_batteryLog', id, v); }, 'Logged');
+  function pitPick(id) { pit.sel = pit.sel === id ? '' : id; $('pit-bats').innerHTML = pitBatsHtml(); var p = $('pit-bat'); if (p) p.scrollIntoView({ block: 'nearest' }); }
+  function pitLog(action) {
+    var b = pit.d.batteries.filter(function (x) { return x.battery_id === pit.sel; })[0], v = { action: action, match: '', voltage: $('pit-v').value, resistance: $('pit-r').value };
+    if (action === 'used') { v.match = $('pit-bm').value; pitMatch(v.match); }
+    var go = function () {
+      api('api_batteryLog', b.battery_id, v).then(function (r) {
+        if (r && r.errors) return toast(r.errors[Object.keys(r.errors)[0]], 'bad');
+        toast(b.label + ': ' + pit.d.actions[action]);
+        return refresh();
+      }).catch(toastError);
+    };
+    if (action === 'retired') uiConfirm('Retire ' + b.label + '?', 'It leaves the list of batteries in use. A lead can bring it back with Edit.', 'Retire', true).then(function (ok) { if (ok) go(); });
+    else go();
   }
-  function pitAdd() { uiEdit({ title: 'Report a pit issue', ok: 'Report', fields: [{ name: 'issue', label: 'What is wrong?', type: 'textarea', required: true }, { name: 'match', label: 'After match (optional)', placeholder: 'Q14' }] }, function (v) { return api('api_pitAdd', v); }, 'Issue added'); }
-  function pitFix(id) { uiEdit({ title: 'Mark as fixed', ok: 'Fixed', fields: [{ name: 'fix', label: 'What did you do?', type: 'textarea', required: true }] }, function (v) { return api('api_pitFix', id, v.fix); }, 'Marked as fixed'); }
+  function pitBatsHtml() {
+    var d = pit.d, sel = d.batteries.filter(function (b) { return b.battery_id === pit.sel; })[0];
+    var line = function (l) { return [d.actions[l.action], l.match, l.voltage !== '' ? l.voltage + ' V' : '', l.resistance !== '' ? l.resistance + ' ohm' : '', l.note, l.by].filter(Boolean).join(', '); };
+    var grid = '<div class="bat-grid">' + d.batteries.map(function (b) {
+      return '<button type="button" class="bat ' + esc(b.state.tone) + '" aria-pressed="' + (b.battery_id === pit.sel) + '" onclick="pitPick(\'' + esc(b.battery_id) + '\')"><strong>' + esc(b.label) + '</strong><small>' + esc(b.state.label) + (b.status === 'practice' ? ', practice' : '') + '</small></button>';
+    }).join('') + '</div>';
+    if (!sel) return grid + (d.batteries.length ? '<p class="muted">Tap a battery to log it.</p>' : '');
+    var buttons = sel.status === 'retired' ? '' : '<label class="field pit-match">Match<input id="pit-bm" value="' + esc(pitMatch()) + '" placeholder="Q14" autocomplete="off"></label><div class="pit-btns">' + d.buttons.filter(function (a) { return a !== 'retired' || d.canEdit; }).map(function (a) {
+      return '<button type="button" class="big" onclick="pitLog(\'' + a + '\')">' + esc(a === 'used' ? 'Used in match' : a === 'retired' ? 'Retire' : d.actions[a]) + '</button>';
+    }).join('') + '</div><details><summary>Add a reading</summary><div class="grid"><label class="field">Volts<input id="pit-v" inputmode="decimal" placeholder="12.7"></label><label class="field">Internal resistance (ohms)<input id="pit-r" inputmode="decimal" placeholder="0.015"></label></div>' +
+      '<p class="muted">Saved with the next button you tap, or on its own:</p><button type="button" onclick="pitLog(\'tested\')">Save reading</button></details>';
+    return grid + '<div class="pit-bat" id="pit-bat"><div class="card-head"><h3>Battery ' + esc(sel.label) + ' ' + uiPill(sel.state.label, sel.state.tone === 'retired' ? '' : sel.state.tone) + '</h3>' + (d.canEdit ? '<button type="button" class="link" onclick="pitBattery(\'' + esc(sel.battery_id) + '\')">Edit</button>' : '') + '</div>' + buttons +
+      (sel.log.length ? '<div class="rows">' + sel.log.map(function (l) { return '<div class="row"><span class="grow">' + esc(line(l)) + '<small>' + esc(l.at) + '</small></span></div>'; }).join('') + '</div>' : '<p class="muted">Nothing logged yet.</p>') + '</div>';
+  }
+  function pitAdd(ev) {
+    ev.preventDefault();
+    var f = ev.target, issue = f.elements.issue.value.trim(), match = f.elements.match.value.trim();
+    if (!issue) { toast('Say what is wrong.', 'bad'); return f.elements.issue.focus(); }
+    pitMatch(match);
+    api('api_pitAdd', { issue: issue, match: match }).then(function (r) {
+      if (r && r.errors) return toast(r.errors.issue, 'bad');
+      toast('Issue added');
+      return refresh();
+    }).catch(toastError);
+  }
+  function pitFix(id) { act(api('api_pitFix', id, ($('pit-fix-' + id) || {}).value || ''), 'Marked as fixed'); }
   VIEWS.pit = {
     render: function () {
       return api('api_pit').then(function (d) {
         pit.d = d;
         var open = d.issues.filter(function (i) { return i.status === 'open'; }), fixed = d.issues.filter(function (i) { return i.status !== 'open'; });
-        var line = function (l) { return [d.actions[l.action], l.match, l.voltage !== '' ? l.voltage + ' V' : '', l.resistance !== '' ? l.resistance + ' ohm' : '', l.note].filter(Boolean).join(', '); };
-        return uiHead('Pit', 'Batteries and robot issues at events and practice.', '<button type="button" class="primary" onclick="pitAdd()">' + icon('plus') + 'Report an issue</button>') +
-          '<div class="split even"><div class="stack"><section class="card"><h2>Open issues (' + open.length + ')</h2>' + (open.length ? '<div class="rows">' + open.map(function (i) {
-            return '<div class="row wrap"><span class="grow">' + esc(i.issue) + '<small>' + esc([i.match, i.by, i.at].filter(Boolean).join(' · ')) + '</small></span><button type="button" class="primary" onclick="pitFix(\'' + esc(i.pit_id) + '\')">Fixed</button></div>';
+        return uiHead('Pit', 'Batteries and robot issues at events and practice.') +
+          '<div class="split even"><div class="stack"><section class="card"><h2>Report an issue</h2><form class="pit-report" onsubmit="pitAdd(event)"><label class="field">What’s wrong?<textarea name="issue" rows="2" maxlength="500" placeholder="Intake belt slipping"></textarea></label>' +
+          '<div class="pit-row"><label class="field pit-match">Match (optional)<input name="match" value="' + esc(pitMatch()) + '" placeholder="Q14" autocomplete="off"></label><button type="submit" class="primary big">Report</button></div></form></section>' +
+          '<section class="card"><h2>Open issues (' + open.length + ')</h2>' + (open.length ? '<div class="rows">' + open.map(function (i) {
+            var id = esc(i.pit_id);
+            return '<div class="row wrap pit-issue"><span class="grow"><strong>' + esc(i.issue) + '</strong><small>' + esc([i.match, i.by, i.at].filter(Boolean).join(' · ')) + '</small></span>' +
+              '<span class="pit-row"><input id="pit-fix-' + id + '" aria-label="What did you do? (optional)" placeholder="What did you do? (optional)" maxlength="500"><button type="button" class="primary big" onclick="pitFix(\'' + id + '\')">Fixed</button></span></div>';
           }).join('') + '</div>' : '<p class="muted">Nothing is broken.</p>') + '</section>' + (fixed.length ? '<details class="card"><summary>Fixed (' + fixed.length + ')</summary><div class="rows">' + fixed.map(function (i) {
-            return '<div class="row wrap"><span class="grow">' + esc(i.issue) + '<small>' + esc(i.fix) + '</small><small>' + esc([i.match, i.fixed_by, i.fixed_at].filter(Boolean).join(' · ')) + '</small></span></div>';
+            return '<div class="row wrap"><span class="grow">' + esc(i.issue) + (i.fix ? '<small>' + esc(i.fix) + '</small>' : '') + '<small>' + esc([i.match, i.fixed_by, i.fixed_at].filter(Boolean).join(' · ')) + '</small></span></div>';
           }).join('') + '</div></details>' : '') + '</div>' +
-          '<section class="card"><div class="card-head"><h2>Batteries</h2>' + (d.canEdit ? '<button type="button" onclick="pitBattery()">Add</button>' : '') + '</div>' + (d.batteries.length ? '<div class="rows">' + d.batteries.map(function (b) {
-            var id = esc(b.battery_id);
-            return '<div class="row wrap"><span class="grow"><strong>' + esc(b.label) + '</strong> ' + (b.status === 'good' ? '' : uiPill(b.status === 'retired' ? 'Retired' : 'Practice only', b.status === 'retired' ? '' : 'warn')) + '<small>' + (b.last ? esc(line(b.last) + ' · ' + b.last.at) : 'Nothing logged yet') + '</small>' +
-              (b.log.length > 1 ? '<details><summary>Earlier</summary>' + b.log.slice(1).map(function (l) { return '<small>' + esc(line(l) + ' · ' + l.at) + '</small>'; }).join('') + '</details>' : '') + '</span><span class="actions">' + (b.status === 'retired' ? '' : '<button type="button" onclick="pitLog(\'' + id + '\')">Log</button>') + (d.canEdit ? '<button type="button" onclick="pitBattery(\'' + id + '\')">Edit</button>' : '') + '</span></div>';
-          }).join('') + '</div>' : '<p class="muted">Add each battery by the label on it.</p>') + '</section></div>';
+          '<section class="card"><div class="card-head"><h2>Batteries</h2>' + (d.canEdit ? '<button type="button" onclick="pitBattery()">' + icon('plus') + 'Add</button>' : '') + '</div>' +
+          (d.batteries.length ? '<div id="pit-bats">' + pitBatsHtml() + '</div>' : '<p class="muted">' + (d.canEdit ? 'Add each battery by the label on it.' : 'Leads and mentors add batteries.') + '</p>') + '</section></div>';
       });
     }
   };
