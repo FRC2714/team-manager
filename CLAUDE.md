@@ -298,14 +298,14 @@ Existing Google Groups (team2714.com). The system keeps membership correct; the 
 - Season = July 1 to June 30.
 
 ### Signups (web app, because parents are not on Discord)
-All of these are on the Help needed page (`#help`) with sign up and withdraw; withdrawing less than 3 days out emails the managers, and Discord gets a post 2 days before an event with open spots. Meal (auto for `[MEALS]` or added by staff, headcount from RSVPs, dietary counts with allergies shown only as "see lead mentor"), ride (drivers with confirmed license and insurance), chaperone (screened adults; grants emergency card access for those dates), volunteer, shop supervision (warn if unfilled). Reminders by email.
+All of these are on the Help needed page (`#help`) with sign up and withdraw; withdrawing less than 3 days out emails the managers, and Discord gets a post 2 days before an event with open spots. Meal (one family per meal in `meal_slots`, by default a vegetarian and a meat meal for 20 each; auto for `[MEALS]` or added by staff, headcount from RSVPs, dietary counts with allergies shown only as "see lead mentor"), ride (drivers with confirmed license and insurance), chaperone (screened adults; grants emergency card access for those dates), volunteer, shop supervision (warn if unfilled). Reminders by email.
 
 ---
 
 ## 9. Members, registration and account provisioning (Phase 1, automation in Phase 2)
 
 ### Registration
-One flow per household per season. Returning families get it prefilled. Collect: household and guardians; each student (name, preferred name, pronouns optional, grad year, school, subteam, shirt size, photo); emergency contacts, allergies, medications, conditions, physician, hospital; insurance with card photos; account handles (Discord via "Connect Discord", GitHub username, Onshape email); media release; handbook and code of conduct acknowledgment with document version; dues and scholarship request. On submit: write People, Households, Accounts, Forms, Dues and Restricted Sheet rows; queue provisioning; email a confirmation with the family's checklist.
+One flow per household per season. Returning families get it prefilled. Collect: household and guardians; each student (name, preferred name, pronouns optional, grad year, school, subteam, shirt size, photo); emergency contacts, allergies, medications, conditions, physician, hospital; insurance with card photos; account handles (Discord via "Connect Discord", GitHub username, Onshape email); media release; handbook and code of conduct acknowledgment with document version; dues and scholarship request. On submit: write People, Households, Accounts, Forms, Dues and Restricted Sheet rows; queue provisioning; email a confirmation with the family's checklist. Managers also get "Save changes only" on an existing family: names, emails, phones and student details without the required fields, agreements or email (added 2026-12-16 to fix guardian Google emails).
 
 ### Profile and roster views
 - Profile: checklist with due dates, accounts with status, attendance this season, requests, guardians, Emergency card button (managers and active chaperones).
@@ -394,6 +394,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | discord_posting | on or off. Scheduled Discord posts (check-ins, summaries, reports) run only when on, so ChronicleBot can be switched over on a chosen day |
 | discord_channel_help | Channel for Help needed posts (blank = the team meetings channel) |
 | help_post_days_before | 2 |
+| meal_slots | Vegetarian meal: 20, Meat meal: 20 (one family per meal; name: people it feeds) |
 | discord_channel_fab | (create #fab or pick an existing channel; ask) |
 | discord_role_ids | (read from `GET /guilds/{guild}/roles` at setup: manager, Lead, Student, Mentor, Parent, Alumni) |
 | github_org | (team org name) |

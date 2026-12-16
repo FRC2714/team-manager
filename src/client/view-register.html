@@ -143,7 +143,9 @@
 
     // Sign and submit
     h.push('<section class="card" id="reg-sign"><h2>Sign and submit</h2><div class="grid">' + regInput('signature', 'Type your full name to sign') + '</div>' +
-      '<p><button type="button" class="primary big" data-action="submit">Submit registration</button> <span id="reg-status" class="muted"></span></p></section>');
+      '<p><button type="button" class="primary big" data-action="submit">Submit registration</button>' +
+      (REG.householdId && isManagerUser() ? ' <button type="button" class="big" data-action="save">Save changes only</button>' : '') + ' <span id="reg-status" class="muted"></span></p>' +
+      (REG.householdId && isManagerUser() ? '<p class="muted">Managers: Save changes only keeps names, emails, phones and student details without the agreements or required fields. It sends no email and does not count as this season\'s registration.</p>' : '') + '</section>');
     return head + '<div class="reg"><nav class="reg-nav" aria-label="Form sections">' + nav.map(function (n) { return '<button type="button" onclick="regJump(\'' + n[0] + '\')">' + esc(n[1]) + '</button>'; }).join('') + '</nav><form id="reg-form" class="stack" onsubmit="return false">' + h.join('') + '</form></div>';
   }
 
@@ -188,6 +190,7 @@
           .forEach(function (k) { f.students[i].emergency[k] = src[k] || ''; });
       } else if (a === 'copy-insurance') f.students[i].insurance = JSON.parse(JSON.stringify(f.students[0].insurance || {}));
       else if (a === 'submit') return regSubmit(ev.target);
+      else if (a === 'save') return regSave(ev.target);
       regRerender();
     });
   }
@@ -204,6 +207,19 @@
       input.classList.remove('invalid');
       status.textContent = 'Uploaded ✓';
     }).catch(function (e) { status.textContent = e.message; });
+  }
+
+  function regSave(btn) {
+    btn.disabled = true;
+    $('reg-status').textContent = 'Saving…';
+    api('api_registrationSave', REG.form).then(function (res) {
+      btn.disabled = false;
+      if (!res.saved) { REG.errors = res.errors; regRerender(); $('reg-status').textContent = res.errors[0].message; return; }
+      REG.errors = [];
+      regRerender();
+      $('reg-status').textContent = res.changed ? 'Saved.' + (res.skipped.length ? ' New students are not saved this way: ' + res.skipped.join(', ') + '. Use Submit for them.' : '') : 'Nothing changed.';
+      toast('Saved');
+    }).catch(function (e) { btn.disabled = false; $('reg-status').textContent = e.message; });
   }
 
   function regSubmit(btn) {

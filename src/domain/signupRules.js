@@ -42,6 +42,41 @@ function planRider(slot, others, personId, take) {
   return { riders: riders.concat(personId).join(', ') };
 }
 
+// Meals: each [MEALS] day asks for one family per meal in _config meal_slots, like
+// "Vegetarian meal: 20, Meat meal: 20" (label: how many people it feeds). Slots store the count in seats.
+var MEAL_SLOTS_DEFAULT = 'Vegetarian meal: 20, Meat meal: 20';
+function parseMealSlots(text) {
+  var out = [], seen = {};
+  String(text == null || String(text).trim() === '' ? MEAL_SLOTS_DEFAULT : text).split(',').forEach(function (part) {
+    var m = /^\s*(.+?)\s*(?::\s*(\d+))?\s*$/.exec(part);
+    if (!m || !m[1] || seen[m[1].toLowerCase()]) return;
+    seen[m[1].toLowerCase()] = true;
+    out.push({ label: m[1], serves: m[2] ? Number(m[2]) : 0 });
+  });
+  return out.length ? out : parseMealSlots(MEAL_SLOTS_DEFAULT);
+}
+function mealLabel(s) { return String(s && s.label || '').trim() || 'Team meal'; }
+function mealText(s) { var n = Number(s && (s.serves != null ? s.serves : s.seats)) || 0; return mealLabel(s) + (n ? ' for ' + n : ''); }
+
+// What an event's meal slots need so it asks for every configured meal once. Older single "Team meal"
+// slots: an open one becomes the first missing meal; one a family took stays and covers it.
+// Returns {add: [{label, serves}], relabel: [{slot_id, label, seats}]}.
+function mealSlotPlan(eventSlots, wanted) {
+  var have = {}, legacy = [];
+  (eventSlots || []).forEach(function (s) {
+    var l = String(s.label || '').trim();
+    if (!l || l === 'Team meal') legacy.push(s); else have[l.toLowerCase()] = true;
+  });
+  var missing = wanted.filter(function (w) { return !have[w.label.toLowerCase()]; });
+  var out = { add: [], relabel: [] };
+  legacy.forEach(function (s) {
+    var w = missing.shift();
+    if (w && !s.household_id) out.relabel.push({ slot_id: s.slot_id, label: w.label, seats: w.serves });
+  });
+  out.add = missing;
+  return out;
+}
+
 // Morning emails. days: {event_id: {title, when, ymd}} for events that are still on.
 // Returns {people: {person_id: [line]}, households: {household_id: [line]}, open: [line]}.
 // People hear the day before; managers hear about empty slots 3 days before.
@@ -50,10 +85,10 @@ function signupReminderPlan(slots, days, byId, todayYmd) {
   var add = function (o, k, line) { if (k) (o[k] = o[k] || []).push(line); };
   slots.forEach(function (s) {
     var e = days[s.event_id]; if (!e) return;
-    var meal = s.slot_type === 'meal', label = meal ? 'Team meal' : s.label || SLOT_LABELS[s.slot_type] || s.slot_type, at = e.title + ', ' + e.when;
+    var meal = s.slot_type === 'meal', label = meal ? mealText(s) : s.label || SLOT_LABELS[s.slot_type] || s.slot_type, at = e.title + ', ' + e.when;
     var filled = meal ? s.household_id : s.person_id;
     if (filled && e.ymd === tomorrow) {
-      if (meal) add(out.households, s.household_id, 'Bringing the team meal: ' + at);
+      if (meal) add(out.households, s.household_id, 'Bringing the ' + label.charAt(0).toLowerCase() + label.slice(1) + ': ' + at);
       else if (s.slot_type === 'ride') {
         var ids = slotIds_(s.riders);
         add(out.people, s.person_id, 'Driving to: ' + at + '. Riders: ' + (ids.map(function (id) { return slotName_(byId[id]); }).join(', ') || 'none yet'));
@@ -85,4 +120,4 @@ function nextWindow(list, nowMs) {
   return w;
 }
 
-if (typeof module !== 'undefined') module.exports = { SLOT_LABELS, isAdult, slotBlocked, slotView, planRider, signupReminderPlan, chaperoneWindows, nextWindow };
+if (typeof module !== 'undefined') module.exports = { MEAL_SLOTS_DEFAULT, parseMealSlots, mealLabel, mealText, mealSlotPlan, SLOT_LABELS, isAdult, slotBlocked, slotView, planRider, signupReminderPlan, chaperoneWindows, nextWindow };

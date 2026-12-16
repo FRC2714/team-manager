@@ -81,6 +81,7 @@ var CFG_DEFAULTS = [
   ['discord_posting', 'off'],
   ['discord_channel_help', ''], // Help needed posts; blank = the team meetings channel (#announcements)
   ['help_post_days_before', '2'],
+  ['meal_slots', 'Vegetarian meal: 20, Meat meal: 20'],
   ['summary_email_parents', 'off'],
   ['discord_relay_url', 'https://team2714-discord-relay.manager-33d.workers.dev'],
   ['app_url', ''], // https://app.team2714.com/ once that site works (docs/web-domain.md); blank = the /exec URL

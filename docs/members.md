@@ -31,6 +31,10 @@ People stores `grad_year` and `first_season` (the season the student joined). Th
 
 **Roster** (mentors and managers) is a spreadsheet-style table of every active student, one value per cell: first and last name, preferred name, grade, class of, years on the team, school, district, subteam, subteam and leadership interest, prior robotics, shirt size, team email, student email and phone, Discord, GitHub, and each guardian's first name, last name, email and phone in their own columns. Tabs above the table pick which columns show (Team info, Guardians, Contact and accounts, Interests, All columns). Click any header to sort (click again to reverse; blanks always sort last). The search box matches every column; phone numbers match on digits, so 5125550000 finds (512) 555-0000. The top line counts shirt sizes for ordering. Medical, dietary and insurance details never appear here; they stay in the Restricted Sheet. In the Master Sheet the same data is already one value per cell: each student and each guardian is their own People row. Years shows "?" until the family completes registration.
 
+## Fixing a family's record (managers)
+
+Open the family's registration (`#register/H-0003`, or Edit registration from a student's profile) and change what is wrong, such as a guardian's email so it matches their Google account. **Save changes only** saves names, emails, phones, address and student details without the required fields or agreements. It never blanks a field (an empty box keeps what is on file), sends no email, and does not count as this season's registration. A changed guardian email replaces the old one in the household's sign-in list, so the parent signs in with the new address. New students still need Submit. For anything else, edit the People or Households row in the Master Sheet.
+
 ## Registration settings
 
 Set these on the Settings page (they live in `_config`, not in this repo):

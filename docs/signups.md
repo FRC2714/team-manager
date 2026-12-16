@@ -7,7 +7,7 @@ Signups live on the **Help needed** page (`#help`), and also under each event on
 - **Still needs help:** upcoming events (next 120 days) with an open meal, chaperone, volunteer or shop supervision spot, with Sign up buttons. Filter by Meals, Chaperones, or Volunteers and supervision. Filled events are under **Covered**.
 - `#help/E-0105` opens the page at one event. The calendar's "Help needed" links, Discord posts and emails use it.
 - Home shows everyone a to-do with the number of open spots they could take in the next 2 weeks (meals only for families; chaperone and supervision only for screened adults).
-- **Asking for help:** a mentor or manager opens the event on the Calendar and clicks **Ask for help**: volunteers, chaperones, shop supervision, or a team meal (one per event; `[MEALS]` events get one by themselves). The x next to a spot removes it.
+- **Asking for help:** a mentor or manager opens the event on the Calendar and clicks **Ask for help**: volunteers, chaperones, shop supervision, or the team meals (one family per meal in `meal_slots`, by default a vegetarian and a meat meal for 20 each; `[MEALS]` events get them by themselves). The x next to a spot removes it.
 
 | Kind | Who adds it | Who can take it |
 | --- | --- | --- |

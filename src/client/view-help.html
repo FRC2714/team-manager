@@ -19,7 +19,7 @@
   // Spots still open: [type]. Rides are offered, not filled, so they never count.
   function helpOpen(e) {
     var out = [];
-    if (e.meal && !e.meal.provider) out.push('meal');
+    if (e.meal) e.meal.spots.forEach(function (m) { if (!m.provider) out.push('meal'); });
     (e.slots || []).forEach(function (s) { if (s.type !== 'ride' && !s.taken) out.push(s.type); });
     return out;
   }
@@ -29,7 +29,7 @@
   // What you or your students signed up for: [{what, sub, button}].
   function helpMine(x) {
     var e = x.e, out = [];
-    if (e.meal && e.meal.mine) out.push({ what: 'Bringing the team meal', sub: e.meal.headcount + ' coming so far', btn: 'helpDrop(\'meal\', \'' + esc(e.meal.slot_id) + '\')' });
+    if (e.meal) e.meal.spots.forEach(function (m) { if (m.mine) out.push({ what: 'Bringing the ' + m.text.charAt(0).toLowerCase() + m.text.slice(1), sub: e.meal.headcount + ' coming so far', btn: 'helpDrop(\'meal\', \'' + esc(m.slot_id) + '\')' }); });
     (e.slots || []).forEach(function (s) {
       var id = esc(s.slot_id);
       if (s.type === 'ride') {

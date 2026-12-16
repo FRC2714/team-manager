@@ -175,8 +175,7 @@ function regPlan(p, existing, ctx) {
   // Household
   var hh = existing.household;
   var hid = hh ? hh.household_id : '$H';
-  var guardianEmails = (p.guardians || []).map(function (g) { return regEmail_(g.personal_email); });
-  var signin = regUnion_(hh ? regSplit_(hh.signin_emails) : [], guardianEmails).join(', ');
+  var signin = regSigninEmails(hh, people, p.guardians || []);
   var hhFields = { address: regStr_(p.household.address), preferred_language: regStr_(p.household.preferred_language) || 'English', signin_emails: signin };
   if (hh) ops.push({ tab: 'Households', op: 'update', match: { household_id: hid }, patch: hhFields });
   else ops.push({ tab: 'Households', op: 'insert', ref: '$H', row: hhFields });
@@ -315,6 +314,90 @@ function regResolveRefs(value, map) {
 
 // Prefill for a returning family. Restricted values are never sent back: only whether they are on file.
 // existing: as for regPlan.
+// The household's sign-in list after a save: what it had, minus the old email of a guardian whose email
+// changed, plus every guardian's email now. Other emails on the list (added by a manager) stay.
+function regSigninEmails(hh, people, guardians) {
+  var drop = {};
+  guardians.forEach(function (g) {
+    var was = g.person_id && (people || []).filter(function (x) { return x.person_id === g.person_id; })[0];
+    var old = was ? regEmail_(was.personal_email) : '', now = regEmail_(g.personal_email);
+    if (old && now && old !== now) drop[old] = true;
+  });
+  var keep = (hh ? regSplit_(hh.signin_emails) : []).filter(function (e) { return !drop[e]; });
+  return regUnion_(keep, guardians.map(function (g) { return regEmail_(g.personal_email); }).filter(Boolean)).join(', ');
+}
+
+var REG_GUARDIAN_FIELDS = ['first', 'last', 'personal_email', 'phone', 'employer', 'employer_gives'];
+var REG_STUDENT_FIELDS = ['first', 'last', 'preferred_name', 'pronouns', 'grad_year', 'school', 'school_district', 'first_season', 'subteam', 'shirt_size'];
+
+// Save without the full registration check (managers fixing a family's record, such as a guardian's
+// Google email). Only names, contacts and student details on an existing household. Never touches
+// forms, consent, dues, accounts or the Restricted Sheet, and never blanks a field: an empty box keeps
+// what is on file. Returns {errors: [{field, message}], ops, skipped: [labels of new students not saved]}.
+function regPlanContacts(p, existing) {
+  var errors = [], ops = [], skipped = [];
+  var hh = existing.household, people = existing.people || [];
+  if (!hh) return { errors: [{ field: 'household', message: 'Save works on a family already on file. Use Submit for a new family.' }], ops: [], skipped: [] };
+  var hid = hh.household_id;
+  var mine = {};
+  people.forEach(function (x) { if (x.household_id === hid) mine[x.person_id] = x; });
+  var guardians = (p.guardians || []).slice(0, 2);
+  guardians.forEach(function (g, i) {
+    var email = regEmail_(g.personal_email);
+    if (email && !REG_EMAIL_RE.test(email)) errors.push({ field: 'guardians.' + i + '.personal_email', message: 'That is not a valid email.' });
+    if (g.person_id && !(mine[g.person_id] && mine[g.person_id].type === 'parent')) errors.push({ field: 'guardians.' + i, message: 'This form is out of date. Reload the page.' });
+    if (!g.person_id && !email) errors.push({ field: 'guardians.' + i + '.personal_email', message: 'A new guardian needs an email.' });
+    if (regStr_(g.employer_gives) && !REG_EMPLOYER_GIVES.some(function (o) { return o[0] === regStr_(g.employer_gives); })) errors.push({ field: 'guardians.' + i + '.employer_gives', message: 'Choose an answer from the list.' });
+  });
+  if (guardians.length === 2 && regEmail_(guardians[0].personal_email) && regEmail_(guardians[0].personal_email) === regEmail_(guardians[1].personal_email)) {
+    errors.push({ field: 'guardians.1.personal_email', message: 'Each guardian needs their own email.' });
+  }
+  var taken = {};
+  people.forEach(function (x) { if (x.type === 'parent' && x.household_id !== hid && regEmail_(x.personal_email)) taken[regEmail_(x.personal_email)] = true; });
+  guardians.forEach(function (g, i) { if (taken[regEmail_(g.personal_email)]) errors.push({ field: 'guardians.' + i + '.personal_email', message: 'Another family already uses that email.' }); });
+  (p.students || []).forEach(function (st, i) {
+    if (st.person_id && !(mine[st.person_id] && mine[st.person_id].type === 'student')) errors.push({ field: 'students.' + i, message: 'This form is out of date. Reload the page.' });
+    if (regStr_(st.shirt_size) && REG_SHIRT_SIZES.indexOf(regStr_(st.shirt_size)) < 0) errors.push({ field: 'students.' + i + '.shirt_size', message: 'Choose a shirt size.' });
+  });
+  if (errors.length) return { errors: errors, ops: [], skipped: [] };
+
+  function patchOf(src, fields, cur) {
+    var out = {};
+    fields.forEach(function (k) {
+      var v = k === 'personal_email' ? regEmail_(src[k]) : regStr_(src[k]);
+      if (v !== '' && String(cur ? cur[k] == null ? '' : cur[k] : '') !== v) out[k] = v;
+    });
+    return out;
+  }
+  var hhPatch = patchOf(p.household || {}, ['address', 'preferred_language'], hh);
+  var signin = regSigninEmails(hh, people, guardians);
+  if (signin !== regSplit_(hh.signin_emails).join(', ')) hhPatch.signin_emails = signin;
+
+  var gids = [];
+  guardians.forEach(function (g, i) {
+    if (g.person_id) {
+      var patch = patchOf(g, REG_GUARDIAN_FIELDS, mine[g.person_id]);
+      if (typeof g.can_drive === 'boolean') patch.can_drive = g.can_drive;
+      ops.push({ tab: 'People', op: 'update', match: { person_id: g.person_id }, patch: patch });
+      gids.push(g.person_id);
+    } else {
+      ops.push({ tab: 'People', op: 'insert', ref: '$G' + i, row: Object.assign({ type: 'parent', status: 'active', household_id: hid, can_drive: !!g.can_drive }, patchOf(g, REG_GUARDIAN_FIELDS, null)) });
+      gids.push('$G' + i);
+    }
+  });
+  if (!hh.primary_guardian_id && gids[0]) hhPatch.primary_guardian_id = gids[0];
+  if (!hh.secondary_guardian_id && gids[1] && gids[1] !== hh.primary_guardian_id) hhPatch.secondary_guardian_id = gids[1];
+  if (Object.keys(hhPatch).length) ops.unshift({ tab: 'Households', op: 'update', match: { household_id: hid }, patch: hhPatch });
+
+  (p.students || []).forEach(function (st, i) {
+    if (!st.person_id) { if (regStr_(st.first) || regStr_(st.last)) skipped.push(regStr_(st.first + ' ' + st.last) || 'Student ' + (i + 1)); return; }
+    var patch = patchOf(st, REG_STUDENT_FIELDS, mine[st.person_id]);
+    if (Object.keys(patch).length) ops.push({ tab: 'People', op: 'update', match: { person_id: st.person_id }, patch: patch });
+  });
+  ops = ops.filter(function (o) { return o.op === 'insert' || Object.keys(o.patch).length; });
+  return { errors: [], ops: ops, skipped: skipped };
+}
+
 function regPrefill(existing) {
   var hh = existing.household || {};
   var people = existing.people || [];
@@ -345,4 +428,4 @@ function regPrefill(existing) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { REG_EMPLOYER_GIVES, gradeFor, gradYearForGrade, yearsOnTeam, gradeOptions, firstSeasonOptions, REG_SHIRT_SIZES, regValidate, regPlan, regResolveRefs, regPrefill };
+if (typeof module !== 'undefined') module.exports = { REG_EMPLOYER_GIVES, gradeFor, gradYearForGrade, yearsOnTeam, gradeOptions, firstSeasonOptions, REG_SHIRT_SIZES, regValidate, regPlan, regResolveRefs, regPrefill, regSigninEmails, regPlanContacts };
