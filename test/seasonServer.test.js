@@ -58,6 +58,8 @@ test('dues: mentors record payments, managers set scholarships', () => {
   e.ok(MGR, 'api_firstConsent', ['P-0001', 'P-0002'], true);
   e.ok(MGR, 'api_firstConsent', ['P-0002'], false);
   assert.deepStrictEqual(e.ok(MGR, 'api_records').students.map((s) => [s.name, s.first_consent]), [['Leo Rodriguez', false], ['Maya Rodriguez', true]]);
+  const fc = (id) => e.ok(MGR, 'api_profile', id).checklist.find((i) => i.key === 'first_consent').ok;
+  assert.deepStrictEqual([fc('P-0001'), fc('P-0002')], [true, false], 'the profile checklist shows the same thing');
   e.ok(MGR, 'api_screeningSave', 'P-0012', { completed: '2027-01-11', expires: '2030-01-11' });
   assert.strictEqual(e.rows('ScreeningHistory').length, 1);
   assert.ok(e.call(LAPSED, 'api_itemSave', '', { name: 'x' }).ok, 'screened again, so access is back');

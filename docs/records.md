@@ -5,7 +5,7 @@ Page: **Records** (mentors and managers). Data: Dues, Forms, People and Screenin
 ## Dues and FIRST consent
 - **Dues** opens one student's dues for the current season. Mentors record what was paid, how and when. Only managers change the amount owed or approve a scholarship.
 - An approved scholarship settles the balance. Balance is always worked out by the app, so do not type it in the sheet.
-- **FIRST consent:** check the FIRST dashboard, tick the students who are done, and click "Ticked: FIRST consent done". Managers only. The dashboard stays the source; this only records what you saw there.
+- **FIRST consent:** check the FIRST dashboard, tick the students who are done, and click "Ticked: FIRST consent done". Managers only. For one student, open their profile and click **Mark done** next to FIRST consent in the season checklist (Clear undoes it). The dashboard stays the source; this only records what you saw there.
 - To match bank deposits instead of typing payments, see `docs/reports.md`.
 
 ## Screening and drivers (managers)

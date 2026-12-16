@@ -10,6 +10,11 @@
       : '<div class="note warn"><p>Connect Discord to join the team server' + (d.person.type === 'parent' ? '' : ' and have your reactions on check-in posts count') + '.</p><p style="margin-top:8px"><button type="button" class="primary" onclick="profConnectDiscord(\'' + id + '\')">Connect Discord</button></p></div>') +
       (d.person.type === 'parent' ? '' : '<button type="button" onclick="profEditHandles(\'' + id + '\')">Edit GitHub and Onshape</button>');
   }
+  // Managers: FIRST consent is done on the FIRST dashboard; this records that they checked it.
+  function profFirstConsent(personId, done) {
+    if (done) return act(api('api_firstConsent', [personId], true), 'FIRST consent marked done');
+    uiConfirm('Clear FIRST consent?', 'It goes back on this student\'s checklist as missing.', 'Clear', true).then(function (ok) { if (ok) act(api('api_firstConsent', [personId], false), 'FIRST consent cleared'); });
+  }
   function profConnectDiscord(personId) {
     api('api_discordConnectUrl', personId).then(function (url) { window.open(url, '_top'); }).catch(toastError);
   }
@@ -41,7 +46,10 @@
           left.push('<section class="card"><div class="card-head"><h2>Season checklist</h2>' + (gaps ? uiPill(gaps + ' to do' + (d.registrationDue ? ', due ' + niceDate(d.registrationDue) : ''), 'bad') : uiPill('All done', 'ok')) + '</div>' +
             uiBar((d.checklist.length - gaps) / d.checklist.length * 100, gaps ? '' : 'ok') + '<ul class="checklist">' +
             d.checklist.slice().sort(function (a, b) { return a.ok - b.ok; }).map(function (i) {
-              return '<li><i class="tick ' + (i.ok ? '' : 'bad') + '">' + icon(i.ok ? 'check' : 'x') + '</i><span>' + esc(i.label) + (i.ok ? '' : ' <small>' + esc(i.detail || 'Not done yet') + '</small>') + '</span></li>';
+              var mark = i.key === 'first_consent' && isManagerUser() && p.type === 'student';
+              var detail = mark && !i.ok ? 'Check the FIRST dashboard, then mark it done.' : i.detail || 'Not done yet';
+              return '<li><i class="tick ' + (i.ok ? '' : 'bad') + '">' + icon(i.ok ? 'check' : 'x') + '</i><span class="grow">' + esc(i.label) + (i.ok ? '' : ' <small>' + esc(detail) + '</small>') + '</span>' +
+                (mark ? '<button type="button" class="' + (i.ok ? 'link' : 'primary') + '" onclick="profFirstConsent(\'' + esc(p.person_id) + '\', ' + !i.ok + ')">' + (i.ok ? 'Clear' : 'Mark done') + '</button>' : '') + '</li>';
             }).join('') + '</ul></section>');
         }
         if (d.family) {
