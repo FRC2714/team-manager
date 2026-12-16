@@ -217,7 +217,7 @@
         { name: 'audience', label: 'Which calendar?', type: 'select', options: aud.map(function (a) { return [a.key, a.label]; }), value: aud[0].key },
         { name: 'who', label: 'Who is it for?', type: 'checks', value: ['students', 'mentors'],
           options: [['students', 'Students'], ['leads', 'Student leaders (captains and subteam leads)'], ['mentors', 'Mentors'], ['parents', 'Parents']].concat((cal.subteams || []).map(function (t) { return ['sub:' + t, t]; })),
-          hint: 'Those groups get it on their Google Calendars (no invite emails) and see it here. Attendance counts only the students and mentors it is for. Mentor-only events are always just for mentors.' },
+          hint: 'It is on the team calendar, which those groups have on their Google Calendars, and shows to them here. Attendance counts only the students and mentors it is for. Mentor-only events are always just for mentors.' },
         { name: 'title', label: 'Title', required: true, placeholder: 'Build meeting' },
         { name: 'date', label: 'Date', type: 'date', required: true, value: ymdTeam(Date.now()) },
         { name: 'start', label: 'Start time', type: 'time', value: '18:00' },

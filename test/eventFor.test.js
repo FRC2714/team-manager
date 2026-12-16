@@ -39,3 +39,13 @@ test('guests, reading it back from Google, labels', () => {
   assert.strictEqual(D.eventForOf({}), '');
   assert.strictEqual(D.eventForLabel('students,sub:Business'), 'Students, Business');
 });
+
+test('calendar sharing: team and informational go to students, parents and mentors; mentor-only to mentors', () => {
+  const g = { students: 's@t', parents: 'P@t', mentors: 'm@t', alumni: 'a@t' };
+  assert.deepStrictEqual(D.calendarShareGroups('team_meeting', g), ['s@t', 'p@t', 'm@t']);
+  assert.deepStrictEqual(D.calendarShareGroups('informational', g), ['s@t', 'p@t', 'm@t']);
+  assert.deepStrictEqual(D.calendarShareGroups('mentor', g), ['m@t']);
+  assert.deepStrictEqual(D.calendarShareGroups('team_meeting', { students: 's@t' }), ['s@t'], 'unset groups are skipped');
+  const acl = [{ role: 'reader', scope: { type: 'group', value: 'S@t' } }, { role: 'freeBusyReader', scope: { type: 'group', value: 'p@t' } }];
+  assert.deepStrictEqual(D.calendarSharesMissing(acl, ['s@t', 'p@t', 'm@t']), ['p@t', 'm@t'], 'free/busy only does not count');
+});

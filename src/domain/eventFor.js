@@ -37,6 +37,22 @@ function eventForGuests(list, groups, subteamGroups) {
   return out;
 }
 
+// Which Google Groups can see each team calendar. Events reach people through the shared calendar instead of
+// per-event guests (Google caps outside guests per account; decided 2026-12-16). role: Calendars.role.
+function calendarShareGroups(role, groups) {
+  var keys = role === 'mentor' ? ['mentors'] : role === 'team_meeting' || role === 'informational' ? ['students', 'parents', 'mentors'] : [];
+  var out = [];
+  keys.forEach(function (k) { var g = String((groups || {})[k] || '').trim().toLowerCase(); if (g && out.indexOf(g) < 0) out.push(g); });
+  return out;
+}
+
+// Groups from `wanted` with no access rule on the calendar yet. acl: Calendar.Acl.list items.
+function calendarSharesMissing(acl, wanted) {
+  var have = {};
+  (acl || []).forEach(function (r) { if (r.scope && r.role && r.role !== 'none' && r.role !== 'freeBusyReader') have[String(r.scope.value || '').toLowerCase()] = true; });
+  return wanted.filter(function (g) { return !have[g]; });
+}
+
 // True when the audience includes students or mentors, the people attendance is taken for.
 function eventForTakesAttendance(audience) {
   var l = eventForList(audience);
@@ -68,4 +84,4 @@ function eventForLabel(audience) {
   return eventForList(audience).map(function (k) { return /^sub:/.test(k) ? k.slice(4) : k === 'leads' ? 'Student leaders' : k.charAt(0).toUpperCase() + k.slice(1); }).join(', ');
 }
 
-if (typeof module !== 'undefined') module.exports = { EVENT_FOR_BASE, eventForList, eventForPick, eventForOf, eventForGuests, eventForTakesAttendance, eventForOnRoster, eventForVisible, eventForLabel };
+if (typeof module !== 'undefined') module.exports = { EVENT_FOR_BASE, eventForList, eventForPick, eventForOf, eventForGuests, calendarShareGroups, calendarSharesMissing, eventForTakesAttendance, eventForOnRoster, eventForVisible, eventForLabel };

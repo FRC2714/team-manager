@@ -41,6 +41,7 @@ Non-goals: replacing FIRST's own registration (FIRST dashboard stays the source 
 | Discord interactivity | No slash commands or buttons (they need an always-on HTTPS endpoint with Ed25519 verification that Apps Script cannot serve reliably). Bot posts link to web app pages instead. A small hosted helper can be added later if wanted. |
 | Discord relay | Discord answers guild and channel calls from Google's servers with 403 40333, so every Discord call goes through a Cloudflare Worker (`relay/worker.mjs`, free plan, owned by manager@). It holds no secrets: Apps Script sends the token per request and the Worker only forwards our bot's calls to our guild. Decided 2026-12-13. Runbook: `docs/discord-relay.md`. |
 | Web address | The app lives at https://app.team2714.com: Cloudflare Pages (owned by manager@, built from `web/` on every push to main) serves the client pages, and a Pages Function forwards each server call to the Apps Script `doPost`. This replaced IONOS frame forwarding, which broke Google sign-in in browsers that block third-party cookies (400 errors). Because the calls now come from Cloudflare, the deployment's access is **"Anyone"** (no Google login gate); every endpoint still checks our own session and role. Decided 2026-12-14. Runbook: `docs/web-domain.md`. |
+| Calendar sharing | Events reach people's own Google Calendars because each team calendar is shared with students@, parents@ and mentors@ (Mentor-only: mentors@), not by adding groups as guests. Google capped outside guests per account and new events lost their guests. Decided 2026-12-16 by Greg, who approved the one-time add-this-calendar email to families. |
 | Youth protection | No bot can read Discord DMs. The adult-student messaging rule is policy (handbook and consent form); the system runs a nightly sweep of everything it can see. |
 
 ---
@@ -399,7 +400,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | discord_role_ids | (read from `GET /guilds/{guild}/roles` at setup: manager, Lead, Student, Mentor, Parent, Alumni) |
 | github_org | (team org name) |
 | github_teams | JSON from role (student, mentor, alumni) or subteam to GitHub team slug |
-| group_leads | Optional Google Group of captains and subteam leads, added as a guest on events for Student leaders (blank = none) |
+| group_leads | Retired 2026-12-16: events no longer add groups as guests (calendars are shared instead) |
 | readiness_emails | on or off (default off). When on, families get the Monday email of missing items |
 | readiness_check_time | MON 08:00 |
 | offboard_suspend_days | 30. Days after leaving before the Accounts queue suggests suspending the account |
