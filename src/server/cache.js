@@ -4,9 +4,9 @@
 // - Every write through db.js gives the tab a new version, which retires its copy at once.
 // - Hand edits in the sheets do the same through the sheetChanged trigger (installed by setupTriggers).
 //   Until that trigger is installed copies live for 60 seconds only.
-// - Restricted tabs and the two big logs are never copied. Only readiness yes/no results are kept for those.
+// - Restricted tabs and the big logs are never copied. Only readiness yes/no results are kept for those.
 
-var CACHE_SKIP_ = { Audit: true, Jobs: true };
+var CACHE_SKIP_ = { Audit: true, Jobs: true, SignIns: true };
 var CACHE_CHUNK_ = 90000;      // CacheService allows 100 KB per value
 var CACHE_MAX_CHUNKS_ = 12;
 var CACHE_ZIP_OVER_ = 30000;   // characters; smaller text is stored as is (safe under 100 KB even with accents)

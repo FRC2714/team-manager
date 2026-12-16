@@ -28,7 +28,10 @@ function auth_autoSession_() {
   var active = '';
   try { active = Session.getActiveUser().getEmail(); } catch (e) { active = ''; }
   var email = autoSignInEmail(active, AUTH_TEAM_DOMAIN);
-  return email ? auth_createSession_(email) : '';
+  if (!email) return '';
+  var access = auth_access_(email);
+  act_logSignIn_(email, access.known ? 'sign_in' : 'refused', 'team_account', access.known ? '' : 'not_on_roster', access);
+  return auth_createSession_(email);
 }
 
 // The signed-in person as JSON for the page, or '' (the page then asks with api_me).
@@ -39,20 +42,32 @@ function auth_sessionMe_(sessionId) {
 
 function auth_signIn(idToken) {
   var resp = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
-  if (resp.getResponseCode() !== 200) return { ok: false, reason: 'invalid_token' };
-  var check = checkTokenClaims(JSON.parse(resp.getContentText()), cfg_secret('GIS_CLIENT_ID'), Math.floor(Date.now() / 1000), { requireNonce: true });
-  if (!check.ok) return { ok: false, reason: check.reason };
+  if (resp.getResponseCode() !== 200) return auth_refused_('', 'invalid_token');
+  var claims = JSON.parse(resp.getContentText());
+  var check = checkTokenClaims(claims, cfg_secret('GIS_CLIENT_ID'), Math.floor(Date.now() / 1000), { requireNonce: true });
+  if (!check.ok) return auth_refused_(claims.email, check.reason);
   var cache = CacheService.getScriptCache();
   // No script lock here: a nightly job can hold it for minutes, and a double use of the same nonce
   // in the same instant could only come from the token's own holder.
-  if (!cache.get('nonce_' + check.nonce)) return { ok: false, reason: 'stale_nonce' };
+  if (!cache.get('nonce_' + check.nonce)) return auth_refused_(check.email, 'stale_nonce');
   cache.remove('nonce_' + check.nonce);
   var sessionId = auth_createSession_(check.email);
-  return { ok: true, sessionId: sessionId, me: auth_publicAccess_(auth_access_(check.email)) };
+  var access = auth_access_(check.email);
+  act_logSignIn_(check.email, access.known ? 'sign_in' : 'refused', 'google', access.known ? '' : 'not_on_roster', access);
+  return { ok: true, sessionId: sessionId, me: auth_publicAccess_(access) };
+}
+
+function auth_refused_(email, reason) {
+  act_logSignIn_(email, 'refused', 'google', reason);
+  return { ok: false, reason: reason };
 }
 
 function auth_signOut(sessionId) {
-  if (sessionId) CacheService.getScriptCache().remove('sess_' + sessionId);
+  if (!sessionId) return;
+  var cache = CacheService.getScriptCache();
+  var email = cache.get('sess_' + sessionId);
+  cache.remove('sess_' + sessionId);
+  if (email) act_logSignIn_(email, 'sign_out', '');
 }
 
 function auth_access_(email) {

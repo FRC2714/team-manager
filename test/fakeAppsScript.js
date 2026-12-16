@@ -10,6 +10,7 @@ class Sheet {
   constructor(name) { this.name = name; this.rows = []; this.max = 1000; }
   getName() { return this.name; }
   getLastRow() { return this.rows.length; }
+  appendRow(row) { this.rows.push(row.map((v) => (v === undefined ? '' : v))); return this; }
   getLastColumn() { return this.rows.reduce((n, r) => Math.max(n, r.length), 0); }
   getMaxRows() { return this.max; }
   insertRowsAfter(at, n) { this.max += n; }
