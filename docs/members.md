@@ -30,3 +30,18 @@ People stores `grad_year` and `first_season` (the season the student joined). Th
 ## Roster table
 
 **Roster** (mentors and managers) is a spreadsheet-style table of every active student, one value per cell: first and last name, preferred name, grade, class of, years on the team, school, district, subteam, subteam and leadership interest, prior robotics, shirt size, team email, student email and phone, Discord, GitHub, and each guardian's first name, last name, email and phone in their own columns. Tabs above the table pick which columns show (Team info, Guardians, Contact and accounts, Interests, All columns). Click any header to sort (click again to reverse; blanks always sort last). The search box matches every column; phone numbers match on digits, so 5125550000 finds (512) 555-0000. The top line counts shirt sizes for ordering. Medical, dietary and insurance details never appear here; they stay in the Restricted Sheet. In the Master Sheet the same data is already one value per cell: each student and each guardian is their own People row. Years shows "?" until the family completes registration.
+
+## Registration settings
+
+Set these on the Settings page (they live in `_config`, not in this repo):
+
+| Setting | Shown where |
+| --- | --- |
+| `handbook_url` | "We have read the team handbook" link |
+| `first_join_url` | FIRST dashboard section: the "Join Team 2714" button, and the confirmation email |
+| `zelle_tag` | Dues section and the confirmation email |
+| `discord_channel_welcome` | Where Connect Discord posts a welcome for someone it adds to the server |
+
+The FIRST dashboard checkbox is the family's word only. It sets the student's `first_dashboard` account to active ("family confirmed"); unchecked it stays invited. A manager still marks FIRST consent on the Records page from the dashboard itself.
+
+Guardians can enter a Discord username at registration, and both students and parents get **Connect Discord** on their profile.

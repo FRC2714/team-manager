@@ -119,6 +119,8 @@ function api_registrationGet(sessionId, householdId) {
       gradeOptions: gradeOptions(mem_season_()),
       firstSeasonOptions: firstSeasonOptions(mem_season_()),
       handbookUrl: String(cfg_get('handbook_url', '')),
+      firstJoinUrl: String(cfg_get('first_join_url', '')),
+      zelleTag: String(cfg_get('zelle_tag', '')),
       codeOfConductUrl: String(cfg_get('code_of_conduct_url', '')),
       registrationDue: String(cfg_get('registration_due', ''))
     };
@@ -205,10 +207,19 @@ function mem_sendConfirmation_(result) {
     intro: 'Thanks! We received your registration for the ' + mem_season_() + ' season.',
     blocks: [
       { heading: 'Still to do', groups: groups },
+      { heading: 'Next steps', list: mem_nextSteps_() },
       { text: 'A manager sets up new team accounts within a few days.' }
     ],
     button: { label: 'See your checklist', path: '#profile' }
   });
+}
+
+function mem_nextSteps_() {
+  var out = [], join = String(cfg_get('first_join_url', '')), zelle = String(cfg_get('zelle_tag', ''));
+  if (join) out.push('Register each student on the FIRST dashboard and join Team 2714: ' + join);
+  if (zelle) out.push('Pay dues by Zelle to ' + zelle + ' (put your student\'s name in the memo)');
+  out.push('Connect Discord from your checklist in the team app. It adds you to the team server.');
+  return out;
 }
 
 // ---------- Readiness ----------
@@ -305,7 +316,7 @@ function api_profile(sessionId, personId) {
     out.accounts = db_where('Accounts', function (a) { return a.person_id === p.person_id; })
       .map(function (a) { return { service: a.service, handle: a.handle, status: a.status }; });
     out.discordLinked = !!p.discord_user_id;
-    out.canLinkDiscord = out.canEdit && !access.mentorViewOnly && (p.type === 'student' || p.type === 'mentor');
+    out.canLinkDiscord = out.canEdit && !access.mentorViewOnly && (p.type === 'student' || p.type === 'mentor' || p.type === 'parent');
 
     if (p.type === 'student') {
       out.checklist = mem_readinessFor_(p, mem_readinessData_([p.person_id]));

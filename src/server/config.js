@@ -74,6 +74,7 @@ var CFG_DEFAULTS = [
   ['discord_channel_attendance_report', ''],
   ['discord_channel_compliance_alerts', ''],
   ['discord_channel_fab', ''],
+  ['discord_channel_welcome', ''], // "Connect Discord" posts a welcome here when it adds someone to the server (blank = no post)
   ['discord_role_ids', ''],
   ['github_org', 'FRC2714'],
   ['github_teams', '{"student":"students","mentor":"mentors","alumni":"alumni"}'], // role or subteam -> GitHub team slug (docs/provisioning.md)
@@ -98,10 +99,12 @@ var CFG_DEFAULTS = [
   // Registration
   ['dues_amount', '750'],
   ['registration_due', ''],
-  ['subteams', 'Design, Electrical, Fabrication, Programming, Strategy, Business'],
+  ['subteams', 'Design, Electrical, Fabrication, Programming, Strategy'],
   ['registration_version', '2027.1'],
   ['handbook_version', ''],
   ['handbook_url', ''],
+  ['first_join_url', ''], // FIRST dashboard "join team" link shown on registration
+  ['zelle_tag', ''], // where families send dues by Zelle
   ['code_of_conduct_version', ''],
   ['code_of_conduct_url', ''],
   ['media_release_version', ''],
@@ -115,7 +118,7 @@ var CFG_DEFAULTS = [
   ['group_alumni', 'alumni@team2714.com'],
   ['group_alumniparents', 'alumniparents@team2714.com'],
   ['group_leads', ''], // optional Google Group of captains and subteam leads, added as a guest on Student leaders events
-  ['group_subteams', '{"Business":"business@team2714.com"}'],
+  ['group_subteams', '{}'],
   ['workspace_domain', 'team2714.com'],
   ['workspace_student_ou', '/']
 ];

@@ -246,7 +246,7 @@ Existing Google Groups (team2714.com). The system keeps membership correct; the 
 | students@ | People: type student, status active | Automatic |
 | parents@ | Guardians of active students | Automatic |
 | mentors@ | Roles: mentor or manager, screening current | Automatic |
-| business@, awards@ | Subteam on the People tab | Automatic |
+| business@, awards@ | `group_subteams` maps a subteam to a group. There is no Business subteam (2026-12-15), so both are manual for now | Manual |
 | alumni@ | Students who graduated or left | Automatic |
 | alumniparents@ | Guardians of alumni with no active student on the team | Automatic |
 | full-team@ | Nested groups: students@, parents@, mentors@ (no direct members) | Set once |

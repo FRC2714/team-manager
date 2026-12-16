@@ -4,7 +4,7 @@
 // Payload shape (from the web app):
 // {
 //   household: {household_id, address, preferred_language},
-//   guardians: [{person_id, first, last, personal_email, phone, can_drive}],   // 1 or 2, first is primary
+//   guardians: [{person_id, first, last, personal_email, phone, can_drive, discord}],   // 1 or 2, first is primary
 //   payment_contact_index: 0 | 1,
 //   students: [{
 //     person_id, first, last, preferred_name, pronouns, grad_year, school, subteam, shirt_size, photo_url,
@@ -17,7 +17,8 @@
 //   }],
 //   media_release: true | false, handbook_ack: true, code_of_conduct_ack: true,
 //   medical_authorization: true, travel_consent: bool, signature: 'Typed full name',
-//   scholarship_request: bool
+//   scholarship_request: bool,
+//   first_registered: bool   // family says each student joined Team 2714 on the FIRST dashboard
 // }
 
 // Grade and years on team are derived, not stored: grad_year and first_season stay right every season.
@@ -72,6 +73,7 @@ function regValidate(p, ctx) {
     req(g.last, f + 'last', 'Last name');
     req(g.phone, f + 'phone', 'Phone');
     if (!REG_EMAIL_RE.test(regEmail_(g.personal_email))) err(f + 'personal_email', 'A valid Google account email is required.');
+    if (regStr_(g.discord) && !REG_DISCORD_RE.test(regStr_(g.discord).toLowerCase().replace(/^@/, ''))) err(f + 'discord', 'Discord usernames are 2 to 32 lowercase letters, numbers, dots or underscores.');
   });
   if (guardians.length === 2 && regEmail_(guardians[0].personal_email) === regEmail_(guardians[1].personal_email)) {
     err('guardians.1.personal_email', 'Each guardian needs their own email.');
@@ -96,7 +98,7 @@ function regValidate(p, ctx) {
 
     var h = s.handles || {};
     if (regStr_(h.github) && !REG_GITHUB_RE.test(regStr_(h.github))) err(f + 'handles.github', 'That does not look like a GitHub username.');
-    if (regStr_(h.discord) && !REG_DISCORD_RE.test(regStr_(h.discord).toLowerCase())) err(f + 'handles.discord', 'Discord usernames are 2 to 32 lowercase letters, numbers, dots or underscores.');
+    if (regStr_(h.discord) && !REG_DISCORD_RE.test(regStr_(h.discord).toLowerCase().replace(/^@/, ''))) err(f + 'handles.discord', 'Discord usernames are 2 to 32 lowercase letters, numbers, dots or underscores.');
     if (regStr_(h.onshape_email) && !REG_EMAIL_RE.test(regEmail_(h.onshape_email))) err(f + 'handles.onshape_email', 'Enter a valid Onshape email.');
 
     if (s.emergency_unchanged) {
@@ -189,6 +191,18 @@ function regPlan(p, existing, ctx) {
       gids.push('$G' + i);
     }
   });
+  // A changed handle goes back to requested; a new one gets a row. Workspace always gets a row (students only).
+  function accountOps(pid, svc, handle) {
+    var cur = (existing.accounts || []).filter(function (a) { return a.person_id === pid && a.service === svc; })[0];
+    var status = svc === 'onshape' ? 'mentor_task' : 'requested';
+    if (!cur) {
+      if (svc === 'workspace' || handle) ops.push({ tab: 'Accounts', op: 'insert', row: { person_id: pid, service: svc, handle: handle, status: status } });
+    } else if (svc !== 'workspace' && handle && handle !== String(cur.handle)) {
+      ops.push({ tab: 'Accounts', op: 'update', match: { account_id: cur.account_id }, patch: { handle: handle, status: status, external_id: '' } });
+    }
+  }
+  (p.guardians || []).forEach(function (g, i) { accountOps(gids[i], 'discord', regStr_(g.discord).toLowerCase().replace(/^@/, '')); });
+
   ops.push({ tab: 'Households', op: 'update', match: { household_id: hid }, patch: {
     primary_guardian_id: gids[0] || '', secondary_guardian_id: gids[1] || '',
     payment_contact_id: gids[Number(p.payment_contact_index || 0)] || gids[0] || ''
@@ -221,16 +235,15 @@ function regPlan(p, existing, ctx) {
 
     // Accounts: one row per service. A changed handle goes back to requested.
     var h = s.handles || {};
-    var handles = { workspace: hit ? regStr_(hit.team_email) : '', discord: regStr_(h.discord).toLowerCase(), github: regStr_(h.github), onshape: regEmail_(h.onshape_email) };
-    ['workspace', 'discord', 'github', 'onshape'].forEach(function (svc) {
-      var cur = (existing.accounts || []).filter(function (a) { return a.person_id === sid && a.service === svc; })[0];
-      var status = svc === 'onshape' ? 'mentor_task' : 'requested';
-      if (!cur) {
-        if (svc === 'workspace' || handles[svc]) ops.push({ tab: 'Accounts', op: 'insert', row: { person_id: sid, service: svc, handle: handles[svc], status: status } });
-      } else if (svc !== 'workspace' && handles[svc] && handles[svc] !== String(cur.handle)) {
-        ops.push({ tab: 'Accounts', op: 'update', match: { account_id: cur.account_id }, patch: { handle: handles[svc], status: status, external_id: '' } });
-      }
-    });
+    var handles = { workspace: hit ? regStr_(hit.team_email) : '', discord: regStr_(h.discord).toLowerCase().replace(/^@/, ''), github: regStr_(h.github), onshape: regEmail_(h.onshape_email) };
+    ['workspace', 'discord', 'github', 'onshape'].forEach(function (svc) { accountOps(sid, svc, handles[svc]); });
+
+    // FIRST dashboard: the family says the student joined Team 2714 there (active), or still needs to (invited).
+    // A manager still marks FIRST consent on the Records page.
+    var fd = (existing.accounts || []).filter(function (a) { return a.person_id === sid && a.service === 'first_dashboard'; })[0];
+    var fdStatus = p.first_registered ? 'active' : 'invited';
+    if (!fd) ops.push({ tab: 'Accounts', op: 'insert', row: { person_id: sid, service: 'first_dashboard', handle: p.first_registered ? 'family confirmed' : '', status: fdStatus } });
+    else if (p.first_registered && fd.status !== 'active') ops.push({ tab: 'Accounts', op: 'update', match: { account_id: fd.account_id }, patch: { status: 'active', handle: 'family confirmed' } });
 
     // Forms for this season
     var forms = [
@@ -313,7 +326,7 @@ function regPrefill(existing) {
   return {
     household: { household_id: hh.household_id || '', address: hh.address || '', preferred_language: hh.preferred_language || '' },
     guardians: guardians.map(function (g) {
-      return { person_id: g.person_id, first: g.first, last: g.last, personal_email: g.personal_email, phone: g.phone, can_drive: g.can_drive === true || g.can_drive === 'TRUE' };
+      return { person_id: g.person_id, first: g.first, last: g.last, personal_email: g.personal_email, phone: g.phone, can_drive: g.can_drive === true || g.can_drive === 'TRUE', discord: handle(g.person_id, 'discord') };
     }),
     payment_contact_index: Math.max(0, guardians.map(function (g) { return g.person_id; }).indexOf(hh.payment_contact_id)),
     students: students.map(function (s) {
