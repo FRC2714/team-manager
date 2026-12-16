@@ -193,3 +193,19 @@ test("Google's reason is shown when Calendar refuses an event", () => {
   const r = e.call(MGR, 'api_eventCreate', { audience: 'team', who: ['students'], title: 'X', date: '2026-12-18', start: '18:00', end: '20:00' });
   assert.match(r.error, /did not take the event: Invalid recurrence rule\. Fix that/);
 });
+
+test('Calendar usage limit: saved again without the group guests, with a warning; a second limit says to wait', () => {
+  const e = setup();
+  e.seed('_config', [['group_parents', 'parents@t.com']].map(([key, value]) => ({ key, value })));
+  const ins = e.g.Calendar.Events.insert;
+  e.g.Calendar.Events.insert = (ev, calId, o) => {
+    if (ev.attendees) throw new Error('API call to calendar.events.insert failed with error: Calendar usage limits exceeded.');
+    return ins(ev, calId, o);
+  };
+  const r = e.ok(MGR, 'api_eventCreate', { audience: 'team', who: ['parents'], title: 'Family night', date: '2026-12-18', start: '18:00', end: '20:00' });
+  assert.strictEqual(e.cals['team@cal'][0].attendees, undefined);
+  assert.match(r.warning, /without adding parents@t\.com as guests/);
+  assert.strictEqual(e.rows('Events')[0].audience, 'parents');
+  e.g.Calendar.Events.insert = () => { throw new Error('API call to calendar.events.insert failed with error: Calendar usage limits exceeded.'); };
+  assert.match(e.call(MGR, 'api_eventCreate', { audience: 'team', who: ['parents'], title: 'Y', date: '2026-12-18', start: '18:00', end: '20:00' }).error, /paused new events from manager@/);
+});

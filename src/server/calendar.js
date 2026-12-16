@@ -158,11 +158,23 @@ function api_eventCreate(sessionId, input) {
       plan.resource.guestsCanSeeOtherGuests = false;
       plan.resource.guestsCanInviteOthers = false;
     }
-    var created;
+    var created, guestWarning = '';
+    var insert = function () { return Calendar.Events.insert(plan.resource, calRow.calendar_id, { sendUpdates: 'none' }); };
+    var limited = function (e) { return /usage limit|quota|rate limit/i.test(String(e && e.message)); };
     try {
-      created = Calendar.Events.insert(plan.resource, calRow.calendar_id, { sendUpdates: 'none' });
+      try { created = insert(); }
+      catch (e0) {
+        // Google caps how many guests (outside team2714.com, counted per group member) one account can add.
+        // Save the event without the group guests; the app still shows it to the right people.
+        if (!limited(e0) || !plan.resource.attendees) throw e0;
+        console.warn('event insert hit a usage limit with guests; retrying without: ' + e0.message);
+        delete plan.resource.attendees;
+        created = insert();
+        guestWarning = 'Saved without adding ' + guests.join(', ') + ' as guests: Google limits how many guests manager@ can add. The event still shows in the app and on the team calendar.';
+      }
     } catch (e) {
       console.error('event insert: ' + e.message);
+      if (limited(e)) throw new Error('USER: Google has paused new events from manager@ for now (Calendar usage limits). It usually clears within a few hours. Try again later.');
       throw new Error(/403|forbidden|writer|insufficient/i.test(String(e.message))
         ? 'USER: manager@ cannot add events to that calendar. Give it "Make changes to events" in the calendar\'s sharing settings.'
         : 'USER: Google Calendar did not take the event: ' + cal_googleReason_(e) + '. Fix that and try again, or tell an admin.');
@@ -175,7 +187,7 @@ function api_eventCreate(sessionId, input) {
       cal_syncOne_(calRow, { timeLeft: function () { return 240000 - (Date.now() - started); }, setCursor: function () {}, done: function () {} });
     } catch (e) { console.warn('sync after create: ' + e.message); }
 
-    var out = { link: created.htmlLink || '', posted: false, warning: '' };
+    var out = { link: created.htmlLink || '', posted: false, warning: guestWarning };
     if (input.announce === true) {
       try {
         if (!cfg_secretOptional('DISCORD_BOT_TOKEN')) throw new Error('no bot token');
@@ -191,7 +203,7 @@ function api_eventCreate(sessionId, input) {
         out.posted = true;
       } catch (e) {
         console.warn('event announce: ' + e.message);
-        out.warning = 'The event is on the calendar, but the Discord announcement did not go out.';
+        out.warning = (out.warning ? out.warning + ' ' : '') + 'The event is on the calendar, but the Discord announcement did not go out.';
       }
     }
     return out;
