@@ -119,6 +119,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone"** (since 20
 │   │   ├── backup.js          Saturday copies of both sheets (docs/backups.md)
 │   │   ├── jobs.js            trigger entry points, chunking, Jobs log
 │   │   ├── home.js            home page: one call that gathers each module's summary
+│   │   ├── activity.js        sign-in log and the managers' Activity log page (docs/activity.md)
 │   │   └── webapp.js          doGet, server endpoints called via google.script.run
 │   ├── domain/                PURE functions only: no Apps Script services, no I/O
 │   │   ├── attendanceRules.js reaction -> status, hours, cutoff time, nudge rule
@@ -133,6 +134,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone"** (since 20
 │   │   ├── helpRules.js       open spots, Discord help post timing and text, late withdrawal
 │   │   ├── recordsRules.js, signupRules.js, tripRules.js, offboardRules.js, inventoryRules.js, reportRules.js
 │   │   ├── homeView.js        home page to-dos, readiness summary, next events
+│   │   ├── activityRules.js   activity log names, change sentences, filters, last sign-in
 │   │   └── tableCache.js      packing sheet tabs for the cache
 │   └── client/                HtmlService templates: index.html, css.html, js.html, ui.html (shared parts), per-view partials
 ├── test/                      node:test tests for src/domain, plus fakeAppsScript.js to run server code in memory (`npm test`)
@@ -229,6 +231,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | Roles | Email | email, person_id, roles (comma list: student, student_lead, parent, mentor, manager, admin), chaperone_from, chaperone_to |
 | Jobs | Job run | run_id, job, started, finished, rows_processed, cursor, status, error |
 | Audit | Write | timestamp, user, tab, row_id, field, old, new |
+| SignIns | Sign-in, sign-out or refused sign-in | timestamp, email, person_id, roles, event (sign_in, sign_out, refused), method (google, team_account), detail (refusal reason). Shown with Audit and AccessLog on the managers' Activity log page (docs/activity.md) |
 | _config | Setting | key, value (see section 12) |
 
 ### Restricted Sheet

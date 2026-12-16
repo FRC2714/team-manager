@@ -37,6 +37,7 @@ var SCHEMA_TABLES = {
   Roles: { idPrefix: null, cols: ['email', 'person_id', 'roles', 'chaperone_from', 'chaperone_to'] },
   Jobs: { idPrefix: 'JR', cols: ['run_id', 'job', 'started', 'finished', 'rows_processed', 'cursor', 'status', 'error'] },
   Audit: { idPrefix: null, log: true, cols: ['timestamp', 'user', 'tab', 'row_id', 'field', 'old', 'new'] },
+  SignIns: { idPrefix: null, log: true, cols: ['timestamp', 'email', 'person_id', 'roles', 'event', 'method', 'detail'] },
   Trips: { idPrefix: 'T', cols: ['trip_id', 'event_id', 'name', 'start_date', 'end_date', 'notes', 'status', 'packet_file_id', 'packet_link', 'packet_built_at', 'packet_roster', 'packet_error'] },
   TripPeople: { idPrefix: 'TP', cols: ['trip_person_id', 'trip_id', 'person_id', 'role', 'note'] },
   Batteries: { idPrefix: 'BT', cols: ['battery_id', 'label', 'year', 'status', 'notes'] },

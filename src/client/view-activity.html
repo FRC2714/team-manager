@@ -1,0 +1,46 @@
+<script>
+  // Activity log (managers): sign-ins, changes, emergency card views and who has not signed in lately.
+  var ACT = { kind: 'signins', days: '7', q: '', tab: '' };
+  function actSet(key, value) { ACT[key] = value; return refresh(); }
+  function actKind(v) { ACT.kind = v; ACT.tab = ''; return refresh(); }
+  function actSearch(form) { ACT.q = form.q.value; refresh(); return false; }
+  function actWhen(ms) { return ms ? new Date(ms).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never'; }
+  function actWho(r) { return r.person_id ? '<a href="#profile/' + esc(r.person_id) + '">' + esc(r.who) + '</a>' : esc(r.who); }
+
+  function actFilters(d) {
+    var days = [['1', 'Today and yesterday'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['0', 'Everything kept']];
+    return '<form class="row wrap" onsubmit="return actSearch(this)">' +
+      '<label class="search">' + icon('search') + '<input name="q" type="search" aria-label="Search the log" placeholder="Search a name, email or word" value="' + esc(ACT.q) + '"></label>' +
+      '<label><select aria-label="When" onchange="actSet(\'days\', this.value)">' + days.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === ACT.days ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      (d.kind === 'changes' ? '<label><select aria-label="Which tab" onchange="actSet(\'tab\', this.value)"><option value="">Every tab</option>' + d.tabs.map(function (t) { return '<option' + (t === ACT.tab ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<button type="submit">Search</button></form>';
+  }
+
+  function actTable(d) {
+    if (!d.rows.length) return uiEmpty('search', 'Nothing here', ACT.q || ACT.tab ? 'Nothing matches. Try another search or a longer time.' : 'Nothing was recorded in this time.');
+    return '<div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>' + d.rows.map(function (r) {
+      return '<tr><td style="white-space:nowrap">' + esc(actWhen(r.at)) + '</td><td>' + actWho(r) + (r.email && r.email !== r.who ? '<br><small class="muted">' + esc(r.email) + '</small>' : '') + '</td><td' + (r.tone ? ' class="error"' : '') + '>' + esc(r.text) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+      (d.more ? '<p class="note">Showing the newest ' + d.rows.length + '. Search or pick a shorter time to see others.</p>' : '');
+  }
+
+  function actPeople(d) {
+    var never = d.people.filter(function (p) { return !p.last; }).length;
+    return '<p class="note">' + never + ' of ' + d.people.length + ' active students, mentors and parents have not signed in since the log started.</p>' +
+      '<div class="scroll"><table><thead><tr><th>Person</th><th>Type</th><th>Last sign-in</th><th>Sign-ins, 30 days</th></tr></thead><tbody>' + d.people.map(function (p) {
+        return '<tr><td><a href="#profile/' + esc(p.person_id) + '">' + esc(p.name) + '</a></td><td>' + esc(words(p.type)) + '</td><td>' + (p.last ? esc(actWhen(p.last)) : uiPill('Never', 'warn')) + '</td><td>' + esc(p.count30) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  VIEWS.activity = {
+    render: function () {
+      return api('api_activity', { kind: ACT.kind, days: ACT.days, q: ACT.q, tab: ACT.tab }).then(function (d) {
+        var tabs = uiTabs([['signins', 'Sign-ins'], ['changes', 'Changes'], ['cards', 'Emergency cards'], ['people', 'Last sign-in']], d.kind, 'What to show', 'actKind');
+        var body = d.kind === 'people' ? actPeople(d) : actFilters(d) + actTable(d) +
+          (d.capped && d.oldest ? '<p class="note">This page reads the newest 5,000 entries (back to ' + esc(actWhen(d.oldest)) + '). Older ones are in the sheet.</p>' : '');
+        return uiHead('Activity log', 'Who signed in, what changed and who changed it, and who opened emergency cards. Every save in the app is recorded; edits made straight in the sheet are not.') +
+          tabs + '<section class="card">' + body + '</section>';
+      });
+    }
+  };
+</script>
