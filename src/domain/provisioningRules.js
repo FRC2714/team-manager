@@ -174,4 +174,14 @@ function teamEmailFor(person, domain, taken) {
   return email;
 }
 
-if (typeof module !== 'undefined') module.exports = { PROV_DISCORD_MANAGED, desiredAccess, planReconcile, teamEmailFor };
+// Discord role to give someone when "Connect Discord" adds them to the server. Mentors get theirs from the
+// nightly reconcile, which checks screening first. hasActiveStudent: the person's household has an active student.
+function provJoinRoles(p, hasActiveStudent) {
+  if (!p) return [];
+  if (p.type === 'student' && p.status === 'active') return ['Student'];
+  if (p.type === 'student' || p.type === 'alumni') return ['Alumni'];
+  if (p.type === 'parent' && hasActiveStudent) return ['Parent'];
+  return [];
+}
+
+if (typeof module !== 'undefined') module.exports = { provJoinRoles, PROV_DISCORD_MANAGED, desiredAccess, planReconcile, teamEmailFor };

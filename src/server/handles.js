@@ -14,7 +14,7 @@ function api_discordConnectUrl(sessionId, personId) {
     CacheService.getScriptCache().put('dstate_' + state, JSON.stringify({ person_id: p.person_id, by: access.email }), 900);
     return 'https://discord.com/oauth2/authorize?' + [
       ['client_id', cfg_get('discord_app_id')], ['response_type', 'code'], ['redirect_uri', WEBAPP_URL],
-      ['scope', 'identify'], ['state', state], ['prompt', 'none']
+      ['scope', 'identify guilds.join'], ['state', state], ['prompt', 'none']
     ].map(function (kv) { return kv[0] + '=' + encodeURIComponent(kv[1]); }).join('&');
   });
 }
@@ -40,19 +40,54 @@ function hdl_discordCallback_(params) {
     if (tok.getResponseCode() !== 200) throw new Error('token exchange failed (' + tok.getResponseCode() + ')');
     var access = JSON.parse(tok.getContentText()).access_token;
     var me = JSON.parse(UrlFetchApp.fetch(discord_base_() + '/users/@me', { headers: { Authorization: 'Bearer ' + access } }).getContentText());
-    var name = '';
+    var name = '', person = null;
     db_withLock(function () {
       var other = db_where('People', function (x) { return String(x.discord_user_id) === me.id && x.person_id !== st.person_id; })[0];
       if (other) throw new Error('USER: That Discord account is already linked to someone else on the roster. Ask a manager.');
       var p = db_get('People', st.person_id);
+      person = p;
       name = mem_name_(p).trim();
       hdl_linkDiscord_(p, me.id, me.username, st.by);
     });
-    return page('Discord connected', 'Discord account <b>' + String(me.username).replace(/[<>&"]/g, '') + '</b> is now linked to ' + name.replace(/[<>&"]/g, '') + '. Reactions on check-in posts will count.');
+    var joined = hdl_joinServer_(person, me.id, access);
+    var esc = function (s) { return String(s).replace(/[<>&"]/g, ''); };
+    return page('Discord connected', 'Discord account <b>' + esc(me.username) + '</b> is now linked to ' + esc(name) + '. ' +
+      (joined === 'added' ? 'We added you to the BBQ Robotics server. Open Discord to find it.'
+        : joined === 'member' ? 'You are already on the team server.'
+        : 'We could not add you to the team server automatically. Ask a manager for an invite.') +
+      (person && person.type !== 'parent' ? ' Reactions on check-in posts will count.' : ''));
   } catch (e) {
     var msg = String(e.message);
     if (msg.indexOf('USER: ') !== 0) console.error('Discord link failed: ' + msg);
     return page('Not linked', msg.indexOf('USER: ') === 0 ? msg.slice(6) : 'Something went wrong linking Discord. Try again, or tell a manager.');
+  }
+}
+
+// Adds a linked person to the team server with the user's OAuth token (guilds.join), with their role.
+// The bot needs the Create Invite permission for this. Returns 'added', 'member' or 'failed'. Never throws.
+function hdl_joinServer_(person, userId, userToken) {
+  try {
+    if (!cfg_secretOptional('DISCORD_BOT_TOKEN') || !cfg_get('discord_guild_id')) return 'failed';
+    var hasActive = person && person.household_id && db_where('People', function (x) {
+      return x.household_id === person.household_id && x.type === 'student' && x.status === 'active';
+    }).length > 0;
+    var ids = prov_roleIds_().byName;
+    var roles = provJoinRoles(person, hasActive).map(function (n) { return ids[n]; }).filter(Boolean);
+    var res = discord_request('PUT', '/guilds/' + cfg_get('discord_guild_id') + '/members/' + userId, { access_token: userToken, roles: roles });
+    if (!res) return 'member'; // 204: already in the server
+    var ch = cfg_get('discord_channel_welcome', ''), ann = cfg_get('discord_channel_announcements', '');
+    if (ch) {
+      try {
+        discord_request('POST', '/channels/' + ch + '/messages', {
+          content: 'Welcome to FRC Team 2714 BBQ Robotics, <@' + userId + '>! 👋 Say hi' + (ann ? ' and watch <#' + ann + '> for meetings.' : '.'),
+          allowed_mentions: { users: [String(userId)] }
+        });
+      } catch (e2) { console.error('Discord welcome post failed: ' + e2.message); }
+    }
+    return 'added';
+  } catch (e) {
+    console.error('Discord join failed: ' + e.message);
+    return 'failed';
   }
 }
 

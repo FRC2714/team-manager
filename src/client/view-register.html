@@ -20,7 +20,7 @@
           s.emergency_unchanged = !!s.has_emergency_on_file; s.insurance_unchanged = !!s.has_insurance_on_file;
         });
         form.media_release = null; form.handbook_ack = false; form.code_of_conduct_ack = false;
-        form.medical_authorization = false; form.travel_consent = false; form.signature = ''; form.scholarship_request = false;
+        form.medical_authorization = false; form.travel_consent = false; form.signature = ''; form.scholarship_request = false; form.first_registered = false;
         REG = { cfg: cfg, form: form, householdId: form.household.household_id || '', errors: [] };
         return regHtml();
       });
@@ -55,7 +55,7 @@
     var f = REG.form, cfg = REG.cfg;
     var h = [];
     var head = uiHead('Family registration', cfg.season + ' season. One form for your whole family.' + (cfg.registrationDue ? ' Please finish by ' + niceDate(cfg.registrationDue) + '.' : ''));
-    var nav = [['family', 'Family'], ['guardians', 'Parents and guardians']].concat(f.students.map(function (s, i) { return ['student-' + i, s.first || 'Student ' + (i + 1)]; }), [['agreements', 'Agreements'], ['dues', 'Dues'], ['sign', 'Sign and submit']]);
+    var nav = [['family', 'Family'], ['guardians', 'Parents and guardians']].concat(f.students.map(function (s, i) { return ['student-' + i, s.first || 'Student ' + (i + 1)]; }), [['first', 'FIRST'], ['agreements', 'Agreements'], ['dues', 'Dues'], ['sign', 'Sign and submit']]);
     if (REG.errors.length) {
       h.push('<div class="note bad" id="reg-errors"><strong>Please fix these:</strong><ul>' + REG.errors.map(function (e) { return '<li>' + esc(e.message) + '</li>'; }).join('') + '</ul></div>');
     }
@@ -71,7 +71,8 @@
       var p = 'guardians.' + i + '.';
       h.push('<fieldset><legend>Guardian ' + (i + 1) + (i === 0 ? ' (primary)' : '') + '</legend><div class="grid">' +
         regInput(p + 'first', 'First name') + regInput(p + 'last', 'Last name') +
-        regInput(p + 'personal_email', 'Google account email', { type: 'email' }) + regInput(p + 'phone', 'Phone', { type: 'tel' }) + '</div>' +
+        regInput(p + 'personal_email', 'Google account email', { type: 'email' }) + regInput(p + 'phone', 'Phone', { type: 'tel' }) +
+        regInput(p + 'discord', 'Discord username', { optional: true }) + '</div>' +
         regCheck(p + 'can_drive', 'Can drive students (license and insurance)') +
         '<label class="check"><input type="radio" name="paycontact" data-path="payment_contact_index" data-num value="' + i + '"' + (Number(f.payment_contact_index) === i ? ' checked' : '') + '> Handles dues</label>' +
         (i === 1 ? ' <button type="button" class="link" data-action="remove-guardian">Remove</button>' : '') + '</fieldset>');
@@ -90,7 +91,7 @@
         (cfg.subteams.length ? regSelect(p + 'subteam', 'Subteam', cfg.subteams) : regInput(p + 'subteam', 'Subteam')) +
         regSelect(p + 'shirt_size', 'Shirt size', cfg.shirtSizes) + regUpload(p + 'photo_url', 'photo', 'Photo (optional)') + '</div>');
 
-      h.push('<h3>Accounts</h3><p class="muted">We use these to add your student to the team’s Discord, GitHub and Onshape.</p><div class="grid">' +
+      h.push('<h3>Accounts</h3><p class="muted">We use these to add your student to the team’s Discord, GitHub and Onshape. After you submit, use Connect Discord on your checklist to join the team server.</p><div class="grid">' +
         regInput(p + 'handles.discord', 'Discord username', { optional: true }) + regInput(p + 'handles.github', 'GitHub username', { optional: true }) +
         regInput(p + 'handles.onshape_email', 'Onshape email', { optional: true, type: 'email' }) + '</div>');
 
@@ -122,6 +123,10 @@
 
     // Agreements
     var link = function (url, text) { return url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(text) + '</a>' : esc(text); };
+    h.push('<section class="card" id="reg-first"><h2>FIRST dashboard</h2><p>Each student also registers with FIRST and joins Team 2714 there. FIRST collects its own consent and release forms.</p>' +
+      (cfg.firstJoinUrl ? '<p><a class="btn" href="' + esc(cfg.firstJoinUrl) + '" target="_blank" rel="noopener">Join Team 2714 on the FIRST dashboard</a></p>' : '') +
+      regCheck('first_registered', 'Each student is registered on the FIRST dashboard and has joined Team 2714.') +
+      '<p class="muted">Not done yet? You can still submit. It stays on your checklist until a manager sees it on the FIRST dashboard.</p></section>');
     h.push('<section class="card" id="reg-agreements"><h2>Agreements</h2>' +
       '<p><strong>Media release.</strong> May the team use photos and video that include your student(s) on our website and social media?</p>' +
       '<div class="pick"><label class="check"><input type="radio" name="media" data-path="media_release" data-bool value="true"' + (f.media_release === true ? ' checked' : '') + '> Yes</label>' +
@@ -133,7 +138,7 @@
       regCheck('travel_consent', 'My student(s) may travel with the team to competitions and events.') + '</div></section>');
 
     // Dues
-    h.push('<section class="card" id="reg-dues"><h2>Dues</h2><p>Dues are $' + esc(cfg.duesAmount) + ' per student this season, paid by Zelle to the team bank account.</p>' + regCheck('scholarship_request', 'We would like to ask about a scholarship. A manager will contact you privately.') + '</section>');
+    h.push('<section class="card" id="reg-dues"><h2>Dues</h2><p>Dues are $' + esc(cfg.duesAmount) + ' per student this season, paid by Zelle to ' + (cfg.zelleTag ? '<strong>' + esc(cfg.zelleTag) + '</strong>' : 'the team bank account') + '. Put your student’s name in the memo.</p>' + regCheck('scholarship_request', 'We would like to ask about a scholarship. A manager will contact you privately.') + '</section>');
 
     // Sign and submit
     h.push('<section class="card" id="reg-sign"><h2>Sign and submit</h2><div class="grid">' + regInput('signature', 'Type your full name to sign') + '</div>' +
@@ -172,7 +177,7 @@
       var a = ev.target.dataset && ev.target.dataset.action;
       if (!a) return;
       var f = REG.form, i = Number(ev.target.dataset.index);
-      if (a === 'add-guardian') f.guardians.push({ first: '', last: '', personal_email: '', phone: '', can_drive: false });
+      if (a === 'add-guardian') f.guardians.push({ first: '', last: '', personal_email: '', phone: '', can_drive: false, discord: '' });
       else if (a === 'remove-guardian') { f.guardians.splice(1, 1); f.payment_contact_index = 0; }
       else if (a === 'add-student') { var s = regBlankStudent(); s.last = f.students[0].last || ''; f.students.push(s); }
       else if (a === 'remove-student') f.students.splice(i, 1);
@@ -210,7 +215,7 @@
         window.scrollTo(0, 0);
         return;
       }
-      $('view').innerHTML = uiEmpty('check', 'Thank you! Your registration is saved', 'We emailed a confirmation with anything still left to do. New team accounts are set up by a manager within a few days.') + '<p class="center"><a class="btn primary" href="#profile">See your checklist</a></p>';
+      $('view').innerHTML = uiEmpty('check', 'Thank you! Your registration is saved', 'We emailed a confirmation with anything still left to do. Next, open your checklist and use Connect Discord to join the team server. New team accounts are set up by a manager within a few days.') + '<p class="center"><a class="btn primary" href="#profile">See your checklist</a></p>';
       window.scrollTo(0, 0);
       return api('api_me').then(function (me) { state.me = me; });
     }).catch(function (e) {

@@ -7,8 +7,8 @@
     if (!d.canLinkDiscord) return '';
     var id = esc(d.person.person_id);
     return (d.discordLinked ? '<p class="note ok">Discord is linked. Check-in reactions count for attendance.</p>'
-      : '<div class="note warn"><p>Link Discord so your reactions on check-in posts count.</p><p style="margin-top:8px"><button type="button" class="primary" onclick="profConnectDiscord(\'' + id + '\')">Connect Discord</button></p></div>') +
-      '<button type="button" onclick="profEditHandles(\'' + id + '\')">Edit GitHub and Onshape</button>';
+      : '<div class="note warn"><p>Connect Discord to join the team server' + (d.person.type === 'parent' ? '' : ' and have your reactions on check-in posts count') + '.</p><p style="margin-top:8px"><button type="button" class="primary" onclick="profConnectDiscord(\'' + id + '\')">Connect Discord</button></p></div>') +
+      (d.person.type === 'parent' ? '' : '<button type="button" onclick="profEditHandles(\'' + id + '\')">Edit GitHub and Onshape</button>');
   }
   function profConnectDiscord(personId) {
     api('api_discordConnectUrl', personId).then(function (url) { window.open(url, '_top'); }).catch(toastError);

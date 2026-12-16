@@ -73,7 +73,7 @@ test('plan for an invited family: inserts people, links household, queues access
   // guardian rows come before the household link that refers to them
   assert.ok(ops.indexOf(g) < ops.indexOf(link));
 
-  assert.deepStrictEqual(byTab('Accounts').map((o) => [o.row.service, o.row.status]).sort(), [['discord', 'requested'], ['github', 'requested'], ['onshape', 'mentor_task'], ['workspace', 'requested']]);
+  assert.deepStrictEqual(byTab('Accounts').map((o) => [o.row.service, o.row.status]).sort(), [['discord', 'requested'], ['first_dashboard', 'invited'], ['github', 'requested'], ['onshape', 'mentor_task'], ['workspace', 'requested']]);
   assert.deepStrictEqual(byTab('Forms').map((o) => o.row.form_type).sort(), ['code_of_conduct', 'handbook_ack', 'media_release', 'team_registration']);
   assert.strictEqual(byTab('Forms').find((o) => o.row.form_type === 'media_release').row.status, 'granted');
   const dues = byTab('Dues')[0].row;
@@ -165,4 +165,27 @@ test('prefill sends presence flags, never restricted values', () => {
   assert.strictEqual(pre.students[0].has_insurance_on_file, false);
   assert.strictEqual(pre.students[0].handles.github, 'samlee');
   assert.ok(!('emergency' in pre.students[0]) && !('insurance' in pre.students[0]));
+});
+
+test('guardian Discord usernames and the FIRST dashboard check', () => {
+  const pl = payload({ first_registered: true });
+  pl.guardians[0].discord = '@Parent.One';
+  assert.deepStrictEqual(D.regValidate(pl, CTX).length, 0);
+  const acc = D.regPlan(pl, invited, CTX).ops.filter((o) => o.tab === 'Accounts' && o.op === 'insert').map((o) => [o.row.person_id, o.row.service, o.row.handle, o.row.status]);
+  assert.ok(acc.some((a) => a.join() === '$G0,discord,parent.one,requested'));
+  assert.ok(acc.some((a) => a.join() === '$S0,first_dashboard,family confirmed,active'));
+  const bad = payload(); bad.guardians[0].discord = 'no spaces allowed';
+  assert.ok(D.regValidate(bad, CTX).some((e) => e.field === 'guardians.0.discord'));
+  // a later registration that confirms FIRST updates the invited row; an unchecked one leaves it
+  const existing = Object.assign({}, invited, { accounts: [{ account_id: 'A-1', person_id: '$S0', service: 'first_dashboard', status: 'invited' }] });
+  const up = D.regPlan(pl, existing, CTX).ops.filter((o) => o.tab === 'Accounts' && o.op === 'update');
+  assert.deepStrictEqual(plain(up.map((o) => o.patch)), [{ status: 'active', handle: 'family confirmed' }]);
+});
+
+test('Discord role given when Connect Discord adds someone to the server', () => {
+  assert.deepStrictEqual(plain(D.provJoinRoles({ type: 'student', status: 'active' }, true)), ['Student']);
+  assert.deepStrictEqual(plain(D.provJoinRoles({ type: 'student', status: 'alumni' }, false)), ['Alumni']);
+  assert.deepStrictEqual(plain(D.provJoinRoles({ type: 'parent', status: 'active' }, true)), ['Parent']);
+  assert.deepStrictEqual(plain(D.provJoinRoles({ type: 'parent', status: 'active' }, false)), []);
+  assert.deepStrictEqual(plain(D.provJoinRoles({ type: 'mentor', status: 'active' }, false)), []);
 });

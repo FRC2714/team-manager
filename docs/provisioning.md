@@ -12,7 +12,7 @@ Every night at about 2:00 the `accountReconcile` job works out who should have w
 | mentors@ | People with the mentor or manager role and current screening |
 | alumni@ | Students who graduated or left |
 | alumniparents@ | Guardians of alumni with no active student |
-| Subteam groups | `_config` `group_subteams`, JSON like `{"Business":"business@team2714.com"}`. Add Awards here once there is an Awards subteam. |
+| Subteam groups | `_config` `group_subteams`, JSON like `{"Design":"design@team2714.com"}`. Empty (`{}`) since 2026-12-15: there is no Business subteam, so business@ and awards@ are managed by hand. |
 | Discord roles | Student, Mentor (screening current), Parent (guardian of an active student), Alumni. Only for people with a linked Discord account. Lead and manager are never touched. |
 | GitHub org | Active students and mentors with a GitHub username. Needs `GITHUB_TOKEN`; skipped while it is missing. |
 | GitHub teams | `_config` `github_teams`, JSON from role or subteam to team slug. Default `{"student":"students","mentor":"mentors","alumni":"alumni"}`; add subteams like `"Programming":"programming"`. Active students go on the student team and their subteam's team, mentors on the mentor team. Students who leave stay in the org and move to the alumni team (their other teams are removed); with no alumni team they are removed from the org. Team adds wait until the person has accepted the org invite. People in a team who are not on the roster are left alone. |
