@@ -9,7 +9,9 @@ function fab_isMentor_(access) { return (hasRole(access, 'mentor') && !access.me
 
 function fab_iso_(v) { return v ? (v instanceof Date ? v : new Date(v)).toISOString() : ''; }
 function fab_jobs_() { return db_all('FabJobs').map(function (j) { return Object.assign({}, j, { _released: fab_iso_(j.created_at) }); }); }
-function fab_trained_(personId) { var p = personId && db_get('People', personId); return p ? parseList(p.trained_machines) : []; }
+// Machine ids in People.trained_machines, upper-cased: older saves went through the lower-casing list helper.
+function fab_ids_(s) { return fabList_(s).map(function (x) { return x.toUpperCase(); }); }
+function fab_trained_(personId) { var p = personId && db_get('People', personId); return p ? fab_ids_(p.trained_machines) : []; }
 
 // Miscellaneous is built in and cannot be removed.
 function fab_ensureMisc_() {
@@ -38,18 +40,20 @@ function api_fab(sessionId) {
     var machines = db_all('Machines');
     var trainedBy = {};
     db_all('People').forEach(function (p) {
-      parseList(p.trained_machines).forEach(function (m) { (trainedBy[m] = trainedBy[m] || []).push({ person_id: p.person_id, name: names[p.person_id] }); });
+      fab_ids_(p.trained_machines).forEach(function (m) { (trainedBy[m] = trainedBy[m] || []).push({ person_id: p.person_id, name: names[p.person_id] }); });
     });
     var processes = {};
-    machines.forEach(function (m) { parseList(m.processes).forEach(function (p) { processes[p] = true; }); });
+    machines.forEach(function (m) { fabList_(m.processes).forEach(function (p) { processes[p] = true; }); });
     return {
       me: access.person_id, isLead: fab_isLead_(access), isMentor: fab_isMentor_(access),
       trained: fab_trained_(access.person_id),
       projects: db_all('Projects').filter(function (p) { return !p.archived || p.archived === 'FALSE'; }).map(function (p) { return { project_id: p.project_id, name: p.name }; }),
       processes: Object.keys(processes).sort(),
-      laserMaterials: configList(cfg_get('laser_approved_materials', ''), []),
+      materials: Object.keys(processes).reduce(function (o, p) { o[p] = processMaterials(machines, p); return o; }, {}),
+      kinds: Object.keys(FAB_KINDS).map(function (k) { return [k, FAB_KINDS[k].label]; }), presets: FAB_PRESETS, printUses: FAB_PRINT_USES,
       machines: machines.map(function (m) {
         return { machine_id: m.machine_id, name: m.name, processes: m.processes, location: m.location, status: m.status || 'up', maintenance_note: m.maintenance_note,
+          kind: m.kind || '', materials: machineMaterials(m), materials_text: formatMaterialLines(machineMaterials(m)), max_size: m.max_size || '', notes: m.notes || '',
           howto_link: m.howto_link, queue: machineQueue(jobs, m).map(function (j) { return j.job_id; }),
           operators: (trainedBy[m.machine_id] || []).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); }) };
       }),
@@ -59,7 +63,9 @@ function api_fab(sessionId) {
           due: j.due ? ymdOf(new Date(j.due), TEAM_TZ) : '', priority: j.priority, designer_notes: j.designer_notes, file_folder: j.file_folder, onshape_url: j.onshape_url,
           part_number: j.part_number, status: j.status, queue_position: j.queue_position, assignee_id: j.assignee_id, assignee: names[j.assignee_id] || '',
           requester: names[j.requester_id] || '', mine: j.requester_id === access.person_id, bin_location: j.bin_location, send_back_reason: j.send_back_reason,
-          released: j._released.slice(0, 10), warnings: checks.filter(function (c) { return !c.ok; }).map(function (c) { return c.msg; }) };
+          released: j._released.slice(0, 10), warnings: checks.filter(function (c) { return !c.ok; }).map(function (c) { return c.msg; }),
+          batch_id: j.batch_id || '', batch_name: j.batch_name || '', print_use: j.print_use || '', thickness: j.thickness || '', qty_done: Number(j.qty_done) || 0,
+          needs_signoff: fabNeedsSignoff(j), signed_off_by: j.signoff_by ? names[j.signoff_by] || '' : '' };
       }),
       people: fab_isLead_(access) ? Object.keys(names).map(function (id) { return { person_id: id, name: names[id] }; }).filter(function (p) { return p.name; }).sort(function (a, b) { return a.name.localeCompare(b.name); }) : [],
       metrics: fab_isMentor_(access) ? fabMetrics(fab_jobs_(), db_all('StatusHistory')) : null
@@ -67,43 +73,71 @@ function api_fab(sessionId) {
   });
 }
 
-// Release a part to the board. Returns {checks} when a check blocks, else {job_id, checks}.
-function api_fabRelease(sessionId, input) {
+// Release parts to the board, one or many. shared: settings for every row (project_id, process, machine_id, material,
+// other_material, print_use, thickness, color, due, priority, designer_notes, batch_name). rows: [{name, qty, part_number,
+// link, and any shared field to override}]. All or nothing: returns {errors: {row: {field: msg}}, checks: {row: [...]}}
+// when anything blocks, else {job_ids, batch_id, warnings: {row: [msg]}}. Two or more rows become one batch.
+function api_fabReleaseMany(sessionId, shared, rows) {
   return api_wrap_(function () {
     var access = auth_require(sessionId, FAB_ROLES_);
     if (!access.person_id) throw new Error('USER: Your account is not linked to a person on the roster.');
-    input = input || {};
-    var s = function (k, max) { return String(input[k] == null ? '' : input[k]).trim().slice(0, max || 500); };
-    var clean = { name: s('name', 120), project_id: s('project_id', 20), process: s('process', 60), machine_id: s('machine_id', 20), qty: Number(input.qty) || 0,
-      material: s('material', 80), color: s('color', 40), due: s('due', 10), priority: s('priority', 20), designer_notes: s('designer_notes', 1000),
-      file_folder: s('file_folder', 500), onshape_url: s('onshape_url', 500), part_number: s('part_number', 80) };
-    var errors = {};
-    if (!clean.name) errors.name = 'Name the part.';
-    if (!db_get('Projects', clean.project_id)) errors.project_id = 'Pick a project.';
-    if (!clean.process) errors.process = 'Pick a process.';
-    if (!(clean.qty >= 1) || Math.floor(clean.qty) !== clean.qty) errors.qty = 'Quantity must be a whole number above 0.';
-    if (clean.due && !/^\d{4}-\d{2}-\d{2}$/.test(clean.due)) errors.due = 'Use a date.';
-    if (clean.file_folder && !/^https:\/\/\S+$/.test(clean.file_folder)) errors.file_folder = 'Paste a full link starting with https://';
-    if (clean.machine_id) {
-      var m = db_get('Machines', clean.machine_id);
-      if (!m) errors.machine_id = 'Unknown machine.';
-      else if (parseList(m.processes).map(function (x) { return x.toLowerCase(); }).indexOf(clean.process.toLowerCase()) < 0) errors.machine_id = m.name + ' does not do ' + clean.process + '.';
-    }
-    var laser = laserMaterialProblem(clean.process, clean.material, configList(cfg_get('laser_approved_materials', ''), []));
-    if (laser) errors.material = laser;
+    shared = shared || {};
+    rows = (rows || []).filter(function (r) { return r && (String(r.name || '').trim() || String(r.link || '').trim()); });
+    if (!rows.length) throw new Error('USER: Add at least one part.');
+    if (rows.length > 100) throw new Error('USER: Release at most 100 parts at a time.');
+    var misc = fab_ensureMisc_(), machines = db_all('Machines');
+    var errors = {}, checks = {}, warnings = {}, clean = [];
+    var str = function (v, max) { return String(v == null ? '' : v).trim().slice(0, max || 500); };
+    rows.forEach(function (r, i) {
+      var pick = function (k, max) { var v = str(r[k], max); return v || str(shared[k], max); };
+      var link = str(r.link || r.onshape_url || r.file_folder, 500);
+      var onshape = /onshape\.com/i.test(link) ? link : str(r.onshape_url, 500);
+      var files = onshape === link ? str(r.file_folder, 500) || str(shared.file_folder, 500) : link || str(shared.file_folder, 500);
+      var c = { name: str(r.name, 120), project_id: pick('project_id', 20) || misc.project_id, process: pick('process', 60), machine_id: pick('machine_id', 20),
+        qty: Number(r.qty || 1), material: pick('material', 80), other_material: pick('other_material', 60), print_use: pick('print_use', 20), thickness: pick('thickness', 20),
+        color: pick('color', 40), due: pick('due', 10), priority: pick('priority', 20) || 'normal', designer_notes: pick('designer_notes', 1000),
+        file_folder: files, onshape_url: onshape, part_number: str(r.part_number, 80) };
+      var e = {};
+      if (!c.name) e.name = 'Name the part.';
+      if (!db_get('Projects', c.project_id)) e.project_id = 'Pick a project.';
+      if (!c.process) e.process = 'Pick 3D print or a cutting process.';
+      if (!(c.qty >= 1) || Math.floor(c.qty) !== c.qty || c.qty > 9999) e.qty = 'Quantity must be a whole number above 0.';
+      if (c.due && !/^\d{4}-\d{2}-\d{2}$/.test(c.due)) e.due = 'Use a date.';
+      if (c.file_folder && !/^https:\/\/\S+$/.test(c.file_folder)) e.file_folder = 'Paste a full link starting with https://';
+      if (FAB_PRIORITIES.map(function (p) { return p[0]; }).indexOf(c.priority) < 0) c.priority = 'normal';
+      var plan = fabPartPlan(c, machines);
+      Object.keys(plan.errors).forEach(function (k) { if (!e[k]) e[k] = plan.errors[k]; });
+      c.material = plan.material; c.print_use = plan.print_use; c.thickness = plan.thickness; c.needs_signoff = plan.needs_signoff;
+      delete c.other_material;
+      if (Object.keys(e).length) errors[i] = e;
+      clean.push(c);
+    });
     if (Object.keys(errors).length) return { errors: errors };
     var result;
     db_withLock(function () {
-      var rc = releaseChecks(clean, db_all('FabJobs'));
-      if (rc.blocked) { result = { checks: rc.checks }; return; }
-      var link = parseOnshapeUrl(clean.onshape_url);
-      var row = db_insert('FabJobs', Object.assign({}, clean, {
-        requester_id: access.person_id, status: 'backlog', queue_position: '', assignee_id: '',
-        onshape_document_id: link.documentId, onshape_version_id: link.wvmId, onshape_element_id: link.elementId,
-        release_checks: JSON.stringify(rc.checks)
-      }), access.email);
-      fab_history_(row, '', 'backlog', access.person_id, '');
-      result = { job_id: row.job_id, checks: rc.checks };
+      var existing = db_all('FabJobs'), blocked = false;
+      clean.forEach(function (c, i) {
+        var rc = releaseChecks(c, existing.concat(clean.slice(0, i).map(function (x) { return { job_id: 'row ' + (clean.indexOf(x) + 1), part_number: x.part_number, status: 'backlog' }; })));
+        checks[i] = rc.checks;
+        if (rc.blocked) blocked = true;
+        var w = rc.checks.filter(function (k) { return !k.ok && k.level === 'warn'; }).map(function (k) { return k.msg; });
+        if (w.length) warnings[i] = w;
+      });
+      if (blocked) { result = { checks: checks }; return; }
+      var batchName = str(shared.batch_name, 80), ids = [], batchId = '';
+      clean.forEach(function (c, i) {
+        var link = parseOnshapeUrl(c.onshape_url) || {};
+        var row = db_insert('FabJobs', Object.assign({}, c, {
+          requester_id: access.person_id, status: 'backlog', queue_position: '', assignee_id: '', qty_done: 0, signoff_by: '',
+          batch_id: batchId, batch_name: clean.length > 1 ? batchName || (c.name + ' and ' + (clean.length - 1) + ' more') : '',
+          onshape_document_id: link.documentId || '', onshape_version_id: link.wvmId || '', onshape_element_id: link.elementId || '',
+          release_checks: JSON.stringify(checks[i])
+        }), access.email);
+        if (clean.length > 1 && !batchId) { batchId = row.job_id; db_update('FabJobs', row.job_id, { batch_id: batchId }, access.email); }
+        fab_history_(row, '', 'backlog', access.person_id, '');
+        ids.push(row.job_id);
+      });
+      result = { job_ids: ids, batch_id: batchId, warnings: warnings };
     });
     return result;
   });
@@ -129,10 +163,56 @@ function api_fabMove(sessionId, jobId, action, fields) {
       });
       if (plan.error) throw new Error('USER: ' + plan.error);
       db_update('FabJobs', jobId, plan.patch, access.email);
-      fab_history_(job, job.status, plan.patch.status, access.person_id, plan.reason || '');
+      if (plan.patch.status !== job.status) fab_history_(job, job.status, plan.patch.status, access.person_id, plan.reason || '');
       out.status = plan.patch.status;
     });
     return out;
+  });
+}
+
+// The same move on many jobs (a batch, or ticked cards). Each job is checked on its own; the ones that pass are saved.
+// Returns {done: n, errors: [{job_id, name, msg}]}.
+function api_fabMoveMany(sessionId, jobIds, action, fields) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, FAB_ROLES_);
+    if (access.mentorViewOnly && !isManager(access) && !hasRole(access, 'student')) throw new Error('USER: Your access is view-only until your screening is renewed.');
+    if (['claim', 'unclaim', 'finish', 'accept', 'send_back'].indexOf(action) < 0) throw new Error('USER: Unknown action.');
+    jobIds = (jobIds || []).slice(0, 200);
+    fields = fields || {};
+    var out = { done: 0, errors: [] }, trained = fab_trained_(access.person_id);
+    db_withLock(function () {
+      jobIds.forEach(function (id) {
+        var job = db_get('FabJobs', id);
+        if (!job) return out.errors.push({ job_id: id, name: '', msg: 'No longer exists.' });
+        var machineId = fields.machine_id || job.machine_id;
+        var plan = planFabMove(action, job, { actorId: access.person_id, roles: access.roles, trained: trained,
+          machine: machineId ? db_get('Machines', machineId) : null, assigneeId: '', assigneeTrained: [], fields: fields });
+        if (plan.error) return out.errors.push({ job_id: id, name: job.name, msg: plan.error });
+        db_update('FabJobs', id, plan.patch, access.email);
+        fab_history_(job, job.status, plan.patch.status, access.person_id, plan.reason || '');
+        out.done++;
+      });
+    });
+    return out;
+  });
+}
+
+// Pasted rows for the New parts page (rules in fabParseRows).
+function api_fabParse(sessionId, text) {
+  return api_wrap_(function () { auth_require(sessionId, FAB_ROLES_); return { rows: fabParseRows(String(text || '').slice(0, 50000)).slice(0, 100) }; });
+}
+
+// A mentor signs off on a job in a sign-off material (router aluminum) so it can be claimed.
+function api_fabSignoff(sessionId, jobId) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, FAB_MENTOR_ROLES_);
+    if (!fab_isMentor_(access)) throw new Error('USER: Your access is view-only until your screening is renewed.');
+    db_withLock(function () {
+      var job = db_get('FabJobs', jobId);
+      if (!job || !fabNeedsSignoff(job)) throw new Error('USER: That job does not need a sign-off.');
+      db_update('FabJobs', jobId, { signoff_by: access.person_id }, access.email);
+    });
+    return {};
   });
 }
 
@@ -161,13 +241,14 @@ function api_fabMachineSave(sessionId, m) {
     var access = auth_require(sessionId, FAB_MENTOR_ROLES_);
     if (!fab_isMentor_(access)) throw new Error('USER: Your access is view-only until your screening is renewed.');
     m = m || {};
-    var clean = { name: String(m.name || '').trim().slice(0, 80), processes: String(m.processes || '').trim().slice(0, 200), location: String(m.location || '').trim().slice(0, 80),
-      howto_link: String(m.howto_link || '').trim().slice(0, 500), owner_id: String(m.owner_id || '').trim() };
-    if (!clean.name || !clean.processes) throw new Error('USER: A machine needs a name and at least one process.');
+    var plan = planMachine(m);
+    if (plan.errors) throw new Error('USER: ' + plan.errors[Object.keys(plan.errors)[0]]);
+    var clean = Object.assign(plan.row, { location: String(m.location || '').trim().slice(0, 80), howto_link: String(m.howto_link || '').trim().slice(0, 500) });
     if (clean.howto_link && !/^https:\/\/\S+$/.test(clean.howto_link)) throw new Error('USER: The how-to link must start with https://');
+    var count = m.machine_id ? 1 : Math.min(20, Math.max(1, Math.floor(Number(m.count) || 1)));
     db_withLock(function () {
-      if (m.machine_id) db_update('Machines', m.machine_id, clean, access.email);
-      else db_insert('Machines', Object.assign({ status: 'up' }, clean), access.email);
+      if (m.machine_id) return db_update('Machines', m.machine_id, clean, access.email);
+      for (var i = 1; i <= count; i++) db_insert('Machines', Object.assign({ status: 'up' }, clean, { name: count > 1 ? clean.name + ' ' + i : clean.name }), access.email);
     });
     return {};
   });
@@ -198,7 +279,7 @@ function api_fabTrain(sessionId, machineId, personId, trained) {
     db_withLock(function () {
       var p = db_get('People', personId);
       if (!p) throw new Error('USER: Unknown person.');
-      var list = parseList(p.trained_machines).filter(function (m) { return m !== machineId; });
+      var list = fab_ids_(p.trained_machines).filter(function (m) { return m !== machineId; });
       if (trained) list.push(machineId);
       db_update('People', personId, { trained_machines: list.join(', ') }, access.email);
     });

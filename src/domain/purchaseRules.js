@@ -15,28 +15,232 @@ function configList(value, fallback) {
   return list.length ? list : fallback.slice();
 }
 
-// Validates a new request. lists: {vendors, lines}. Returns {errors: {field: msg}, clean}.
-function validatePurchase(input, lists) {
+// ---------- New requests: one list, many lines ----------
+
+// Link host -> vendor. A host matches itself and its subdomains (www.revrobotics.com).
+var PURCHASE_VENDOR_HOSTS = {
+  'revrobotics.com': 'REV', 'andymark.com': 'AndyMark', 'wcproducts.com': 'WCP', 'mcmaster.com': 'McMaster-Carr',
+  'digikey.com': 'DigiKey', 'amazon.com': 'Amazon', 'a.co': 'Amazon', 'amzn.to': 'Amazon'
+};
+var PURCHASE_MAX_LINES = 50;
+
+function purNum_(v) { return Number(String(v == null ? '' : v).replace(/[$,\s]/g, '')); }
+
+// Full https link from what was typed: 'revrobotics.com/x' -> 'https://revrobotics.com/x'. '' when it is not a link.
+function purchaseLink(s) {
+  s = String(s || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\/\S+$/i.test(s)) return s;
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(s)) return 'https://' + s;
+  return '';
+}
+
+function purHost_(link) {
+  var m = /^https?:\/\/([^\/?#:]+)/i.exec(purchaseLink(link));
+  return m ? m[1].toLowerCase() : '';
+}
+
+// Vendor from a link's domain; 'Other' for unknown sites and '' when there is no link.
+function purchaseVendorFromLink(link) {
+  var host = purHost_(link);
+  if (!host) return '';
+  var hit = Object.keys(PURCHASE_VENDOR_HOSTS).filter(function (h) { return host === h || host.slice(-h.length - 1) === '.' + h; })[0];
+  return hit ? PURCHASE_VENDOR_HOSTS[hit] : 'Other';
+}
+
+// Part number when the link shows one: REV-21-1652, am-1234, WCP-0123. '' otherwise.
+function purchasePartFromLink(link) {
+  var m = /\b(rev-\d{2}-\d{4}(?:-[a-z0-9]+)?|am-\d{3,5}[a-z]?|wcp-\d{4})\b/i.exec(purchaseLink(link));
+  return m ? m[1].toUpperCase() : '';
+}
+
+// A readable name from a link when no item name was typed: the longest path part with words in it.
+var PUR_STOP_SEGMENTS_ = ['dp', 'gp', 'product', 'products', 'p', 'item', 'items', 'en-us', 'shop', 'catalog', 'd', 'ref'];
+function purchaseItemFromLink(link, vendor) {
+  var url = purchaseLink(link);
+  if (!url) return '';
+  var path = url.replace(/^https?:\/\/[^\/]+/i, '').split(/[?#]/)[0];
+  var parts = path.split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } })
+    .filter(function (x) { return x && /[a-z]{3,}/i.test(x) && PUR_STOP_SEGMENTS_.indexOf(x.toLowerCase()) < 0 && !/\.(html?|aspx?|php)$/i.test(x); });
+  var best = parts.sort(function (a, b) { return b.length - a.length; })[0];
+  if (!best) return (vendor && vendor !== 'Other' ? vendor : purHost_(url).replace(/^www\./, '')) + ' part';
+  // Part numbers keep their dashes; product names get spaces.
+  if (!/^[a-z]{1,4}-[\d-]+[a-z0-9-]*$/i.test(best)) best = best.replace(/[-_+]+/g, ' ').trim();
+  return best.slice(0, 200);
+}
+
+// Budget line a subteam usually spends from. A line named like the subteam wins; business and outreach
+// style subteams go to Outreach; everything else to Robot (or the first line when there is no Robot line).
+function purchaseLineForSubteam(subteam, lines) {
+  var s = String(subteam || '').trim().toLowerCase();
+  var named = lines.filter(function (l) { return l.toLowerCase() === s; })[0];
+  if (s && named) return named;
+  if (/business|outreach|media|marketing|award/.test(s) && lines.indexOf('Outreach') >= 0) return 'Outreach';
+  return lines.indexOf('Robot') >= 0 ? 'Robot' : (lines[0] || '');
+}
+
+// Header cell -> line field, for rows copied from a spreadsheet or BOM.
+function purPasteHeader_(cell) {
+  var c = String(cell || '').trim().toLowerCase();
+  if (!c) return '';
+  if (/link|url|website/.test(c)) return 'link';
+  if (/^(qty|quantity|count|#|needed|number needed|amount needed)$/.test(c) || /qty|quant/.test(c)) return 'qty';
+  if (/total/.test(c)) return 'ignore';
+  if (/price|cost|each|unit/.test(c)) return 'unit_price';
+  if (/need.?by|due|date/.test(c)) return 'need_by';
+  if (/vendor|supplier|store|source/.test(c)) return 'vendor';
+  if (/name|desc|item|product|title/.test(c)) return 'item';
+  if (/part|sku|p\/n|^pn$|mfr|catalog|model/.test(c)) return 'part_number';
+  return '';
+}
+
+function purBlankLine_() { return { item: '', link: '', vendor: '', part_number: '', qty: 1, unit_price: '', need_by: '' }; }
+
+// Fills vendor and part number from the link when they are blank.
+function purFinishLine_(l) {
+  l.link = purchaseLink(l.link) || String(l.link || '').trim();
+  if (!l.vendor) l.vendor = purchaseVendorFromLink(l.link);
+  if (!l.part_number) l.part_number = purchasePartFromLink(l.link);
+  return l;
+}
+
+// One spreadsheet row with no header: links, prices ($ or decimals) and whole numbers are easy to tell
+// apart; the first other text is the item and a later one without spaces is the part number.
+function purGuessCells_(cells) {
+  var l = purBlankLine_(), qtySet = false;
+  cells.forEach(function (c) {
+    c = String(c || '').trim();
+    if (!c) return;
+    if (!l.link && (/^https?:\/\//i.test(c) || (/\//.test(c) && purchaseLink(c)))) { l.link = c; return; }
+    if (/^\$\s*[\d,]+(\.\d+)?$/.test(c) || /^\d+\.\d+$/.test(c)) { if (l.unit_price === '') l.unit_price = money(purNum_(c)); return; }
+    if (/^\d+$/.test(c) && !qtySet) { l.qty = Number(c); qtySet = true; return; }
+    if (!l.item) { l.item = c; return; }
+    if (!l.part_number && !/\s/.test(c)) l.part_number = c;
+  });
+  return l;
+}
+
+// One typed line: a link with an optional quantity before or after it ('2 https://...', 'https://... x2'),
+// or an item name with an optional quantity ('4 NEO Vortex', 'NEO Vortex x4').
+function purParseLine_(text) {
+  var l = purBlankLine_();
+  var m = /(https?:\/\/\S+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/\S*)/i.exec(text);
+  var rest = text;
+  if (m) { l.link = m[1]; rest = text.slice(0, m.index) + ' ' + text.slice(m.index + m[1].length); }
+  rest = rest.replace(/\s+/g, ' ').trim().replace(/^[,;|:\-]+\s*|\s*[,;|:\-]+$/g, '').trim();
+  var q;
+  if ((q = /^(?:qty:?\s*)?x?\s*(\d+)\s*(?:x|pcs|ea)?$/i.exec(rest))) { l.qty = Number(q[1]); rest = ''; }
+  else if ((q = /^(\d+)\s*(?:x\b|pcs\b|ea\b)?\s*[,;|:\-]?\s+(.+)$/i.exec(rest))) { l.qty = Number(q[1]); rest = q[2]; }
+  else if ((q = /^(.+?)\s*[,;|:\-]?\s+(?:qty:?\s*)?x?\s*(\d+)\s*(?:x|pcs|ea)?$/i.exec(rest))) { l.qty = Number(q[2]); rest = q[1]; }
+  l.item = rest.trim();
+  return l;
+}
+
+// Pasted text -> lines. Links one per line (with optional quantity), or tab-separated rows copied from a
+// spreadsheet, with or without a header row. Returns [{item, link, vendor, part_number, qty, unit_price, need_by}].
+// vendors (optional): the vendor list, so every line's vendor is one of them.
+function parsePurchasePaste(text, vendors) {
+  var rows = String(text || '').split(/\r?\n/).filter(function (r) { return r.trim(); });
+  if (!rows.length) return [];
+  var out;
+  if (rows.some(function (r) { return r.indexOf('\t') >= 0; })) {
+    var cells = rows.map(function (r) { return r.split('\t').map(function (c) { return c.trim(); }); });
+    var keys = cells[0].map(purPasteHeader_);
+    var known = keys.filter(function (k) { return k && k !== 'ignore'; }).length;
+    var isHeader = known >= 2 && !cells[0].some(function (c) { return /^https?:\/\//i.test(c); });
+    if (isHeader) {
+      var used = {};
+      keys = keys.map(function (k) { if (!k || k === 'ignore' || used[k]) return ''; used[k] = 1; return k; });
+      out = cells.slice(1).map(function (r) {
+        var l = purBlankLine_();
+        keys.forEach(function (k, i) {
+          var c = r[i] == null ? '' : String(r[i]).trim();
+          if (!k || !c) return;
+          if (k === 'qty') l.qty = purNum_(c) > 0 ? purNum_(c) : 1;
+          else if (k === 'unit_price') l.unit_price = purNum_(c) >= 0 ? money(purNum_(c)) : '';
+          else l[k] = c;
+        });
+        return l;
+      });
+    } else {
+      out = cells.map(purGuessCells_);
+    }
+  } else {
+    out = rows.map(purParseLine_);
+  }
+  return out.filter(function (l) { return l.item || l.link || l.part_number; }).slice(0, PURCHASE_MAX_LINES).map(function (l) {
+    l = purFinishLine_(l);
+    if (vendors) l.vendor = purchaseVendorName(l.vendor, l.link, vendors);
+    return l;
+  });
+}
+
+// A vendor from the list for whatever was typed or pasted: same name ignoring case and spaces, else from the link, else Other.
+function purchaseVendorName(typed, link, vendors) {
+  var k = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+  var hit = k(typed) && vendors.filter(function (v) { var a = k(typed), b = k(v); return a === b || (a.indexOf(b) === 0 && b.length >= 3) || (b.indexOf(a) === 0 && a.length >= 3); })[0];
+  if (hit) return hit;
+  var fromLink = purchaseVendorFromLink(link);
+  if (fromLink && vendors.indexOf(fromLink) >= 0) return fromLink;
+  return vendors.indexOf('Other') >= 0 ? 'Other' : '';
+}
+
+// One line of a new request. Needs a link or an item name, and a whole-number quantity.
+// Returns {errors: {field: msg}, clean} with vendor, part number and item filled from the link when blank.
+function validatePurchaseLine(input, lists) {
   var e = {}, c = {};
   var str = function (k, max) { return String(input[k] == null ? '' : input[k]).trim().slice(0, max || 500); };
-  c.item = str('item', 200); if (!c.item) e.item = 'Say what to buy.';
-  c.why = str('why', 1000); if (!c.why) e.why = 'Say why the team needs it.';
-  c.vendor = str('vendor', 60); if (lists.vendors.indexOf(c.vendor) < 0) e.vendor = 'Pick a vendor.';
-  c.link = str('link', 500); if (c.link && !/^https?:\/\/\S+$/i.test(c.link)) e.link = 'Paste a full web link starting with https://';
-  c.part_number = str('part_number', 80);
-  var qty = Number(input.qty); c.qty = qty;
-  if (!(qty > 0) || Math.floor(qty) !== qty) e.qty = 'Quantity must be a whole number above 0.';
-  var price = Number(String(input.unit_price).replace(/[$,]/g, '')); c.unit_price = money(price);
-  if (!(price >= 0) || String(input.unit_price).trim() === '') e.unit_price = 'Enter the price for one.';
-  var ship = String(input.shipping == null ? '' : input.shipping).trim() === '' ? 0 : Number(String(input.shipping).replace(/[$,]/g, ''));
-  c.shipping = money(ship); if (!(ship >= 0)) e.shipping = 'Shipping must be 0 or more.';
-  c.total = money(c.qty * c.unit_price + c.shipping);
-  c.budget_line = str('budget_line', 60); if (lists.lines.indexOf(c.budget_line) < 0) e.budget_line = 'Pick a budget line.';
-  c.priority = str('priority', 20); if (PURCHASE_PRIORITIES.indexOf(c.priority) < 0) e.priority = 'Pick a priority.';
+  var rawLink = str('link', 500);
+  c.link = purchaseLink(rawLink);
+  if (rawLink && !c.link) e.link = 'Paste a full web link, like https://...';
+  c.vendor = str('vendor', 60) || purchaseVendorFromLink(c.link) || 'Other';
+  if (lists.vendors.indexOf(c.vendor) < 0) c.vendor = lists.vendors.indexOf('Other') >= 0 ? 'Other' : c.vendor;
+  if (lists.vendors.indexOf(c.vendor) < 0) e.vendor = 'Pick a vendor.';
+  c.part_number = str('part_number', 80) || purchasePartFromLink(c.link);
+  c.item = str('item', 200) || (c.link ? purchaseItemFromLink(c.link, c.vendor) : '');
+  if (!c.item && !rawLink) e.item = 'Add a link or say what to buy.';
+  var qty = purNum_(input.qty); c.qty = qty;
+  if (!(qty > 0) || Math.floor(qty) !== qty) e.qty = 'Whole number above 0.';
+  var rawPrice = String(input.unit_price == null ? '' : input.unit_price).trim();
+  var price = purNum_(rawPrice);
+  c.unit_price = rawPrice === '' ? '' : money(price);
+  if (rawPrice !== '' && !(price >= 0)) e.unit_price = 'Enter a price, or leave it blank.';
+  c.shipping = 0;
+  c.total = money((Number(c.qty) || 0) * (Number(c.unit_price) || 0));
   c.need_by = str('need_by', 10); if (c.need_by && !/^\d{4}-\d{2}-\d{2}$/.test(c.need_by)) e.need_by = 'Use a date.';
-  c.subteam = str('subteam', 60);
   return { errors: e, clean: c };
 }
+
+function purLineIsBlank_(l) {
+  return ['item', 'link', 'part_number', 'unit_price', 'need_by'].every(function (k) { return String(l[k] == null ? '' : l[k]).trim() === ''; });
+}
+
+// A whole new request. input: {why, subteam, budget_line, priority, lines: [...]}. Blank lines are dropped.
+// Returns {errors: {why, budget_line, priority, _}, lineErrors: {input line index: {field: msg}}, index: input line
+// index of each kept line, clean: {why, subteam, budget_line, priority, lines}}. Budget line defaults from the subteam.
+function validatePurchaseList(input, lists) {
+  input = input || {};
+  var e = {}, str = function (k, max) { return String(input[k] == null ? '' : input[k]).trim().slice(0, max); };
+  var c = { why: str('why', 1000), subteam: str('subteam', 60), budget_line: str('budget_line', 60), priority: str('priority', 20) || 'this_week' };
+  if (!c.why) e.why = 'Say why the team needs these.';
+  if (!c.budget_line) c.budget_line = purchaseLineForSubteam(c.subteam, lists.lines);
+  if (lists.lines.indexOf(c.budget_line) < 0) e.budget_line = 'Pick a budget line.';
+  if (PURCHASE_PRIORITIES.indexOf(c.priority) < 0) e.priority = 'Pick a priority.';
+  var index = [], lineErrors = {};
+  c.lines = [];
+  (Array.isArray(input.lines) ? input.lines : []).forEach(function (l, i) {
+    if (!l || purLineIsBlank_(l)) return;
+    var x = validatePurchaseLine(l, lists);
+    if (Object.keys(x.errors).length) lineErrors[i] = x.errors;
+    index.push(i); c.lines.push(x.clean);
+  });
+  if (!c.lines.length) e._ = 'Add at least one line with a link or an item name.';
+  if (c.lines.length > PURCHASE_MAX_LINES) e._ = 'Split this into requests of ' + PURCHASE_MAX_LINES + ' lines or fewer.';
+  return { errors: e, lineErrors: lineErrors, index: index, clean: c };
+}
+
+// Is there a list problem or a line problem?
+function purchaseListHasErrors(v) { return Object.keys(v.errors).length > 0 || Object.keys(v.lineErrors).length > 0; }
 
 function normPart_(s) { return String(s || '').trim().toUpperCase().replace(/\s+/g, ''); }
 
@@ -47,6 +251,69 @@ function duplicateOpen(purchases, partNumber, excludeId) {
   return purchases.filter(function (p) {
     return p.req_id !== excludeId && PURCHASE_OPEN.indexOf(p.status) >= 0 && normPart_(p.part_number) === key;
   });
+}
+
+// Per line of a new request: open requests with the same part number, as 'R-0035 (approved)'. Index -> list.
+function purchaseLineDuplicates(purchases, lines) {
+  var out = {};
+  lines.forEach(function (l, i) {
+    var d = duplicateOpen(purchases, l.part_number);
+    if (d.length) out[i] = d.map(function (p) { return p.req_id + ' (' + String(p.status).replace(/_/g, ' ') + ')'; });
+  });
+  return out;
+}
+
+// Is this request's item already in Inventory? Yes when the part number or the name matches (case and spaces ignored).
+function purchaseInInventory(p, items) {
+  var key = function (s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); };
+  var part = key(p.part_number), name = key(p.item);
+  return items.some(function (i) { return (part && key(i.part_number) === part) || (name && key(i.name) === name); });
+}
+
+// Splits one order's actual total across its lines in proportion to their estimated totals (by quantity when no
+// line has a price), to the cent, so each line's budget spent adds up to exactly what was charged.
+function splitOrderTotal(rows, total) {
+  var cents = Math.round(money(total) * 100);
+  var w = rows.map(function (r) { return Math.max(0, money(r.total)); });
+  if (!w.some(function (x) { return x > 0; })) w = rows.map(function (r) { return Math.max(0, Number(r.qty) || 0); });
+  if (!w.some(function (x) { return x > 0; })) w = rows.map(function () { return 1; });
+  var sum = w.reduce(function (a, b) { return a + b; }, 0);
+  var exact = w.map(function (x) { return cents * x / sum; });
+  var share = exact.map(Math.floor);
+  var left = cents - share.reduce(function (a, b) { return a + b; }, 0);
+  exact.map(function (x, i) { return { i: i, f: x - Math.floor(x) }; }).sort(function (a, b) { return b.f - a.f || a.i - b.i; })
+    .slice(0, left).forEach(function (x) { share[x.i]++; });
+  return share.map(function (c) { return c / 100; });
+}
+
+// One action on many lines. Lines that cannot take it (wrong status, no permission) are skipped with the reason.
+// order: fields.total is the whole order's actual total, split across the lines. Returns
+// {errors, plans: [{req_id, patch, comment}], skipped: [{req_id, reason}]}; plans is empty when there are errors.
+function planPurchaseBulk(action, rows, access, fields, now) {
+  fields = fields || {};
+  if (!PURCHASE_ACTIONS[action]) return { errors: { _: 'Unknown action.' }, plans: [], skipped: [] };
+  if (!rows.length) return { errors: { _: 'Pick at least one line.' }, plans: [], skipped: [] };
+  var ok = [], skipped = [];
+  rows.forEach(function (r) {
+    var why = purchaseActionBlocked(action, r, access);
+    if (why) skipped.push({ req_id: r.req_id, reason: why }); else ok.push(r);
+  });
+  if (!ok.length) return { errors: { _: skipped[0].reason }, plans: [], skipped: skipped };
+  var shares = null;
+  if (action === 'order') {
+    var raw = String(fields.total == null ? '' : fields.total).trim();
+    if (raw === '' || !(purNum_(raw) >= 0)) return { errors: { total: 'Enter the amount charged.' }, plans: [], skipped: skipped };
+    shares = splitOrderTotal(ok, purNum_(raw));
+  }
+  var plans = [], errors = {};
+  ok.forEach(function (r, i) {
+    var f = shares ? Object.assign({}, fields, { total: shares[i] }) : fields;
+    var plan = planPurchaseAction(action, r, access, f, now);
+    Object.keys(plan.errors).forEach(function (k) { errors[k] = plan.errors[k]; });
+    plans.push({ req_id: r.req_id, patch: plan.patch, comment: plan.comment });
+  });
+  if (Object.keys(errors).length) return { errors: errors, plans: [], skipped: skipped };
+  return { errors: {}, plans: plans, skipped: skipped };
 }
 
 // Status changes. roles: who may do it ('requester' = the person who asked). needs: required fields.
@@ -179,4 +446,6 @@ function purchasesCsv(rows, names) {
   })).join('\n');
 }
 
-if (typeof module !== 'undefined') module.exports = { PURCHASE_DEFAULT_VENDORS, PURCHASE_DEFAULT_LINES, PURCHASE_PRIORITIES, PURCHASE_OPEN, PURCHASE_ACTIONS, money, configList, validatePurchase, duplicateOpen, purchaseActionBlocked, planPurchaseAction, addComment, seasonOf, budgetSummary, approvalWarning, vendorGroups, purchaseFollowUps, purchasesCsv };
+if (typeof module !== 'undefined') module.exports = { PURCHASE_DEFAULT_VENDORS, PURCHASE_DEFAULT_LINES, PURCHASE_PRIORITIES, PURCHASE_OPEN, PURCHASE_ACTIONS, PURCHASE_VENDOR_HOSTS, PURCHASE_MAX_LINES, money, configList,
+  purchaseLink, purchaseVendorFromLink, purchasePartFromLink, purchaseItemFromLink, purchaseLineForSubteam, parsePurchasePaste, purchaseVendorName, validatePurchaseLine, validatePurchaseList, purchaseListHasErrors,
+  purchaseLineDuplicates, purchaseInInventory, splitOrderTotal, planPurchaseBulk, duplicateOpen, purchaseActionBlocked, planPurchaseAction, addComment, seasonOf, budgetSummary, approvalWarning, vendorGroups, purchaseFollowUps, purchasesCsv };

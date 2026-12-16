@@ -1,6 +1,19 @@
+<style>
+  .pur-lines { min-width: 980px; } .pur-lines th { font-size: 13px; } .pur-lines td { padding: 6px 4px; border-top: 0; vertical-align: top; } .pur-lines td:first-child { padding-left: 0; }
+  .pur-lines input, .pur-lines select { width: 100%; min-height: 38px; padding: 6px 8px; font-size: 14px; } .pur-lines .q { width: 72px; } .pur-lines .m td { padding-top: 0; font-size: 13px; }
+  .pur-paste textarea { width: 100%; font-size: 14px; } .pur-paste summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+  .pur-line { display: flex; align-items: center; } .pur-line > .prow { flex: 1; min-width: 0; } .pur-pick { padding: 0 0 0 16px; width: 34px; flex: none; display: flex; align-items: center; } .pur-pick input, .pur-vend input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 0; }
+  .pur-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 20px 4px; border-top: 1px solid var(--bg); font-size: 13px; color: var(--muted); } .pur-group label { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--fg); }
+  .pur-group input { width: 18px; height: 18px; min-height: 0; margin: 0; } .pur-group .grow { flex: 1; min-width: 160px; overflow-wrap: anywhere; } .pur-group + .preq { border-top: 0; }
+  .pur-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; position: sticky; top: 8px; z-index: 5; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .pur-vend .row { gap: 10px; } .pur-vend label.row { cursor: pointer; }
+</style>
 <script>
-  // Purchase requests: submit, triage, approve, order, receive, close with receipt. Budget and reimbursements for managers.
-  var pur = { data: null, filter: 'open', open: '', form: false };
+  // Purchase requests: submit a list of lines, triage, approve, order, receive, close with receipt. Managers can act on many
+  // lines at once (approve a list, order a vendor's cart, receive an order). Budget and reimbursements for managers.
+  var pur = { data: null, filter: 'open', open: '', form: false, lines: [], head: null, lineErr: {}, dupes: {}, sel: {} };
+  var PUR_BULK = ['approve', 'reject', 'cart', 'order', 'receive'];
+  var PUR_BULK_LABEL = { approve: 'Approve', reject: 'Reject', cart: 'Add to cart', order: 'Mark ordered', receive: 'Mark received' };
   var PUR_STATUS = { submitted: 'Submitted', lead_review: 'Lead review', approved: 'Approved', in_cart: 'In cart', ordered: 'Ordered', received: 'Received', closed: 'Closed', rejected: 'Rejected', cancelled: 'Cancelled' };
   var PUR_TONE = { submitted: 'warn', lead_review: 'warn', approved: 'info', in_cart: 'info', ordered: 'info', received: 'ok', closed: 'ok', rejected: 'bad' };
   var PUR_OPEN = ['submitted', 'lead_review', 'approved', 'in_cart', 'ordered', 'received'];
@@ -10,39 +23,157 @@
   function $m(n) { return Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); }
   function purGet(id) { return pur.data.requests.filter(function (x) { return x.req_id === id; })[0]; }
 
+  // ---------- New request: one "why", a table of lines ----------
+  function purBlank() { return { item: '', link: '', vendor: '', part_number: '', qty: 1, unit_price: '', need_by: '' }; }
+  function purIsBlank(l) { return !['item', 'link', 'part_number', 'unit_price', 'need_by'].some(function (k) { return String(l[k] == null ? '' : l[k]).trim(); }); }
+  function purHead(d) {
+    if (!pur.head) pur.head = { why: '', subteam: d.mySubteam || '', budget_line: (d.subteamLines || {})[d.mySubteam || ''] || '', priority: 'this_week', lineSet: false };
+    return pur.head;
+  }
+  // Vendor from the link's domain, using the server's host list. '' when there is no link yet.
+  function purVendorOf(link) {
+    var m = /^(?:https?:\/\/)?([^\/?#:\s]+)/i.exec(String(link || '').trim());
+    if (!m || m[1].indexOf('.') < 0) return '';
+    var host = m[1].toLowerCase(), hosts = pur.data.vendorHosts || {};
+    var hit = Object.keys(hosts).filter(function (h) { return host === h || host.slice(-h.length - 1) === '.' + h; })[0];
+    return hit ? hosts[hit] : 'Other';
+  }
+  // A vendor from our list for a name from elsewhere (the Inventory page): same name ignoring case, else from the link.
+  function purVendorName(v, link) {
+    var list = pur.data.vendors, k = String(v || '').toLowerCase();
+    return list.filter(function (x) { return x.toLowerCase() === k; })[0] || purVendorOf(link) || '';
+  }
+
+  function purLinesHtml() {
+    var d = pur.data;
+    var vopt = function (v) { return '<option value="">From link</option>' + d.vendors.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); };
+    var inp = function (i, k, v, extra) { return '<input data-k="' + k + '" value="' + esc(v) + '"' + (extra || '') + ' oninput="purLine(this)">'; };
+    return pur.lines.map(function (l, i) {
+      var n = i + 1, err = pur.lineErr[i] || {}, dup = pur.dupes[i];
+      var msg = Object.keys(err).map(function (k) { return '<span class="error">' + esc(err[k]) + '</span>'; }).join(' ') +
+        (dup ? ' <span class="note warn" style="display:inline-block;padding:4px 10px">Already on an open request: ' + esc(dup.join(', ')) + '</span>' : '');
+      return '<tr data-i="' + i + '">' +
+        '<td>' + inp(i, 'link', l.link, ' placeholder="https://" aria-label="Line ' + n + ' link"') + '</td>' +
+        '<td>' + inp(i, 'item', l.item, ' maxlength="200" placeholder="' + (l.link ? 'From the link' : 'What to buy') + '" aria-label="Line ' + n + ' item"') + '</td>' +
+        '<td><select data-k="vendor" aria-label="Line ' + n + ' vendor" onchange="purLine(this)">' + vopt(l.vendor) + '</select></td>' +
+        '<td>' + inp(i, 'part_number', l.part_number, ' maxlength="80" aria-label="Line ' + n + ' part number"') + '</td>' +
+        '<td>' + inp(i, 'qty', l.qty, ' class="q" type="number" min="1" step="1" aria-label="Line ' + n + ' quantity"') + '</td>' +
+        '<td>' + inp(i, 'unit_price', l.unit_price, ' inputmode="decimal" placeholder="If you know it" aria-label="Line ' + n + ' price for one"') + '</td>' +
+        '<td>' + inp(i, 'need_by', l.need_by, ' type="date" aria-label="Line ' + n + ' need by"') + '</td>' +
+        '<td><button type="button" class="icon-btn" aria-label="Remove line ' + n + '" onclick="purLineRemove(' + i + ')">' + icon('x') + '</button></td></tr>' +
+        (msg ? '<tr class="m"><td colspan="8">' + msg + '</td></tr>' : '');
+    }).join('');
+  }
+  function purTotalText() {
+    var t = 0, n = 0, unknown = 0;
+    pur.lines.forEach(function (l) { if (purIsBlank(l)) return; n++; var p = Number(String(l.unit_price).replace(/[$,]/g, '')); if (String(l.unit_price).trim() && p >= 0) t += p * (Number(l.qty) || 0); else unknown++; });
+    if (!n) return '';
+    var lines = n + ' line' + (n === 1 ? '' : 's');
+    return unknown === n ? lines + ', no prices yet' : lines + ' · about ' + $m(t) + (unknown ? ' (' + unknown + ' without a price)' : '');
+  }
+  function purDrawLines() { $('pur-lines').innerHTML = purLinesHtml(); $('pur-sum').textContent = purTotalText(); }
+
   function purForm(d) {
-    var opt = function (list, labels) { return '<option value="">Choose</option>' + list.map(function (v) { return '<option value="' + esc(v) + '">' + esc(labels ? labels[v] : v) + '</option>'; }).join(''); };
-    var f = function (name, label, html, wide) { return '<label class="field' + (wide ? ' wide' : '') + '"><span>' + label + '</span>' + html + '<span class="error" id="pe-' + name + '"></span></label>'; };
-    return '<section class="card" id="pur-new"' + (pur.form ? '' : ' hidden') + '><h2>New request</h2><form id="pur-form" onsubmit="purSubmit(event)"><div class="grid">' +
-      f('item', 'What to buy', '<input name="item" maxlength="200">', true) + f('why', 'Why the team needs it', '<input name="why" maxlength="1000">', true) +
-      f('vendor', 'Vendor', '<select name="vendor">' + opt(d.vendors) + '</select>') + f('part_number', 'Part number', '<input name="part_number" maxlength="80">') +
-      f('link', 'Link', '<input name="link" placeholder="https://">', true) +
-      f('qty', 'Quantity', '<input name="qty" type="number" min="1" step="1" value="1">') + f('unit_price', 'Price for one ($)', '<input name="unit_price" inputmode="decimal">') + f('shipping', 'Shipping ($, if known)', '<input name="shipping" inputmode="decimal">') +
-      f('budget_line', 'Budget line', '<select name="budget_line">' + opt(d.lines) + '</select>') + f('priority', 'Priority', '<select name="priority">' + opt(d.priorities, PUR_PRIORITY) + '</select>') +
-      f('need_by', 'Need by', '<input name="need_by" type="date">') + f('subteam', 'Subteam', d.subteams.length ? '<select name="subteam">' + opt(d.subteams) + '</select>' : '<input name="subteam">') +
+    var h = purHead(d);
+    if (!pur.lines.length) pur.lines = [purBlank()];
+    var opt = function (list, v, labels) { return list.map(function (x) { return '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>' + esc(labels ? labels[x] : x) + '</option>'; }).join(''); };
+    var f = function (name, label, html) { return '<label class="field"><span>' + label + '</span>' + html + '<span class="error" id="pe-' + name + '"></span></label>'; };
+    var subs = d.subteams.indexOf(h.subteam) < 0 && h.subteam ? d.subteams.concat([h.subteam]) : d.subteams;
+    return '<section class="card" id="pur-new"' + (pur.form ? '' : ' hidden') + '><h2>New request</h2><form id="pur-form" onsubmit="purSubmit(event)">' +
+      '<details class="pur-paste"' + (pur.lines.some(function (l) { return !purIsBlank(l); }) ? '' : ' open') + '><summary>Paste a list</summary>' +
+      '<textarea id="pur-paste" rows="4" aria-label="Paste links or spreadsheet rows" placeholder="One link per line, with a quantity if you need more than one:&#10;2 https://www.revrobotics.com/...&#10;Or rows copied from a spreadsheet or BOM."></textarea>' +
+      '<p class="actions" style="margin:8px 0 14px"><button type="button" onclick="purPaste()">Fill the table</button></p></details>' +
+      '<div class="scroll"><table class="pur-lines"><thead><tr><th>Link</th><th>Item</th><th>Vendor</th><th>Part number</th><th>Qty</th><th>Price for one ($)</th><th>Need by</th><th aria-label="Remove"></th></tr></thead><tbody id="pur-lines">' + purLinesHtml() + '</tbody></table></div>' +
+      '<p class="actions" style="margin:8px 0 16px"><button type="button" onclick="purLineAdd()">' + icon('plus') + 'Add line</button><span class="muted" id="pur-sum">' + esc(purTotalText()) + '</span></p>' +
+      '<div class="grid">' +
+      '<label class="field wide"><span>Why the team needs these</span><textarea name="why" rows="2" maxlength="1000" oninput="pur.head.why = this.value">' + esc(h.why) + '</textarea><span class="error" id="pe-why"></span></label>' +
+      f('subteam', 'Subteam', d.subteams.length ? '<select name="subteam" onchange="purHeadSet(this)"><option value="">None</option>' + opt(subs, h.subteam) + '</select>' : '<input name="subteam" value="' + esc(h.subteam) + '" oninput="purHeadSet(this)">') +
+      f('budget_line', 'Budget line', '<select name="budget_line" onchange="purHeadSet(this)">' + opt(d.lines, h.budget_line) + '</select>') +
+      f('priority', 'Priority', '<select name="priority" onchange="purHeadSet(this)">' + opt(d.priorities, h.priority, PUR_PRIORITY) + '</select>') +
       '</div><div id="pur-dupe" style="margin:14px 0"></div><div class="actions"><button class="primary" type="submit">Submit request</button><button type="button" onclick="purShowForm(false)">Cancel</button></div></form></section>';
+  }
+  function purHeadSet(el) {
+    var h = pur.head;
+    h[el.name] = el.value;
+    if (el.name === 'budget_line') h.lineSet = true;
+    if (el.name === 'subteam' && !h.lineSet) {
+      var line = (pur.data.subteamLines || {})[el.value] || (pur.data.lines.indexOf('Robot') >= 0 ? 'Robot' : pur.data.lines[0]);
+      h.budget_line = line; $('pur-form').elements.namedItem('budget_line').value = line;
+    }
+  }
+  function purLine(el) {
+    var i = Number(el.closest('tr').dataset.i), l = pur.lines[i], k = el.dataset.k;
+    l[k] = el.value;
+    if (k === 'vendor') l.vendorSet = !!el.value;
+    if (k === 'link' && !l.vendorSet) {
+      l.vendor = purVendorOf(el.value);
+      el.closest('tr').querySelector('[data-k=vendor]').value = l.vendor;
+    }
+    $('pur-sum').textContent = purTotalText();
+  }
+  function purLineAdd() {
+    if (pur.lines.length >= (pur.data.maxLines || 50)) return toast('That is the most lines one request can have. Submit these first.', 'bad');
+    pur.lines.push(purBlank()); purDrawLines();
+    var rows = $('pur-lines').querySelectorAll('tr[data-i]'); rows[rows.length - 1].querySelector('input').focus();
+  }
+  function purLineRemove(i) {
+    pur.lines.splice(i, 1); pur.lineErr = {}; pur.dupes = {};
+    if (!pur.lines.length) pur.lines = [purBlank()];
+    purDrawLines();
+  }
+  function purPaste() {
+    var text = $('pur-paste').value;
+    if (!text.trim()) return $('pur-paste').focus();
+    api('api_purchaseParse', text).then(function (r) {
+      var kept = pur.lines.filter(function (l) { return !purIsBlank(l); });
+      pur.lines = kept.concat(r.lines.map(function (l) { return Object.assign(l, { vendorSet: !!l.vendor }); })).slice(0, pur.data.maxLines || 50);
+      pur.lineErr = {}; pur.dupes = {};
+      $('pur-paste').value = ''; $('pur-form').querySelector('.pur-paste').open = false;
+      purDrawLines();
+      toast('Added ' + r.lines.length + ' line' + (r.lines.length === 1 ? '' : 's') + '. Check them before you submit.');
+    }).catch(toastError);
   }
   function purShowForm(on) {
     pur.form = on; $('pur-new').hidden = !on; $('pur-add').hidden = on;
-    if (on) { $('pur-new').scrollIntoView({ block: 'nearest' }); $('pur-form').elements.namedItem('item').focus(); }
+    if (on) { $('pur-new').scrollIntoView({ block: 'nearest' }); var first = $('pur-lines').querySelector('input'); if (first) first.focus(); }
+    else if (location.hash === '#purchases/new') history.replaceState(null, '', '#purchases');
+  }
+  // The Inventory page can send lines to order: sessionStorage purPrefill = [{item, part_number, vendor, qty, link}].
+  function purTakePrefill() {
+    var raw = null;
+    try { raw = sessionStorage.getItem('purPrefill'); sessionStorage.removeItem('purPrefill'); } catch (e) { return; }
+    var list = []; try { list = JSON.parse(raw || '[]'); } catch (e) { list = []; }
+    if (!Array.isArray(list) || !list.length) return;
+    pur.lines = list.slice(0, pur.data.maxLines || 50).map(function (x) {
+      var v = purVendorName(x.vendor, x.link);
+      return { item: String(x.item || ''), link: String(x.link || ''), vendor: v, vendorSet: !!v, part_number: String(x.part_number || ''), qty: Number(x.qty) > 0 ? Math.round(Number(x.qty)) : 1, unit_price: '', need_by: '' };
+    });
+    pur.lineErr = {}; pur.dupes = {};
   }
 
   function purSubmit(ev, confirmDuplicate) {
     if (ev) ev.preventDefault();
-    var form = $('pur-form'), input = {}, btn = form.querySelector('[type=submit]');
-    Array.prototype.forEach.call(form.elements, function (el) { if (el.name) input[el.name] = el.value; });
-    input.confirmDuplicate = !!confirmDuplicate;
+    var form = $('pur-form'), btn = form.querySelector('[type=submit]'), h = pur.head;
+    var input = { why: h.why, subteam: h.subteam, budget_line: h.budget_line, priority: h.priority, confirmDuplicate: !!confirmDuplicate,
+      lines: pur.lines.map(function (l) { return { item: l.item, link: l.link, vendor: l.vendor, part_number: l.part_number, qty: l.qty, unit_price: l.unit_price, need_by: l.need_by }; }) };
     form.querySelectorAll('.error').forEach(function (e) { e.textContent = ''; });
     $('pur-dupe').innerHTML = '';
     btn.disabled = true;
     api('api_purchaseSubmit', input).then(function (r) {
-      if (r.errors) return formErrors(form, 'pe-', r.errors);
+      pur.lineErr = r.lineErrors || {}; pur.dupes = r.duplicates || {};
+      purDrawLines();
+      if (r.errors || r.lineErrors) {
+        var e = r.errors || {};
+        if (e._ || Object.keys(pur.lineErr).length) $('pur-dupe').innerHTML = '<p class="note bad" role="alert">' + esc(e._ || 'Fix the lines marked in red.') + '</p>';
+        return formErrors(form, 'pe-', e);
+      }
       if (r.duplicates) {
-        $('pur-dupe').innerHTML = '<div class="note warn"><p>That part number is already on an open request: ' + esc(r.duplicates.join(', ')) + '.</p><p style="margin-top:8px"><button type="button" onclick="purSubmit(null, true)">Submit anyway</button></p></div>';
+        $('pur-dupe').innerHTML = '<div class="note warn" role="alert"><p>Some part numbers are already on open requests (marked above). Check that the team still needs more.</p><p style="margin-top:8px"><button type="button" onclick="purSubmit(null, true)">Submit anyway</button></p></div>';
         return;
       }
-      pur.open = r.req_id; pur.filter = 'open'; pur.form = false;
-      toast('Submitted as ' + r.req_id);
+      pur.open = r.req_id; pur.filter = 'open'; pur.form = false; pur.lines = []; pur.head = null;
+      toast(r.count > 1 ? 'Submitted ' + r.count + ' lines as list ' + r.group_id : 'Submitted as ' + r.req_id);
+      if (location.hash === '#purchases/new') { location.hash = '#purchases'; return; }
       return refresh();
     }).catch(toastError).then(function () { btn.disabled = false; });
   }
@@ -61,26 +192,104 @@
         .then(function (v) { if (v) purSave(id, action, v, PUR_DONE[action]); });
     }
     if (action === 'cancel') return uiConfirm('Cancel this request?', p.item + ' will be taken off the list.', 'Cancel request', true).then(function (ok) { if (ok) purSave(id, action, {}, PUR_DONE[action]); });
-    if (action === 'order') return purOrder(p, { order_date: ymdTeam(Date.now()), total: p.total });
-    if (action === 'receive') {
-      return uiDialog({ title: 'Received: ' + p.item, ok: 'Mark received', fields: [{ name: 'stock', label: 'Add it to inventory', type: 'checkbox', hint: 'Adds ' + p.qty + ' to the shop stock count.' }, { name: 'bin', label: 'Bin or shelf (optional)' }] })
-        .then(function (v) { if (v) purSave(id, action, v, PUR_DONE[action]); });
-    }
+    if (action === 'order') return purOrderMany([p]);
+    if (action === 'receive') return purReceiveMany([p]);
     if (action === 'close') return purReceipt(id);
     purSave(id, action, {}, PUR_DONE[action]);
   }
-  // Reopens with what was typed if the server asks for something more.
-  function purOrder(p, v, err) {
-    uiDialog({ title: 'Order ' + p.item, ok: 'Save order', wide: true, html: err ? '<p class="note bad">' + esc(err) + '</p>' : '', fields: [
-      { name: 'order_number', label: 'Order number', value: v.order_number }, { name: 'order_date', label: 'Order date', type: 'date', value: v.order_date },
-      { name: 'card_holder_id', label: 'Card holder', type: 'select', value: v.card_holder_id, options: [['', 'Choose']].concat((pur.data.cardHolders || []).map(function (c) { return [c.person_id, c.name]; })) },
-      { name: 'total', label: 'Actual total ($)', value: v.total }, { name: 'tracking', label: 'Tracking', value: v.tracking },
-      { name: 'personal', label: 'Paid with a personal card', type: 'checkbox', value: v.personal, hint: 'Adds it to the reimbursements owed.' }] }).then(function (out) {
+
+  // ---------- Many lines at once ----------
+  function purIds(list) { return list.map(function (p) { return p.req_id; }); }
+  function purCan(list, action) { return list.filter(function (p) { return p && p.actions.indexOf(action) >= 0; }); }
+  function purPicked() { return pur.data.requests.filter(function (p) { return pur.sel[p.req_id]; }); }
+  function purInGroup(gid) { return pur.data.requests.filter(function (p) { return p.group_id === gid; }); }
+  function purInOrder(p) { return p.order_number ? pur.data.requests.filter(function (x) { return x.order_number === p.order_number && x.vendor === p.vendor; }) : [p]; }
+  function purSelectable(p) { return PUR_BULK.some(function (a) { return p.actions.indexOf(a) >= 0; }); }
+  function purPick(id, on) {
+    if (on) pur.sel[id] = true; else delete pur.sel[id];
+    document.querySelectorAll('[data-pick="' + id + '"]').forEach(function (c) { c.checked = on; });
+    var p = purGet(id), all = p ? purInGroup(p.group_id).filter(purSelectable) : [];
+    document.querySelectorAll('[data-pickgroup="' + (p ? p.group_id : '') + '"]').forEach(function (c) { c.checked = all.every(function (x) { return pur.sel[x.req_id]; }); });
+    purDrawBulk();
+  }
+  function purPickGroup(gid, on) {
+    purInGroup(gid).filter(purSelectable).forEach(function (p) { purPick(p.req_id, on); });
+  }
+  function purBulkBar() {
+    var list = purPicked();
+    if (!list.length) return '';
+    return '<div class="card pur-bulk" role="region" aria-label="Selected lines"><strong>' + list.length + ' selected</strong><span class="muted">' + $m(list.reduce(function (t, p) { return t + p.total; }, 0)) + '</span>' +
+      PUR_BULK.map(function (a) {
+        var n = purCan(list, a).length;
+        return n ? '<button type="button"' + (a === 'approve' ? ' class="primary"' : '') + ' onclick="purBulk(purIds(purPicked()), \'' + a + '\')">' + PUR_BULK_LABEL[a] + (n < list.length ? ' (' + n + ')' : '') + '</button>' : '';
+      }).join('') + '<button type="button" onclick="purClearPicks()">Clear</button></div>';
+  }
+  function purDrawBulk() { var b = $('pur-bulk'); if (b) b.innerHTML = purBulkBar(); }
+  function purClearPicks() { pur.sel = {}; document.querySelectorAll('[data-pick], [data-pickgroup]').forEach(function (c) { c.checked = false; }); purDrawBulk(); }
+
+  // Runs one action on the lines that can take it. Asks for what the action needs first.
+  function purBulk(ids, action) {
+    var list = purCan(ids.map(purGet), action);
+    if (!list.length) return toast('None of those lines can be changed that way now.', 'bad');
+    ids = purIds(list);
+    var what = list.length === 1 ? list[0].item : list.length + ' lines';
+    if (action === 'order') return purOrderMany(list);
+    if (action === 'receive') return purReceiveMany(list);
+    if (action === 'reject') {
+      return uiDialog({ title: 'Reject ' + what, ok: 'Reject', danger: true, fields: [{ name: 'reason', label: 'Why is it not approved?', type: 'textarea', required: true, hint: 'The requester will see this.' }] })
+        .then(function (v) { if (v) purBulkSave(ids, action, v, 'Rejected ' + what); });
+    }
+    if (action === 'approve') {
+      var warn = list.map(function (p) { return p.warning; }).filter(function (w, i, a) { return w && a.indexOf(w) === i; });
+      return uiDialog({ title: 'Approve ' + what + '?', ok: 'Approve', html: '<p>' + esc(list.length + ' line' + (list.length === 1 ? '' : 's') + ', about ' + $m(list.reduce(function (t, p) { return t + p.total; }, 0)) + '.') + '</p>' +
+        (warn.length ? '<div class="note warn" style="margin-top:10px">' + warn.map(function (w) { return '<p>' + esc(w) + '</p>'; }).join('') + '</div>' : '') })
+        .then(function (v) { if (v) purBulkSave(ids, action, {}, 'Approved ' + what); });
+    }
+    purBulkSave(ids, action, {}, (PUR_DONE[action] || 'Saved') + ': ' + what);
+  }
+  function purBulkSave(ids, action, fields, msg) {
+    return api('api_purchaseBulk', ids, action, fields).then(function (r) {
+      if (r && r.errors) throw new Error('Fill in: ' + Object.keys(r.errors).join(', ').replace(/_id\b/g, '').replace(/_/g, ' ') + '.');
+      ids.forEach(function (id) { delete pur.sel[id]; });
+      if (ids.length === 1) pur.open = ids[0];
+      toast(msg + (r.skipped && r.skipped.length ? '. Skipped ' + r.skipped.length + ': ' + r.skipped[0].reason : ''));
+      return refresh();
+    }).catch(toastError);
+  }
+
+  // One order for many lines: one order number, date, card holder, total and tracking. Reopens with what was typed
+  // if the server asks for something more.
+  function purOrderMany(list, v, err) {
+    v = v || { order_date: ymdTeam(Date.now()), total: Math.round(list.reduce(function (t, p) { return t + p.total; }, 0) * 100) / 100 };
+    var many = list.length > 1;
+    uiDialog({ title: many ? 'Order ' + list.length + ' lines from ' + list[0].vendor : 'Order ' + list[0].item, ok: 'Save order', wide: true,
+      html: (err ? '<p class="note bad">' + esc(err) + '</p>' : '') + (many ? '<ul class="muted" style="margin:0 0 12px 18px">' + list.map(function (p) { return '<li>' + esc(p.item + ' x' + p.qty + ' (' + p.req_id + ')') + '</li>'; }).join('') + '</ul><p class="muted" style="margin-bottom:12px">The total is split across the lines by their estimated cost, so each budget line shows what was really spent.</p>' : ''),
+      fields: [
+        { name: 'order_number', label: 'Order number', value: v.order_number }, { name: 'order_date', label: 'Order date', type: 'date', value: v.order_date },
+        { name: 'card_holder_id', label: 'Card holder', type: 'select', value: v.card_holder_id, options: [['', 'Choose']].concat((pur.data.cardHolders || []).map(function (c) { return [c.person_id, c.name]; })) },
+        { name: 'total', label: many ? 'Actual total for the whole order ($)' : 'Actual total ($)', value: v.total }, { name: 'tracking', label: 'Tracking', value: v.tracking },
+        { name: 'personal', label: 'Paid with a personal card', type: 'checkbox', value: v.personal, hint: 'Adds it to the reimbursements owed.' }] }).then(function (out) {
       if (!out) return;
-      api('api_purchaseAction', p.req_id, 'order', out).then(function (r) {
-        if (r && r.errors) return purOrder(p, out, 'Fill in: ' + Object.keys(r.errors).join(', ').replace(/_id\b/g, '').replace(/_/g, ' ') + '.');
-        pur.open = p.req_id; toast('Order saved'); return refresh();
+      api('api_purchaseBulk', purIds(list), 'order', out).then(function (r) {
+        if (r && r.errors) return purOrderMany(list, out, 'Fill in: ' + Object.keys(r.errors).join(', ').replace(/_id\b/g, '').replace(/_/g, ' ') + '.');
+        purIds(list).forEach(function (id) { delete pur.sel[id]; });
+        if (!many) pur.open = list[0].req_id;
+        toast(many ? 'Order saved for ' + r.done + ' lines' : 'Order saved'); return refresh();
       }).catch(toastError);
+    });
+  }
+  // Received: one tap for the whole order. "Add to inventory" starts ticked for items already in inventory.
+  function purReceiveMany(list) {
+    var many = list.length > 1;
+    uiDialog({ title: many ? 'Received ' + list.length + ' lines' : 'Received: ' + list[0].item, ok: 'Mark received',
+      html: '<p class="muted" style="margin-bottom:8px">Tick what goes on the shop shelves. Each adds its quantity to the stock count.</p>',
+      fields: list.map(function (p) {
+        return { name: 'stock_' + p.req_id, label: 'Add ' + p.item + ' x' + p.qty + ' to inventory', type: 'checkbox', value: p.inStock, hint: p.inStock ? 'Already in inventory' : '' };
+      }).concat([{ name: 'bin', label: 'Bin or shelf (optional)' }]) }).then(function (v) {
+      if (!v) return;
+      var stock = {};
+      list.forEach(function (p) { if (v['stock_' + p.req_id]) stock[p.req_id] = true; });
+      purBulkSave(purIds(list), 'receive', { stock: stock, bin: v.bin }, many ? 'Marked ' + list.length + ' lines received' : PUR_DONE.receive);
     });
   }
   function purReceipt(id) {
@@ -89,7 +298,12 @@
       var file = inp.files[0]; if (!file) return;
       var rd = new FileReader();
       rd.onload = function () {
-        api('api_receiptUpload', id, rd.result).then(function (r) { return purSave(id, 'close', { receipt_link: r.link }, 'Receipt saved and request closed'); }).catch(toastError);
+        // One receipt covers the whole order, so it closes every received line of that order.
+        var ids = purIds(purCan(purInOrder(purGet(id)), 'close'));
+        if (ids.indexOf(id) < 0) ids.push(id);
+        api('api_receiptUpload', id, rd.result).then(function (r) {
+          return purBulkSave(ids, 'close', { receipt_link: r.link }, ids.length > 1 ? 'Receipt saved and ' + ids.length + ' lines of the order closed' : 'Receipt saved and request closed');
+        }).catch(toastError);
       };
       rd.readAsDataURL(file);
     };
@@ -112,10 +326,17 @@
       ['Ordered', p.order_number ? esc(p.order_number + ', ' + niceDate(p.order_date) + (p.card_holder ? ', ' + p.card_holder : '')) : ''], ['Tracking', esc(p.tracking)], ['Received', esc(niceDate(p.received_date))], ['Receipt', open(p.receipt_link)]]
       .filter(function (r) { return r[1]; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
     return '<div class="pdetail">' + purSteps(p) + (p.warning ? '<p class="note warn">' + esc(p.warning) + '</p>' : '') + (p.duplicates.length ? '<p class="note warn">Same part number on: ' + esc(p.duplicates.join(', ')) + '</p>' : '') +
-      '<dl class="kv">' + rows + '</dl>' +
+      '<dl class="kv">' + rows + '</dl>' + purDetailMore(p) +
       (p.actions.length ? '<div class="actions">' + p.actions.slice().sort(function (a, b) { return purRank(a) - purRank(b); }).map(function (a, i) { return '<button type="button" onclick="purAct(\'' + id + '\', \'' + a + '\')"' + (i === 0 && purRank(a) === 0 ? ' class="primary"' : '') + '>' + PUR_ACTION[a] + '</button>'; }).join('') + '</div>' : '') +
       '<div><h3 style="margin-bottom:6px">Comments</h3>' + p.comments.map(function (c) { return '<p class="comment"><strong>' + esc(c.by) + '</strong><small>' + esc(niceDate(String(c.at).slice(0, 10))) + '</small><br>' + esc(c.text) + '</p>'; }).join('') +
       '<div class="say"><input id="pc-' + id + '" aria-label="Add a comment" placeholder="Add a comment" onkeydown="if(event.key===\'Enter\')purComment(\'' + id + '\')"><button type="button" onclick="purComment(\'' + id + '\')">Post</button></div></div></div>';
+  }
+  // Shortcuts to the rest of the list or order this line belongs to.
+  function purDetailMore(p) {
+    var b = [], group = purInGroup(p.group_id).filter(purSelectable), order = purCan(purInOrder(p), 'receive');
+    if (group.length > 1) b.push('<button type="button" onclick="purPickGroup(\'' + esc(p.group_id) + '\', true)">Select all ' + group.length + ' in this list</button>');
+    if (order.length > 1 && p.actions.indexOf('receive') >= 0) b.push('<button type="button" onclick="purBulk(' + esc(JSON.stringify(purIds(order))) + ', \'receive\')">Mark the whole order received (' + order.length + ' lines)</button>');
+    return b.length ? '<div class="actions">' + b.join('') + '</div>' : '';
   }
   // Forward steps first, ways out last.
   function purRank(a) { return ['cancel', 'reject', 'uncart'].indexOf(a) >= 0 ? 2 : a === 'lead_review' ? 1 : 0; }
@@ -129,10 +350,23 @@
   function purList() {
     var list = pur.data.requests.filter(function (p) { return purMatches(p, pur.filter); });
     if (!list.length) return uiEmpty('cart', 'No requests here', pur.filter === 'approve' ? 'Everything has been reviewed.' : '');
+    var lastGroup = '', anyPick = list.some(purSelectable);
     return list.map(function (p) {
-      var on = pur.open === p.req_id;
-      return '<article class="preq"><button type="button" class="prow" data-req="' + esc(p.req_id) + '" aria-expanded="' + on + '" onclick="purToggle(\'' + esc(p.req_id) + '\')"><span><strong>' + esc(p.item) + (p.qty > 1 ? ' x' + esc(p.qty) : '') + '</strong><small>' + esc([p.req_id, p.vendor, p.requester].filter(Boolean).join(' · ')) + '</small></span>' +
-        '<span class="tags">' + (PUR_OPEN.indexOf(p.status) >= 0 && PUR_PRIORITY[p.priority] ? uiPill(PUR_PRIORITY[p.priority], p.priority === 'blocking' ? 'bad' : '') : '') + '</span><span class="amt">' + $m(p.total) + '</span><span class="tags">' + uiPill(PUR_STATUS[p.status] || p.status, PUR_TONE[p.status]) + '</span>' + icon('right') + '</button>' + (on ? purDetail(p) : '') + '</article>';
+      var on = pur.open === p.req_id, id = esc(p.req_id), head = '';
+      if (p.group_id !== lastGroup) {
+        lastGroup = p.group_id;
+        var all = purInGroup(p.group_id);
+        if (all.length > 1) {
+          var pickable = all.filter(purSelectable), approvable = purCan(all, 'approve'), gid = esc(p.group_id);
+          var label = 'List ' + p.group_id + ' · ' + all.length + ' lines';
+          head = '<div class="pur-group">' + (pickable.length ? '<label><input type="checkbox" data-pickgroup="' + gid + '"' + (pickable.every(function (x) { return pur.sel[x.req_id]; }) ? ' checked' : '') + ' onchange="purPickGroup(\'' + gid + '\', this.checked)">' + esc(label) + '</label>' : '<strong>' + esc(label) + '</strong>') +
+            '<span class="grow">' + esc([p.requester, p.why].filter(Boolean).join(': ')) + '</span>' +
+            (approvable.length ? '<button type="button" class="primary" onclick="purBulk(' + esc(JSON.stringify(purIds(approvable))) + ', \'approve\')">Approve list (' + approvable.length + ')</button>' : '') + '</div>';
+        }
+      }
+      var pick = purSelectable(p) ? '<label class="pur-pick"><input type="checkbox" data-pick="' + id + '" aria-label="Select ' + esc(p.item) + '"' + (pur.sel[p.req_id] ? ' checked' : '') + ' onchange="purPick(\'' + id + '\', this.checked)"></label>' : anyPick ? '<span class="pur-pick" aria-hidden="true"></span>' : '';
+      return head + '<article class="preq"><div class="pur-line">' + pick + '<button type="button" class="prow" data-req="' + id + '" aria-expanded="' + on + '" onclick="purToggle(\'' + id + '\')"><span><strong>' + esc(p.item) + (p.qty > 1 ? ' x' + esc(p.qty) : '') + '</strong><small>' + esc([p.req_id, p.vendor, p.requester].filter(Boolean).join(' · ')) + '</small></span>' +
+        '<span class="tags">' + (PUR_OPEN.indexOf(p.status) >= 0 && PUR_PRIORITY[p.priority] ? uiPill(PUR_PRIORITY[p.priority], p.priority === 'blocking' ? 'bad' : '') : '') + '</span><span class="amt">' + $m(p.total) + '</span><span class="tags">' + uiPill(PUR_STATUS[p.status] || p.status, PUR_TONE[p.status]) + '</span>' + icon('right') + '</button></div>' + (on ? purDetail(p) : '') + '</article>';
     }).join('');
   }
   function purTabs() {
@@ -156,11 +390,21 @@
     d.requests.forEach(function (p) { if (p.status === 'approved' || p.status === 'in_cart') (groups[p.vendor] = groups[p.vendor] || []).push(p); });
     var keys = Object.keys(groups).sort();
     if (!keys.length) return '';
-    return '<section class="card"><h2>Ordering day</h2>' + keys.map(function (v) {
-      return '<div><div class="card-head"><h3>' + esc(v) + '</h3><strong>' + $m(groups[v].reduce(function (s, p) { return s + p.total; }, 0)) + '</strong></div><div class="rows">' + groups[v].map(function (p) {
-        return '<div class="row"><span class="grow">' + esc(p.item) + ' x' + esc(p.qty) + '<small>' + esc([p.req_id, p.part_number].filter(Boolean).join(' · ')) + '</small></span>' + uiPill(PUR_STATUS[p.status], 'info') + '</div>';
-      }).join('') + '</div></div>';
+    return '<section class="card"><h2>Ordering day</h2><p class="muted"><small>Tick lines, or leave them all unticked to use the whole vendor.</small></p>' + keys.map(function (v) {
+      var list = groups[v], vv = esc(JSON.stringify(v));
+      return '<div class="pur-vend"><div class="card-head"><h3>' + esc(v) + '</h3><strong>' + $m(list.reduce(function (s, p) { return s + p.total; }, 0)) + '</strong></div><div class="rows">' + list.map(function (p) {
+        var id = esc(p.req_id);
+        return '<label class="row"><input type="checkbox" data-pick="' + id + '"' + (pur.sel[p.req_id] ? ' checked' : '') + ' onchange="purPick(\'' + id + '\', this.checked)"><span class="grow">' + esc(p.item) + ' x' + esc(p.qty) + '<small>' + esc([p.req_id, p.part_number].filter(Boolean).join(' · ')) + '</small></span>' + uiPill(PUR_STATUS[p.status], 'info') + '</label>';
+      }).join('') + '</div><p class="actions" style="margin:8px 0 14px">' +
+        (purCan(list, 'cart').length ? '<button type="button" onclick="purVendor(' + vv + ', \'cart\')">Add to cart</button>' : '') +
+        '<button type="button" class="primary" onclick="purVendor(' + vv + ', \'order\')">Mark ordered</button></p></div>';
     }).join('') + '</section>';
+  }
+  // A vendor's ticked lines, or all of them when none are ticked.
+  function purVendor(vendor, action) {
+    var list = pur.data.requests.filter(function (p) { return p.vendor === vendor && (p.status === 'approved' || p.status === 'in_cart'); });
+    var picked = list.filter(function (p) { return pur.sel[p.req_id]; });
+    purBulk(purIds(picked.length ? picked : list), action);
   }
 
   function purReimb(d) {
@@ -175,12 +419,14 @@
 
   VIEWS.purchases = {
     keep: true,
-    render: function () {
+    render: function (arg, fresh) {
       return api('api_purchases').then(function (d) {
         pur.data = d;
+        Object.keys(pur.sel).forEach(function (id) { var p = purGet(id); if (!p || !purSelectable(p)) delete pur.sel[id]; });
+        if (arg === 'new') { purTakePrefill(); if (!fresh) pur.form = true; }
         if (pur.filter === 'approve' && !d.requests.some(function (p) { return purMatches(p, 'approve'); })) pur.filter = 'open';
         var side = purOrdering(d) + purBudget(d) + purReimb(d);
-        var main = '<div class="stack"><div id="pur-tabs">' + purTabs() + '</div><section class="card flush" id="pur-list">' + purList() + '</section></div>';
+        var main = '<div class="stack"><div id="pur-tabs">' + purTabs() + '</div><div id="pur-bulk">' + purBulkBar() + '</div><section class="card flush" id="pur-list">' + purList() + '</section></div>';
         return uiHead('Purchases', 'Every order is approved by a manager before it is placed.', (d.isManager ? '<button type="button" onclick="purExport()">Email season CSV</button><button type="button" onclick="emailExport(\'purchases_pdf\')">Email season PDF</button>' : '') +
           '<button type="button" class="primary" id="pur-add"' + (pur.form ? ' hidden' : '') + ' onclick="purShowForm(true)">' + icon('plus') + 'New request</button>') + purForm(d) + (side ? '<div class="split">' + main + '<div class="stack">' + side + '</div></div>' : main);
       });
