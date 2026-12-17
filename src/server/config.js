@@ -108,6 +108,7 @@ var CFG_DEFAULTS = [
   ['handbook_url', ''],
   ['first_join_url', ''], // FIRST dashboard "join team" link shown on registration
   ['zelle_tag', ''], // where families send dues by Zelle
+  ['paypal_email', ''], // PayPal account email for dues (blank = PayPal not offered)
   ['code_of_conduct_version', ''],
   ['code_of_conduct_url', ''],
   ['media_release_version', ''],

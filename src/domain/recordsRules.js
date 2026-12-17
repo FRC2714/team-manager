@@ -1,6 +1,31 @@
 // Records staff mark by hand: dues, FIRST consent, screening, drivers (CLAUDE.md sections 7 and 9). Pure.
 
-var DUES_METHODS = ['zelle', 'check', 'other'];
+var DUES_METHODS = ['zelle', 'paypal', 'check', 'other'];
+
+// How families can pay dues, from the zelle_tag and paypal_email settings. Blank settings are left out.
+// opts: {zelle, paypal, amount (number, 0 = let them type it), note (e.g. 'Dues 2027: Kai Lee')}.
+// Returns [{method, label, to, link}]; link opens PayPal with the payment filled in.
+function duesPayWays(opts) {
+  var out = [], zelle = String(opts.zelle || '').trim(), paypal = String(opts.paypal || '').trim();
+  if (zelle) out.push({ method: 'zelle', label: 'Zelle', to: zelle, link: '' });
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(paypal)) out.push({ method: 'paypal', label: 'PayPal', to: paypal, link: paypalLink(paypal, opts.amount, opts.note) });
+  return out;
+}
+
+// PayPal's standard payment link: works for any PayPal account email, amount and note prefilled.
+function paypalLink(email, amount, note) {
+  var q = 'cmd=_xclick&business=' + encodeURIComponent(email) + '&currency_code=USD&no_shipping=1';
+  var a = Number(amount);
+  if (a > 0) q += '&amount=' + a.toFixed(2);
+  if (note) q += '&item_name=' + encodeURIComponent(String(note).slice(0, 120));
+  return 'https://www.paypal.com/cgi-bin/webscr?' + q;
+}
+
+// One sentence for emails and the registration page.
+function duesPayText(ways) {
+  if (!ways.length) return '';
+  return 'Pay dues by ' + ways.map(function (w) { return w.label + ' to ' + w.to; }).join(' or ') + ' (put your student\'s name in the note)';
+}
 var DUES_SCHOLARSHIP = ['', 'requested', 'approved', 'declined'];
 
 function recMoney_(v) {
@@ -60,4 +85,4 @@ function familyGaps(rows, households) {
   return Object.keys(by).map(function (k) { return by[k]; });
 }
 
-if (typeof module !== 'undefined') module.exports = { DUES_METHODS, DUES_SCHOLARSHIP, duesPatch, duesAddPayment, screeningPatch, screeningDue, familyGaps };
+if (typeof module !== 'undefined') module.exports = { DUES_METHODS, duesPayWays, paypalLink, duesPayText, DUES_SCHOLARSHIP, duesPatch, duesAddPayment, screeningPatch, screeningDue, familyGaps };

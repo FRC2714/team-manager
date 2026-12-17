@@ -44,6 +44,7 @@ Set these on the Settings page (they live in `_config`, not in this repo):
 | `handbook_url` | "We have read the team handbook" link |
 | `first_join_url` | FIRST dashboard section: the "Join Team 2714" button, and the confirmation email |
 | `zelle_tag` | Dues section and the confirmation email |
+| `paypal_email` | PayPal account email for dues. When set, the Dues section, the confirmation email and the profile checklist offer PayPal, with a Pay with PayPal button (the profile one fills in what is owed). Blank = no PayPal |
 | `discord_channel_welcome` | Where Connect Discord posts a welcome for someone it adds to the server |
 
 The FIRST dashboard checkbox is the family's word only. It sets the student's `first_dashboard` account to active ("family confirmed"); unchecked it stays invited. A manager still marks FIRST consent on the Records page from the dashboard itself.
