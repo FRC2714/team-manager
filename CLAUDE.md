@@ -34,7 +34,7 @@ Non-goals: replacing FIRST's own registration (FIRST dashboard stays the source 
 | Parents | Get no team account. They sign in with the personal Google account listed on their household record. |
 | Admins | The `manager` role in Discord (4 people) and the matching Roles tab entries. They get the Admin role and Restricted Sheet access. |
 | Purchases | Every purchase is approved individually by a manager against internal budget limits. Several people hold team cards; each order records which card holder placed it. |
-| Money | Families pay dues by Zelle into the team bank account; books are in QuickBooks. This system tracks who owes and who paid. QuickBooks matching is a later phase. |
+| Money | Families pay dues by Zelle into the team bank account, or by PayPal when `paypal_email` is set (added 2026-12-16); books are in QuickBooks. This system tracks who owes and who paid. QuickBooks matching is a later phase. |
 | Onshape | Education edition, minimal API access. Account access is a generated checklist for a mentor, not automation. Part-release checks via API key are tested in Phase 2 with a manual fallback. |
 | Attendance rules | Travel and lettering thresholds come from the team handbook and are entered in `_config`. |
 | Chat platform | Discord only (no Slack). The existing ChronicleBot is retired once our check-in posts are confirmed working. |
@@ -200,7 +200,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | Households | Family | household_id, address, primary_guardian_id, secondary_guardian_id, preferred_language, payment_contact_id, signin_emails (comma list of guardian Google accounts) |
 | Accounts | Person x service | account_id, person_id, service (workspace, discord, github, onshape, first_dashboard), handle, external_id, status (requested, invited, active, removed, mentor_task), last_checked, last_error |
 | Forms | Person x document x season | form_id, person_id, form_type (team_registration, first_consent, media_release, handbook_ack, code_of_conduct), season, status, file_link, received_date, expires, form_version |
-| Dues | Person x season | dues_id, person_id, season, amount_due, amount_paid, method (zelle, check, other), paid_date, scholarship, balance |
+| Dues | Person x season | dues_id, person_id, season, amount_due, amount_paid, method (zelle, paypal, check, other), paid_date, scholarship, balance |
 | Calendars | Google Calendar | calendar_key, calendar_id, role (team_meeting, informational, mentor), discord_channel_id |
 | Events | Calendar event | event_id, calendar_role, gcal_event_id, gcal_link, title, description, location, start, end, meeting_type (hourly, all_day, multi_day, multi_day_child), parent_event_id, hours, required, meals, status (active, edited, cancelled), last_synced_snapshot (JSON), audience (comma list: students, leads (student_lead role), mentors, parents, sub:<Subteam>; blank = everyone), help_post (JSON of the Help needed post in Discord) |
 | CheckinPosts | Event x Discord post | post_id, event_id, channel_id, message_id, posted_at, cutoff_at, status (open, closed, failed, cancelled), last_error, shown_snapshot (JSON of the event as the post shows it) |
@@ -409,6 +409,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | discord_channel_mentors | (mentors channel id) |
 | discord_channel_attendance_report | (attendance-report channel id) |
 | discord_channel_compliance_alerts | (compliance-alerts channel id) |
+| zelle_tag / paypal_email | Where families send dues. Each is offered only when set (PayPal added 2026-12-16 at Greg's request) |
 | summary_email_parents | on or off (default off). When on, the team weekly summary is also emailed to parents@ |
 | discord_relay_url | https://team2714-discord-relay.manager-33d.workers.dev (blank = call Discord directly) |
 | discord_posting | on or off. Scheduled Discord posts (check-ins, summaries, reports) run only when on, so ChronicleBot can be switched over on a chosen day |

@@ -48,7 +48,8 @@
             d.checklist.slice().sort(function (a, b) { return a.ok - b.ok; }).map(function (i) {
               var mark = i.key === 'first_consent' && isManagerUser() && p.type === 'student';
               var detail = mark && !i.ok ? 'Check the FIRST dashboard, then mark it done.' : i.detail || 'Not done yet';
-              return '<li><i class="tick ' + (i.ok ? '' : 'bad') + '">' + icon(i.ok ? 'check' : 'x') + '</i><span class="grow">' + esc(i.label) + (i.ok ? '' : ' <small>' + esc(detail) + '</small>') + '</span>' +
+              var pay = i.key === 'dues' && !i.ok && d.payWays && d.payWays.length ? '<small>' + duesPayHtml(d.payWays) + '</small>' : '';
+              return '<li><i class="tick ' + (i.ok ? '' : 'bad') + '">' + icon(i.ok ? 'check' : 'x') + '</i><span class="grow">' + esc(i.label) + (i.ok ? '' : ' <small>' + esc(detail) + '</small>') + pay + '</span>' +
                 (mark ? '<button type="button" class="' + (i.ok ? 'link' : 'primary') + '" onclick="profFirstConsent(\'' + esc(p.person_id) + '\', ' + !i.ok + ')">' + (i.ok ? 'Clear' : 'Mark done') + '</button>' : '') + '</li>';
             }).join('') + '</ul></section>');
         }

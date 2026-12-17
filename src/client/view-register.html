@@ -139,7 +139,7 @@
       regCheck('travel_consent', 'My student(s) may travel with the team to competitions and events.') + '</div></section>');
 
     // Dues
-    h.push('<section class="card" id="reg-dues"><h2>Dues</h2><p>Dues are $' + esc(cfg.duesAmount) + ' per student this season, paid by Zelle to ' + (cfg.zelleTag ? '<strong>' + esc(cfg.zelleTag) + '</strong>' : 'the team bank account') + '. Put your student’s name in the memo.</p>' + regCheck('scholarship_request', 'We would like to ask about a scholarship. A manager will contact you privately.') + '</section>');
+    h.push('<section class="card" id="reg-dues"><h2>Dues</h2><p>Dues are $' + esc(cfg.duesAmount) + ' per student this season. ' + duesPayHtml(cfg.payWays, 'Put your student’s name in the note.') + '</p>' + regCheck('scholarship_request', 'We would like to ask about a scholarship. A manager will contact you privately.') + '</section>');
 
     // Sign and submit
     h.push('<section class="card" id="reg-sign"><h2>Sign and submit</h2><div class="grid">' + regInput('signature', 'Type your full name to sign') + '</div>' +

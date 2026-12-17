@@ -201,3 +201,17 @@ test('guardian employer: saved, prefilled, and only known answers allowed', () =
   const pre = D.regPrefill({ household: { household_id: 'H-1', primary_guardian_id: 'P-1' }, people: [{ person_id: 'P-1', type: 'parent', first: 'A', last: 'B', employer: 'Acme', employer_gives: 'grant' }], accounts: [] });
   assert.deepStrictEqual([pre.guardians[0].employer, pre.guardians[0].employer_gives], ['Acme', 'grant']);
 });
+
+test('dues: ways to pay come from the settings; PayPal gets a prefilled link', () => {
+  const D2 = require('./loadDomain')();
+  assert.deepStrictEqual(D2.duesPayWays({ zelle: '', paypal: '' }), []);
+  assert.deepStrictEqual(D2.duesPayWays({ paypal: 'not an email' }), []);
+  const w = D2.duesPayWays({ zelle: 'pay@team.org', paypal: 'Dues@Team.org', amount: 350, note: 'Team 2714 dues 2027: Kai Lee' });
+  assert.deepStrictEqual(w.map((x) => [x.method, x.to]), [['zelle', 'pay@team.org'], ['paypal', 'Dues@Team.org']]);
+  const u = new URL(w[1].link);
+  assert.strictEqual(u.origin + u.pathname, 'https://www.paypal.com/cgi-bin/webscr');
+  assert.deepStrictEqual([u.searchParams.get('business'), u.searchParams.get('amount'), u.searchParams.get('item_name')], ['Dues@Team.org', '350.00', 'Team 2714 dues 2027: Kai Lee']);
+  assert.strictEqual(new URL(D2.paypalLink('a@b.co', 0, '')).searchParams.get('amount'), null);
+  assert.strictEqual(D2.duesPayText(w), "Pay dues by Zelle to pay@team.org or PayPal to Dues@Team.org (put your student's name in the note)");
+  assert.strictEqual(D2.duesPatch({ amount_due: 350, amount_paid: 350, method: 'paypal', paid_date: '2027-01-05', scholarship: '' }).errors.method, undefined);
+});

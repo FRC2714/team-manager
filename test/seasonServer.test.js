@@ -301,3 +301,16 @@ test('inventory, pit and sponsors', () => {
   e.ok(MGR, 'api_sponsorSave', '', { org: 'Example Co', amount: '$1,500', thank_you_sent: '2027-01-02' });
   assert.strictEqual(e.ok(MENTOR, 'api_partners').sponsors[0].amount, 1500);
 });
+
+test('dues by PayPal: the profile offers a link for what is owed once the email is set', () => {
+  const e = team();
+  e.seed('Dues', [{ person_id: 'P-0001', season: '2027', amount_due: 350, amount_paid: 100, balance: 250 }]);
+  assert.deepStrictEqual(e.ok(MOM, 'api_profile', 'P-0001').payWays, [], 'no settings, nothing to offer');
+  e.seed('_config', [{ key: 'paypal_email', value: 'dues@example.org' }]);
+  const w = e.ok(MOM, 'api_profile', 'P-0001').payWays;
+  assert.deepStrictEqual(w.map((x) => x.method), ['paypal']);
+  const u = new URL(w[0].link);
+  assert.deepStrictEqual([u.searchParams.get('amount'), u.searchParams.get('item_name')], ['250.00', 'Team 2714 dues 2027: Maya Rodriguez']);
+  assert.strictEqual(e.ok(MOM, 'api_profile', 'P-0002').payWays, undefined, 'no dues row, no amount to pay');
+  assert.strictEqual(e.ok(MOM, 'api_registrationGet').payWays[0].link.indexOf('amount='), -1, 'registration: no amount, families type it');
+});

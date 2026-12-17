@@ -8,7 +8,7 @@
     uiEdit({ title: 'Dues: ' + s.name, fields: [
       { name: 'amount_due', label: 'Amount due ($)', value: d.amount_due, required: true, disabled: !rec.d.manager },
       { name: 'amount_paid', label: 'Paid so far ($)', value: d.amount_paid || d.amount_due, required: true },
-      { name: 'method', label: 'Paid by', type: 'select', value: d.method || 'zelle', options: [['zelle', 'Zelle'], ['check', 'Check'], ['other', 'Other']] },
+      { name: 'method', label: 'Paid by', type: 'select', value: d.method || 'zelle', options: [['zelle', 'Zelle'], ['paypal', 'PayPal'], ['check', 'Check'], ['other', 'Other']] },
       { name: 'paid_date', label: 'Date paid', type: 'date', value: d.paid_date || rec.d.today }
     ].concat(rec.d.manager ? [{ name: 'scholarship', label: 'Scholarship', type: 'select', value: d.scholarship, options: [['', 'None'], ['requested', 'Requested'], ['approved', 'Approved (nothing owed)'], ['declined', 'Declined']] }] : []) },
       function (v) { return api('api_duesSave', id, v); }, 'Dues saved');

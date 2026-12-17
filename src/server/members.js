@@ -122,6 +122,7 @@ function api_registrationGet(sessionId, householdId) {
       handbookUrl: String(cfg_get('handbook_url', '')),
       firstJoinUrl: String(cfg_get('first_join_url', '')),
       zelleTag: String(cfg_get('zelle_tag', '')),
+      payWays: mem_payWays_(0, ''),
       codeOfConductUrl: String(cfg_get('code_of_conduct_url', '')),
       registrationDue: String(cfg_get('registration_due', ''))
     };
@@ -234,10 +235,15 @@ function mem_sendConfirmation_(result) {
   });
 }
 
+// Ways to pay dues (Zelle, PayPal) from the settings. amount 0 leaves the PayPal amount for the family to type.
+function mem_payWays_(amount, note) {
+  return duesPayWays({ zelle: cfg_get('zelle_tag', ''), paypal: cfg_get('paypal_email', ''), amount: amount, note: note });
+}
+
 function mem_nextSteps_() {
-  var out = [], join = String(cfg_get('first_join_url', '')), zelle = String(cfg_get('zelle_tag', ''));
+  var out = [], join = String(cfg_get('first_join_url', '')), pay = duesPayText(mem_payWays_(0, ''));
   if (join) out.push('Register each student on the FIRST dashboard and join Team 2714: ' + join);
-  if (zelle) out.push('Pay dues by Zelle to ' + zelle + ' (put your student\'s name in the memo)');
+  if (pay) out.push(pay);
   out.push('Connect Discord from your checklist in the team app. It adds you to the team server.');
   return out;
 }
@@ -341,6 +347,9 @@ function api_profile(sessionId, personId) {
     if (p.type === 'student') {
       out.checklist = mem_readinessFor_(p, mem_readinessData_([p.person_id]));
       out.registrationDue = String(cfg_get('registration_due', ''));
+      var owes = (out.checklist.filter(function (i) { return i.key === 'dues' && !i.ok; })[0] || {}).detail || '';
+      var bal = /^Owes \$([\d.]+)/.exec(owes);
+      if (bal) out.payWays = mem_payWays_(Number(bal[1]), 'Team 2714 dues ' + mem_season_() + ': ' + mem_name_(p).trim());
     }
 
     // Guardians, and for a parent, their own children (so they can switch between them).

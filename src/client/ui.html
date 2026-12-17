@@ -61,6 +61,14 @@
         : '<button type="button" data-v="' + esc(t[0]) + '" aria-pressed="' + on + '" onclick="' + fnName + '(this.dataset.v)">' + body + '</button>';
     }).join('') + '</div>';
   }
+  // Ways to pay dues (from the server's payWays): "Pay by Zelle to x or PayPal to y." with a PayPal button when there is one.
+  // after: text placed before the button.
+  function duesPayHtml(ways, after) {
+    after = after ? ' ' + esc(after) : '';
+    if (!ways || !ways.length) return 'Pay by Zelle to the team bank account.' + after;
+    return 'Pay by ' + ways.map(function (w) { return esc(w.label) + ' to <strong>' + esc(w.to) + '</strong>'; }).join(' or ') + '.' + after +
+      ways.filter(function (w) { return w.link; }).map(function (w) { return ' <a class="btn" href="' + esc(w.link) + '" target="_blank" rel="noopener">Pay with ' + esc(w.label) + '</a>'; }).join('');
+  }
   function uiStat(label, value, sub) { return '<div class="stat"><span>' + esc(label) + '</span><b>' + esc(value) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>'; }
 
   var busyCount = 0;
