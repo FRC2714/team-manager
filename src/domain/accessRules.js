@@ -162,4 +162,25 @@ function planRoleChange(rows, input, actor) {
   return { ok: true, email: email, roles: to, from: from, isNew: !row, changed: !row ? to !== '' : from !== to };
 }
 
-if (typeof module !== 'undefined') module.exports = { ROLE_NAMES, planRoleChange, checkTokenClaims, buildSignInUrl, autoSignInEmail, parseList, screeningCurrent, resolveAccess, hasRole, isManager, canViewEmergencyCard, canViewPerson, canSeeContact, canEditPerson, canRegisterHousehold, canViewReadiness };
+// Team access: the roster record behind a Roles row, so adults can have their screening recorded.
+// input: {email, roles (text), first, last, personId (already linked)}. people: People rows.
+// Returns {link: person_id} for an existing match, {create: People row} when a name is given,
+// {error} when a mentor has neither, or {} when nothing is needed.
+function planRosterAdult(input, people, teamDomain) {
+  var email = String(input.email || '').trim().toLowerCase();
+  if (input.personId) return {};
+  var match = (people || []).filter(function (p) {
+    return String(p.team_email || '').toLowerCase() === email || String(p.personal_email || '').toLowerCase() === email;
+  })[0];
+  if (match) return { link: match.person_id };
+  var roles = parseList(input.roles), first = String(input.first || '').trim(), last = String(input.last || '').trim();
+  var adult = ['mentor', 'manager', 'admin'].some(function (r) { return roles.indexOf(r) >= 0; });
+  if (!adult) return {};
+  if (!first || !last) {
+    return roles.indexOf('mentor') >= 0 ? { error: 'Add their first and last name. Mentors need a roster record so their screening can be recorded.' } : {};
+  }
+  var team = teamDomain && email.slice(-('@' + teamDomain).length) === '@' + teamDomain;
+  return { create: { type: 'mentor', first: first, last: last, status: 'active', team_email: team ? email : '', personal_email: team ? '' : email } };
+}
+
+if (typeof module !== 'undefined') module.exports = { ROLE_NAMES, planRoleChange, planRosterAdult, checkTokenClaims, buildSignInUrl, autoSignInEmail, parseList, screeningCurrent, resolveAccess, hasRole, isManager, canViewEmergencyCard, canViewPerson, canSeeContact, canEditPerson, canRegisterHousehold, canViewReadiness };

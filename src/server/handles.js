@@ -8,7 +8,7 @@ function api_discordConnectUrl(sessionId, personId) {
   return api_wrap_(function () {
     var access = auth_require(sessionId);
     var p = db_get('People', personId);
-    if (!canEditPerson(access, p) || access.mentorViewOnly) throw new Error('FORBIDDEN');
+    if (!canEditPerson(access, p) || (access.mentorViewOnly && !isManager(access))) throw new Error('FORBIDDEN');
     if (!hdl_discordReady_()) throw new Error('USER: Discord linking is not set up yet. A manager needs to add the Discord client secret.');
     var state = Utilities.getUuid().replace(/-/g, '');
     CacheService.getScriptCache().put('dstate_' + state, JSON.stringify({ person_id: p.person_id, by: access.email }), 900);
@@ -108,7 +108,7 @@ function api_updateHandles(sessionId, personId, h) {
   return api_wrap_(function () {
     var access = auth_require(sessionId);
     var p = db_get('People', personId);
-    if (!canEditPerson(access, p) || access.mentorViewOnly) throw new Error('FORBIDDEN');
+    if (!canEditPerson(access, p) || (access.mentorViewOnly && !isManager(access))) throw new Error('FORBIDDEN');
     var gh = String(h.github || '').trim().replace(/^@/, '');
     var os = String(h.onshape_email || '').trim().toLowerCase();
     if (gh && !REG_GITHUB_RE.test(gh)) throw new Error('USER: That does not look like a GitHub username.');

@@ -7,12 +7,14 @@
   function accessSplit(s) { return String(s || '').split(',').map(function (r) { return r.trim(); }).filter(Boolean); }
   function accessEdit(i) {
     var row = i == null ? null : access.rows[i], have = row ? accessSplit(row.roles) : [], isAdmin = hasAnyRole(['admin']);
-    uiDialog({ title: row ? (row.name || row.email) : 'Give someone access', text: row ? row.email : '', fields: (row ? [] : [{ name: 'email', label: 'Google account email', type: 'email', required: true, placeholder: 'name@team2714.com' }])
+    var named = row && row.onRoster;
+    uiDialog({ title: row ? (row.name || row.email) : 'Give someone access', text: row ? row.email + (named ? '' : '. Not on the roster yet.') : '', fields: (row ? [] : [{ name: 'email', label: 'Google account email', type: 'email', required: true, placeholder: 'name@team2714.com' }])
+      .concat(named ? [] : [{ name: 'first', label: 'First name', hint: 'For a mentor, manager or admin not on the roster yet. Adds them to People so their screening can be recorded on Records.' }, { name: 'last', label: 'Last name' }])
       .concat(ACCESS_ROLES.map(function (r) { return { name: 'role_' + r[0], label: r[1], type: 'checkbox', hint: r[2], value: have.indexOf(r[0]) >= 0, disabled: r[0] === 'admin' && !isAdmin }; })) }).then(function (v) {
       if (!v) return;
       var save = function () {
         // The server takes the roles box as text, so a blank list removes all access.
-        act(api('api_rolesSet', row ? row.email : v.email, ACCESS_ROLES.filter(function (r) { return v['role_' + r[0]]; }).map(function (r) { return r[0]; }).join(', ')), 'Access saved');
+        act(api('api_rolesSet', row ? row.email : v.email, ACCESS_ROLES.filter(function (r) { return v['role_' + r[0]]; }).map(function (r) { return r[0]; }).join(', '), { first: v.first || '', last: v.last || '' }), 'Access saved');
       };
       if (row && !ACCESS_ROLES.some(function (r) { return v['role_' + r[0]]; })) return uiConfirm('Remove all access?', row.email + ' will lose every role listed here.', 'Remove access', true).then(function (ok) { if (ok) save(); });
       // Saving replaces the whole list, so someone who already has roles is edited, never overwritten by accident.
@@ -28,7 +30,7 @@
         var tone = { admin: 'bad', manager: 'hot', mentor: 'info', student_lead: 'ok' };
         return uiHead('Team access', 'Roles by Google account email. Students and parents on the roster get access automatically.', '<button type="button" class="primary" onclick="accessEdit(null)">' + icon('plus') + 'Give access</button>') +
           '<section class="card"><h2>People with roles (' + rows.length + ')</h2>' + (rows.length ? '<div class="rows">' + rows.map(function (r, i) {
-            return '<div class="row">' + uiAvatar(r.name || r.email) + '<span class="grow"><strong>' + esc(r.name || r.email) + '</strong>' + (r.name ? '<small>' + esc(r.email) + '</small>' : '') + '</span><span class="actions">' +
+            return '<div class="row">' + uiAvatar(r.name || r.email) + '<span class="grow"><strong>' + (r.person_id ? '<a href="#profile/' + esc(r.person_id) + '">' + esc(r.name) + '</a>' : esc(r.name || r.email)) + '</strong>' + (r.name ? '<small>' + esc(r.email) + '</small>' : '') + (r.onRoster ? '' : '<small>Not on the roster. Edit to add their name.</small>') + '</span><span class="actions">' +
               accessSplit(r.roles).map(function (x) { return uiPill(words(x), tone[x]); }).join('') + '</span><button type="button" onclick="accessEdit(' + i + ')">Edit</button></div>';
           }).join('') + '</div>' : '<p class="muted">None yet.</p>') + '</section>';
       });

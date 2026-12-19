@@ -12,7 +12,7 @@ Ask a manager for these. **Never share an account or a password**, manager@ incl
 | --- | --- | --- | --- |
 | A team2714.com Google account with 2-Step Verification on | Your identity for everything below | A Workspace super admin | Everything |
 | GitHub account, write access to `FRC2714/team-manager` | Branches, pull requests, issues | An owner of the FRC2714 GitHub org | Everything |
-| Your team2714.com email on the **Team access** page as `mentor` (add `manager` or `admin` only if you need to test those pages live) | Sign in to app.team2714.com and test your changes | A manager or admin (admin role only from an admin) | Testing live |
+| Your team2714.com email on the **Team access** page as `mentor`, with your name so you are added to People (add `manager` or `admin` only if you need to test those pages live). A manager then records your Youth Protection screening on Records, Adults; until then mentor tools are view-only | Sign in to app.team2714.com and test your changes | A manager or admin (admin role only from an admin) | Testing live |
 | **Editor** on the Apps Script project "2714 Team Manager" (Share button in the Apps Script editor), given to your own team2714.com account | `clasp push` and `clasp update-deployment` | manager@ | Deploying only |
 | Apps Script API turned on for your account at https://script.google.com/home/usersettings | clasp needs it | You | Deploying only |
 

@@ -435,7 +435,7 @@ function api_rsvp(sessionId, eventId, personId, rsvp) {
 function api_mealSignup(sessionId, slotId, take) {
   return api_wrap_(function () {
     var access = auth_require(sessionId), late = null;
-    if (access.mentorViewOnly) throw new Error('FORBIDDEN');
+    if (access.mentorViewOnly && !isManager(access)) throw new Error('FORBIDDEN');
     var hh = (access.householdIds || [])[0];
     db_withLock(function () {
       var s = db_get('Signups', slotId);

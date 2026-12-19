@@ -9,7 +9,7 @@ var SETTINGS_CAL_ROLES_ = [
 
 function settings_requireAdmin_(sessionId) {
   var access = auth_require(sessionId, ['admin']);
-  if (access.mentorViewOnly) throw new Error('FORBIDDEN');
+  if (access.mentorViewOnly && !isManager(access)) throw new Error('FORBIDDEN');
   return access;
 }
 

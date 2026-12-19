@@ -258,7 +258,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 
 Rules:
 - Students never see other families' phone numbers, addresses or payment status.
-- The mentor role requires current Youth Protection screening; it downgrades to view-only automatically when `screening_expires` passes.
+- The mentor role requires current Youth Protection screening; it downgrades to view-only automatically when `screening_expires` passes (or none is recorded). View-only covers mentor actions only: a manager or admin keeps manager tools. Giving the mentor role on Team access adds the person to People if they are not there yet, so screening can be recorded.
 - Emergency cards are visible to managers always, and to chaperones only between `chaperone_from` and `chaperone_to`. Every view writes an AccessLog row.
 
 Existing Google Groups (team2714.com). The system keeps membership correct; the nightly reconcile reports manual edits that disagree with the roster before changing them.
