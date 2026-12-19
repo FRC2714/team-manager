@@ -8,7 +8,6 @@ var IMPORT_ORDER_ = ['Households', 'People', 'Accounts', 'Provisioning', 'Emerge
 function api_rosterImport(sessionId, text, commit) {
   return api_wrap_(function () {
     var access = auth_require(sessionId, ['manager', 'admin']);
-    if (access.mentorViewOnly) throw new Error('FORBIDDEN');
     var records = rosterRecords(parseCsv(text));
     if (!records.length) throw new Error('USER: Nothing to import. Paste the header row and the student rows.');
     var run = function () {

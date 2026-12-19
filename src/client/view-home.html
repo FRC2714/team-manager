@@ -38,7 +38,7 @@
         var events = '<section class="card"><div class="card-head"><h2>Coming up</h2><a href="#calendar">Open calendar</a></div>' +
           (d.events.length ? '<div class="evs">' + d.events.map(calEventHtml).join('') + '</div>' : uiEmpty('calendar', 'Nothing scheduled', 'New meetings show up here when they are added to the team calendar.')) + '</section>';
         return uiHead(hello, today) +
-          (state.me.mentorViewOnly ? '<p class="note bad">Your Youth Protection screening has expired, so your access is view-only. Renew it on the FIRST dashboard.</p>' : '') +
+          (state.me.mentorViewOnly ? '<p class="note bad">' + (isManagerUser() ? 'There is no current Youth Protection screening on record for you, so mentor tools are view-only. Manager tools still work.' : 'There is no current Youth Protection screening on record for you, so your access is view-only.') + ' Complete or renew it on the FIRST dashboard, then a manager records it under Records, Adults.</p>' : '') +
           (d.needsRegistration ? '<section class="card"><h2>Register your family</h2><p>Your family is not registered for this season yet. One form covers everyone.</p><p><a class="btn primary" href="#register">Start registration</a></p></section>' : '') +
           (d.todos.length ? '<div class="todo">' + d.todos.map(function (t) { return '<a class="' + t.tone + '" href="' + t.href + '"><b>' + t.count + '</b><span>' + esc(t.label) + '</span></a>'; }).join('') + '</div>'
             : staff ? '<p class="note ok">Nothing is waiting on you right now.</p>' : '') +
