@@ -4,6 +4,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const ROOT_QR_ = path.join(__dirname, '..', 'src', 'domain'); // the poster's QR code is drawn in the page here
 
 const SRC = path.join(__dirname, '..', 'src');
 const PORT = Number(process.env.PORT) || 2714;
@@ -11,7 +12,7 @@ const read = (f) => fs.readFileSync(f, 'utf8');
 
 function page(role) {
   const vars = { signInUrl: '#sign-in', autoSession: role === 'out' ? '' : 'preview', me: '', contactEmail: 'contact@team2714.com' };
-  const mock = '<script>window.PREVIEW_ROLE=' + JSON.stringify(role) + ';sessionStorage.clear();\n' + read(path.join(__dirname, 'preview-data.js')) + '</script>';
+  const mock = '<script>window.PREVIEW_ROLE=' + JSON.stringify(role) + ';sessionStorage.clear();\n' + read(path.join(ROOT_QR_, 'qrCode.js')) + '\n' + read(path.join(__dirname, 'preview-data.js')) + '</script>';
   return read(path.join(SRC, 'client', 'index.html'))
     .replace(/<\?!= include_\('([^']+)'\); \?>/g, (m, name) => read(path.join(SRC, name + '.html')))
     .replace(/<\?= (\w+) \?>/g, (m, name) => JSON.stringify(vars[name]))

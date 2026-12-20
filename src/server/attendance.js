@@ -180,7 +180,7 @@ function att_finalize_(post, force) {
     discord_edit(post.channel_id, post.message_id, closedMessage(ev, eventTiming(ev, TEAM_TZ), TEAM_TZ));
     var reportRows = db_where('Attendance', function (a) { return a.event_id === post.event_id; }).map(function (a) {
       var p = people[a.person_id] || {};
-      return { name: mem_name_(p).trim() || a.person_id, rsvp: a.rsvp || 'no_response', reactions: a.reactions, note: a.note, linked: !!p.discord_user_id, checkedIn: !!a.checked_in_at };
+      return { name: mem_name_(p).trim() || a.person_id, rsvp: a.rsvp || 'no_response', reactions: a.reactions, note: a.note, linked: !!p.discord_user_id, checkedIn: !!a.checked_in_at, place: a.checkin_place || '' };
     });
     r.unmatched.forEach(function (uid) { reportRows.push({ name: 'Unknown Discord user ' + uid, rsvp: 'attending', reactions: '', note: 'not on roster', linked: false }); });
     var rep = attendanceReport(ev.title + ' (' + formatWhen(eventTiming(ev, TEAM_TZ), TEAM_TZ) + ')', ev.hours, reportRows);

@@ -91,6 +91,9 @@ var CFG_DEFAULTS = [
   ['cutoff_late_event_time', '10:00'],
   ['all_day_hours', '8'],
   ['no_response_threshold', '3'],
+  ['shop_location', ''], // "lat, lng" of the shop for phone check-in; set it from Shop check-in > Phone check-in (blank = no location check)
+  ['shop_radius_m', '150'], // how far from shop_location still counts as at the shop
+  ['shop_place_names', 'shop'], // words in an event's location that mean the shop (a blank location counts too)
   ['weekly_summary_time', 'SUN 12:00'],
   ['mentor_summary_time', 'SUN 12:00'],
   ['no_response_alert_time', 'MON 09:00'],

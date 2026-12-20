@@ -45,7 +45,7 @@ function api_kiosk(sessionId, eventId) {
     var now = new Date();
     var events = fu_kioskEvents_(now);
     var ev = events.filter(function (e) { return e.event_id === eventId; })[0] || events[0];
-    var out = { events: events.map(function (e) { return { event_id: e.event_id, title: e.title, when: formatWhen(eventTiming(e, TEAM_TZ), TEAM_TZ) }; }), event_id: ev ? ev.event_id : '', people: [] };
+    var out = { shopSet: !!parseLatLng(cfg_get('shop_location', '')), canSetShop: hasRole(access, 'admin'), events: events.map(function (e) { return { event_id: e.event_id, title: e.title, when: formatWhen(eventTiming(e, TEAM_TZ), TEAM_TZ) }; }), event_id: ev ? ev.event_id : '', people: [] };
     if (!ev) return out;
     var rows = {};
     db_where('Attendance', function (a) { return a.event_id === ev.event_id; }).forEach(function (a) { rows[a.person_id] = a; });
@@ -81,5 +81,73 @@ function api_kioskTap(sessionId, eventId, personId) {
       result = { action: t.action, name: mem_name_(p).trim(), at: formatAt(now, TEAM_TZ) };
     });
     return result;
+  });
+}
+
+// ---------- Phone check-in: a QR code by the door opens #checkin; people tap "I'm here" on their own phone. ----------
+// Check-in only: a check-in counts for the whole scheduled meeting (hours come from the event at cutoff).
+// The phone's position is compared with shop_location here and thrown away; only shop, away or unknown is saved.
+
+var CHECKIN_ROLES_ = ['student', 'student_lead', 'mentor', 'manager', 'admin'];
+
+function fu_checkinPerson_(access) {
+  var p = access.person_id ? db_get('People', access.person_id) : null;
+  if (!p || p.status !== 'active') throw new Error('USER: Your account is not linked to an active roster record. Ask a mentor to check you in on the shop tablet.');
+  return p;
+}
+
+function api_checkinStatus(sessionId) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, CHECKIN_ROLES_);
+    var now = new Date();
+    var shop = parseLatLng(cfg_get('shop_location', ''));
+    var places = cfg_get('shop_place_names', 'shop');
+    var p = access.person_id ? db_get('People', access.person_id) : null;
+    var mine = {};
+    if (p) db_where('Attendance', function (a) { return a.person_id === p.person_id; }).forEach(function (a) { mine[a.event_id] = a; });
+    return {
+      name: p ? mem_name_(p).trim() : '',
+      linked: !!(p && p.status === 'active'),
+      shopSet: !!shop,
+      canSetShop: hasRole(access, 'admin'),
+      events: fu_kioskEvents_(now).map(function (e) {
+        var a = mine[e.event_id] || {};
+        return { event_id: e.event_id, title: e.title, when: formatWhen(eventTiming(e, TEAM_TZ), TEAM_TZ),
+          askLocation: !!shop && eventAtShop(e, places),
+          checkedIn: a.checked_in_at ? formatAt(new Date(a.checked_in_at), TEAM_TZ) : '', place: a.checkin_place || '' };
+      })
+    };
+  });
+}
+
+// pos: {lat, lng, accuracy} from the phone, or null when the phone gave none.
+function api_checkin(sessionId, eventId, pos) {
+  return api_wrap_(function () {
+    var access = auth_require(sessionId, CHECKIN_ROLES_);
+    var p = fu_checkinPerson_(access);
+    var now = new Date();
+    var ev = fu_kioskEvents_(now).filter(function (e) { return e.event_id === eventId; })[0];
+    if (!ev) throw new Error('USER: Check-in for that meeting is closed.');
+    var shop = parseLatLng(cfg_get('shop_location', ''));
+    var place = shop && eventAtShop(ev, cfg_get('shop_place_names', 'shop')) ? checkinPlace(shop, cfg_get('shop_radius_m', 150), pos) : '';
+    var result;
+    db_withLock(function () {
+      var row = db_where('Attendance', function (a) { return a.event_id === ev.event_id && a.person_id === p.person_id; })[0];
+      var t = phoneCheckin(row, now, place);
+      if (t.already) { result = { already: true, at: formatAt(new Date(row.checked_in_at), TEAM_TZ), place: row.checkin_place || '' }; return; }
+      if (row) db_updateWhere('Attendance', { attendance_id: row.attendance_id }, t.patch, access.email);
+      else db_insert('Attendance', Object.assign({ event_id: ev.event_id, person_id: p.person_id, rsvp: 'no_response' }, t.patch), access.email);
+      result = { already: false, at: formatAt(now, TEAM_TZ), place: place };
+    });
+    return result;
+  });
+}
+
+// The poster: a QR code that opens the phone check-in page.
+function api_checkinPoster(sessionId) {
+  return api_wrap_(function () {
+    auth_require(sessionId, KIOSK_ROLES_);
+    var url = mem_appUrl_().replace(/#.*$/, '') + '#checkin';
+    return { url: url, svg: qrSvg(url, 360) };
   });
 }

@@ -135,6 +135,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone"** (since 20
 │   │   ├── recordsRules.js, signupRules.js, tripRules.js, offboardRules.js, inventoryRules.js, reportRules.js
 │   │   ├── homeView.js        home page to-dos, readiness summary, next events
 │   │   ├── activityRules.js   activity log names, change sentences, filters, last sign-in
+│   │   ├── qrCode.js          QR code SVG for the check-in poster
 │   │   └── tableCache.js      packing sheet tabs for the cache
 │   └── client/                HtmlService templates: index.html, css.html, js.html, ui.html (shared parts), per-view partials
 ├── test/                      node:test tests for src/domain, plus fakeAppsScript.js to run server code in memory (`npm test`)
@@ -204,7 +205,7 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | Calendars | Google Calendar | calendar_key, calendar_id, role (team_meeting, informational, mentor), discord_channel_id |
 | Events | Calendar event | event_id, calendar_role, gcal_event_id, gcal_link, title, description, location, start, end, meeting_type (hourly, all_day, multi_day, multi_day_child), parent_event_id, hours, required, meals, status (active, edited, cancelled), last_synced_snapshot (JSON), audience (comma list: students, leads (student_lead role), mentors, parents, sub:<Subteam>; blank = everyone), help_post (JSON of the Help needed post in Discord) |
 | CheckinPosts | Event x Discord post | post_id, event_id, channel_id, message_id, posted_at, cutoff_at, status (open, closed, failed, cancelled), last_error, shown_snapshot (JSON of the event as the post shows it) |
-| Attendance | Person x event | attendance_id, event_id, person_id, rsvp (attending, not_attending, no_response), rsvp_source (discord, web), rsvp_at, reactions (raw list), has_clock, note, checked_in_at, checked_out_at, hours_credited, nudged_at |
+| Attendance | Person x event | attendance_id, event_id, person_id, rsvp (attending, not_attending, no_response), rsvp_source (discord, web), rsvp_at, reactions (raw list), has_clock, note, checked_in_at, checked_out_at, hours_credited, nudged_at, checkin_via (kiosk, phone), checkin_place (shop, away, unknown; blank = not checked) |
 | Signups | Slot | slot_id, event_id, slot_type (meal, ride, chaperone, volunteer, shop_supervision), label, person_id, household_id, notes, status (pending, confirmed), seats, riders (comma list of person_ids) |
 | WeeklySummaries | Posted summary | summary_id, kind (team, mentor), channel_id, message_id, window_start, window_end, shown_snapshot (JSON of events as first shown), thread_message_id |
 | Purchases | Purchase request | req_id, requester_id, item, vendor, part_number, link, qty, unit_price, shipping, total, budget_line, priority (blocking, this_week, nice_to_have), need_by, why, subteam, status (submitted, lead_review, approved, in_cart, ordered, received, closed, rejected, cancelled), approver_id, approved_at, card_holder_id, order_number, order_date, tracking, received_date, receipt_link, comments (JSON), group_id (first req_id of the lines submitted together) |
@@ -303,6 +304,7 @@ Existing Google Groups (team2714.com). The system keeps membership correct; the 
 - Roster for an event: active students and mentors (from People) the event is for (its `audience`; blank = all of them) plus anyone who reacted 👍. People without a linked `discord_user_id` are listed as "not linked" in reports.
 - Report to #attendance-report after a successful cutoff: top line "<title>: N attended (H hrs each) · N didn't attend · N no response", then a thread reply with a monospace table (Name, Status, Reactions, Note).
 - The shop tablet check-in (web app kiosk view) records actual check-in and check-out. When it disagrees with RSVP, check-in wins; "RSVP yes, never checked in" is flagged in the report.
+- Phone check-in (decided 2026-12-19): a QR code by the shop door opens the Check in page; people tap "I'm here" once on their own phone. Check-in only: it counts for the whole scheduled meeting. At the shop the phone's position is compared with `shop_location` and only `shop`, `away` or `unknown` is saved (never the position); away and unknown are flagged in the report, not refused. The tablet stays as a backup. Runbook: `docs/attendance.md`.
 
 ### Calendar changes after a post exists
 - Edited: rewrite the post with ✏️ and the changed fields, plus a thread reply naming what changed. Reactions carry over.
@@ -429,6 +431,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | checkin_multi_day_days_before | 2 |
 | cutoff_late_event_time | 10:00 |
 | no_response_threshold | 3 |
+| shop_location / shop_radius_m / shop_place_names | Phone check-in: the shop's "lat, lng" (set from Shop check-in; blank = no location check), how many meters still count (150), and words in an event's location that mean the shop (shop; a blank location counts too) |
 | weekly_summary_time | SUN 12:00 |
 | mentor_summary_time | SUN 12:00 |
 | no_response_alert_time | MON 09:00 |

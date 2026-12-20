@@ -73,7 +73,20 @@
     $('view').innerHTML = '<section class="gate"><div class="gate-mark"><b>2714</b><span>BBQ Robotics</span></div><div class="gate-body">' + html + '</div></section>';
   }
 
+  // The page someone was opening (a QR code link to #checkin, say) is kept across the Google sign-in,
+  // which comes back to the bare address, and opened once they are signed in.
+  function rememberPage() {
+    var h = location.hash;
+    if (h && h.length > 1 && !/id_token=|error=/.test(h)) sessionStorage.setItem('after', h);
+  }
+  function restorePage() {
+    var h = sessionStorage.getItem('after');
+    sessionStorage.removeItem('after');
+    if (h) history.replaceState(null, '', location.pathname + location.search + h);
+  }
+
   function showSignIn(msg) {
+    rememberPage();
     showGate('<h1>Sign in</h1><p>Students use your team2714.com account. Parents use the Google account on your family’s registration.</p>' +
       (msg ? '<p id="signin-error" class="note bad">' + esc(msg) + '</p>' : '') +
       (APP.signInUrl ? '<p><a class="btn primary big" href="' + esc(APP.signInUrl) + '" target="_top">Sign in with Google</a></p>'
@@ -87,6 +100,7 @@
       sessionStorage.removeItem('noauto');
       setSession(res.sessionId);
       if (!res.me.known) return showNotOnRoster();
+      restorePage();
       setMe(res.me);
     }).withFailureHandler(function () { showSignIn('Sign-in failed. Try again.'); }).api_signIn(idToken);
   }
@@ -109,7 +123,7 @@
   // Navigation. roles: who sees the link (blank = everyone). The server checks roles again on every call.
   var STAFF = 'mentor,manager,admin', BUILDERS = 'student,student_lead,mentor,manager,admin', MANAGERS = 'manager,admin';
   var NAV = [
-    ['', [['home', 'Home', 'home'], ['calendar', 'Calendar', 'calendar'], ['help', 'Help needed', 'heart'], ['profile', 'My profile', 'user'], ['register', 'Registration', 'form', 'parent,manager,admin']]],
+    ['', [['home', 'Home', 'home'], ['checkin', 'Check in', 'check', BUILDERS], ['calendar', 'Calendar', 'calendar'], ['help', 'Help needed', 'heart'], ['profile', 'My profile', 'user'], ['register', 'Registration', 'form', 'parent,manager,admin']]],
     ['Build', [['fab', 'Fab queue', 'wrench', BUILDERS], ['purchases', 'Purchases', 'cart', BUILDERS], ['inventory', 'Inventory', 'box', BUILDERS], ['pit', 'Pit', 'battery', BUILDERS]]],
     ['Team', [['roster', 'Roster', 'users', STAFF], ['readiness', 'Readiness', 'checks', STAFF], ['records', 'Records', 'form', STAFF], ['trips', 'Travel', 'bus', STAFF], ['kiosk', 'Shop check-in', 'tablet', STAFF],
       ['attendance', 'Attendance', 'clock', MANAGERS], ['emergency', 'Emergency cards', 'medical', MANAGERS, 'chaperone'], ['partners', 'Sponsors and outreach', 'star', STAFF]]],
@@ -138,9 +152,9 @@
     document.body.classList.toggle('menu', open);
     $('menu-btn').setAttribute('aria-expanded', open);
   }
-  // Compact layout (menu in a drawer): narrow screens, and the shop tablet's check-in page at any width.
+  // Compact layout (menu in a drawer): narrow screens, and the two check-in pages at any width.
   var narrow = window.matchMedia('(max-width: 900px)');
-  function setLayout() { document.body.classList.toggle('compact', narrow.matches || state.view === 'kiosk'); }
+  function setLayout() { document.body.classList.toggle('compact', narrow.matches || state.view === 'kiosk' || state.view === 'checkin'); }
   narrow.addEventListener('change', setLayout);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') toggleMenu(false); });
 

@@ -20,16 +20,42 @@
       return api('api_kiosk', kiosk.eventId);
     }).then(function (d) { kiosk.people = d.people; }).catch(toastError).then(function () { delete kiosk.saving[personId]; kioskList(); });
   }
+  // Phone check-in setup: the QR poster for the door, and (admins) the shop's position for the location check.
+  function kioskPhoneBar(d) {
+    return '<details class="kphone"><summary>Phone check-in: QR code and shop location</summary><p class="muted">Students can check in on their own phone instead: a QR code by the door opens the Check in page. ' +
+      (d.shopSet ? 'The shop location is set, so phone check-ins away from the shop are flagged in the attendance report.' : 'The shop location is not set yet, so phone check-ins are not location checked.') + '</p>' +
+      '<p class="actions"><button type="button" onclick="kioskPoster()">' + icon('print') + 'Print QR poster</button>' +
+      (d.canSetShop ? '<button type="button" onclick="kioskSetShop(this)">' + icon('check') + (d.shopSet ? 'Move shop location to here' : 'Set shop location to here') + '</button>' : '') + '</p>' +
+      (d.canSetShop ? '<p class="muted small">Stand in the shop when you set it. Only this one spot is saved (in Settings as shop_location).</p>' : '') + '</details>';
+  }
+  function kioskPoster() {
+    var w = window.open('', '_blank');
+    api('api_checkinPoster').then(function (d) {
+      if (!w) return toast('Allow pop-ups to print the poster.', 'bad');
+      w.document.write('<!doctype html><meta charset="utf-8"><title>Check in</title><style>body{font:18px system-ui,sans-serif;text-align:center;margin:40px}h1{font-size:56px;margin:0 0 6px}p{margin:8px 0}svg{width:70vmin;height:70vmin;max-width:520px;max-height:520px;margin:24px auto;display:block}.u{color:#555;font-size:15px}</style>' +
+        '<h1>Check in</h1><p>Scan with your phone camera when you arrive, then tap <b>I’m here</b>.</p>' + d.svg + '<p class="u">' + esc(d.url) + '</p><p class="u">FRC Team 2714 BBQ Robotics</p><script>setTimeout(function(){print()},300)<\/script>');
+      w.document.close();
+    }).catch(function (e) { if (w) w.close(); toastError(e); });
+  }
+  function kioskSetShop(btn) {
+    if (!navigator.geolocation) return toast('This device cannot share its location.', 'bad');
+    btn.disabled = true;
+    navigator.geolocation.getCurrentPosition(function (p) {
+      var v = p.coords.latitude.toFixed(5) + ', ' + p.coords.longitude.toFixed(5);
+      api('api_settingsSet', 'shop_location', v).then(function () { toast('Shop location saved (within about ' + Math.round(p.coords.accuracy) + ' m).'); return refresh(); })
+        .catch(function (e) { toastError(e); btn.disabled = false; });
+    }, function () { toast('Location was not shared. Allow location for this site and try again.', 'bad'); btn.disabled = false; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  }
   VIEWS.kiosk = {
     render: function (arg) {
       return api('api_kiosk', arg || '').then(function (d) {
         kiosk.eventId = d.event_id; kiosk.people = d.people; kiosk.filter = ''; kiosk.saving = {};
-        if (!d.events.length) return uiEmpty('tablet', 'No team meeting right now', 'Check-in opens 2 hours before a meeting on the Team Meetings calendar and closes 2 hours after it ends.');
+        if (!d.events.length) return kioskPhoneBar(d) + uiEmpty('tablet', 'No team meeting right now', 'Check-in opens 2 hours before a meeting on the Team Meetings calendar and closes 2 hours after it ends.');
         var ev = d.events.filter(function (e) { return e.event_id === d.event_id; })[0];
         return '<header class="khead"><div><h1>' + esc(ev.title) + '</h1><p class="muted">' + esc(ev.when) + '</p></div><div id="kiosk-count" class="kcount"></div></header>' +
           (d.events.length > 1 ? uiTabs(d.events.map(function (e) { return [e.event_id, e.title, '#kiosk/' + encodeURIComponent(e.event_id)]; }), d.event_id, 'Meeting') : '') +
           '<div class="ktools"><label class="search">' + icon('search') + '<input id="kiosk-search" type="search" autocomplete="off" aria-label="Type your name" placeholder="Type your name" oninput="kiosk.filter=this.value;kioskList()"></label><span class="muted">Tap your name when you arrive and again when you leave.</span></div>' +
-          '<p id="kiosk-msg" class="kmsg" aria-live="polite"></p><div id="kiosk-grid" class="kgrid"></div>';
+          '<p id="kiosk-msg" class="kmsg" aria-live="polite"></p><div id="kiosk-grid" class="kgrid"></div>' + kioskPhoneBar(d);
       });
     },
     mount: kioskList

@@ -56,9 +56,56 @@ function kioskEvents(events, now, timing, beforeMin, afterMin) {
 // 'out' if checked in and not out. Returns {action, patch}.
 function kioskTap(row, now) {
   if (!row || !row.checked_in_at || row.checked_out_at) {
-    return { action: 'in', patch: { checked_in_at: now, checked_out_at: '' } };
+    return { action: 'in', patch: { checked_in_at: now, checked_out_at: '', checkin_via: 'kiosk', checkin_place: '' } };
   }
   return { action: 'out', patch: { checked_out_at: now } };
 }
 
-if (typeof module !== 'undefined') module.exports = { noResponseList, noResponseMessage, kioskEvents, kioskTap };
+// ---------- Phone check-in (docs/attendance.md): one tap, counts for the whole scheduled meeting ----------
+
+// "41.88, -87.63" -> {lat, lng}, or null when blank or not a valid position.
+function parseLatLng(s) {
+  var m = String(s == null ? '' : s).trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  var lat = Number(m[1]), lng = Number(m[2]);
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat: lat, lng: lng };
+}
+
+// Great-circle distance in meters.
+function distanceMeters(a, b) {
+  var r = 6371000, rad = Math.PI / 180;
+  var dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * r * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+// Is this meeting held at the shop? A blank location counts, and so does a location containing any of
+// the comma-separated words in `placeNames` (case ignored).
+function eventAtShop(ev, placeNames) {
+  var loc = String(ev.location || '').toLowerCase().trim();
+  if (!loc) return true;
+  return String(placeNames || '').split(',').map(function (w) { return w.trim().toLowerCase(); })
+    .some(function (w) { return w && loc.indexOf(w) >= 0; });
+}
+
+// Where a phone check-in happened. Only this word is saved, never the position.
+// shop: {lat, lng} or null (no shop set: '' = not checked). pos: {lat, lng, accuracy} or null (phone gave none).
+// Indoors a phone's fix can be off, so up to 150 m of the phone's own reported accuracy is added to the radius.
+// Returns '' (not checked), 'shop', 'away' or 'unknown' (no position).
+function checkinPlace(shop, radiusM, pos) {
+  if (!shop) return '';
+  if (!pos || pos.lat == null || pos.lng == null || isNaN(Number(pos.lat)) || isNaN(Number(pos.lng))) return 'unknown';
+  var slack = Math.min(150, Math.max(0, Number(pos.accuracy) || 0));
+  var radius = Number(radiusM) > 0 ? Number(radiusM) : 150;
+  return distanceMeters(shop, { lat: Number(pos.lat), lng: Number(pos.lng) }) <= radius + slack ? 'shop' : 'away';
+}
+
+// What a phone check-in writes. A second tap changes nothing (check-in only; no check-out).
+// Returns {already: true} or {patch}.
+function phoneCheckin(row, now, place) {
+  if (row && row.checked_in_at) return { already: true };
+  return { patch: { checked_in_at: now, checked_out_at: '', checkin_via: 'phone', checkin_place: place } };
+}
+
+if (typeof module !== 'undefined') module.exports = { noResponseList, noResponseMessage, kioskEvents, kioskTap, parseLatLng, distanceMeters, eventAtShop, checkinPlace, phoneCheckin };
