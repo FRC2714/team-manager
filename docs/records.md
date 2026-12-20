@@ -6,7 +6,7 @@ Page: **Records** (mentors and managers). Data: Dues, Forms, People and Screenin
 - **Dues** opens one student's dues for the current season. Mentors record what was paid, how and when. Only managers change the amount owed or approve a scholarship.
 - An approved scholarship settles the balance. Balance is always worked out by the app, so do not type it in the sheet.
 - **FIRST consent:** check the FIRST dashboard, tick the students who are done, and click "Ticked: FIRST consent done". Managers only. For one student, open their profile and click **Mark done** next to FIRST consent in the season checklist (Clear undoes it). The dashboard stays the source; this only records what you saw there.
-- **Ways to pay:** families are offered Zelle (`zelle_tag`) and PayPal (`paypal_email`) on Settings; a blank setting is not offered. PayPal payments are recorded here by hand with "Paid by: PayPal". The Pay with PayPal button opens PayPal's standard payment page, so PayPal's fee comes out of what the team receives; record what the family paid.
+- **Ways to pay:** families are offered Zelle (`zelle_tag`) and PayPal (`paypal_email`) on Settings; a blank setting is not offered. PayPal payments are recorded here by hand with "Paid by: PayPal"; that choice is hidden while `paypal_email` is blank (unless a payment was already recorded as PayPal). The Pay with PayPal button opens PayPal's standard payment page, so PayPal's fee comes out of what the team receives; record what the family paid.
 - To match bank deposits instead of typing payments, see `docs/reports.md`. Deposit matching only suggests Zelle; PayPal transfers to the bank arrive in lumps and are not matched.
 
 ## Screening and drivers (managers)

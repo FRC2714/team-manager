@@ -29,7 +29,7 @@ function api_records(sessionId) {
     db_where('Forms', function (f) { return String(f.season) === season && f.form_type === 'first_consent'; }).forEach(function (f) { fc[f.person_id] = f; });
     var people = db_all('People');
     var byName = function (a, b) { return a.name.localeCompare(b.name); };
-    var out = { manager: manager, canEdit: manager || !access.mentorViewOnly, season: season, duesAmount: Number(cfg_get('dues_amount', 0)), today: ymdOf(now, TEAM_TZ),
+    var out = { manager: manager, canEdit: manager || !access.mentorViewOnly, season: season, duesAmount: Number(cfg_get('dues_amount', 0)), paypalOn: mem_payWays_(0, '').some(function (w) { return w.method === 'paypal'; }), today: ymdOf(now, TEAM_TZ),
       students: people.filter(function (p) { return p.type === 'student' && p.status === 'active'; }).map(function (p) {
         var d = dues[p.person_id], f = fc[p.person_id];
         return { person_id: p.person_id, name: staff_name_(p), first_consent: !!f && READINESS_FORM_DONE.indexOf(String(f.status)) >= 0, consent_date: f ? toYmd(f.received_date) : '',
