@@ -36,6 +36,7 @@ test('a manager who gives themself the mentor role keeps manager tools, and can 
   assert.deepStrictEqual([me.type, me.first, me.status], ['mentor', 'Bo', 'active']);
   assert.strictEqual(e.rows('Roles').find((x) => x.email === BOSS).person_id, me.person_id);
   assert.ok(e.ok(BOSS, 'api_records').adults.some((a) => a.person_id === me.person_id), 'now on Records, Adults');
+  assert.equal(e.ok(BOSS, 'api_records').paypalOn, false, 'PayPal is not offered while paypal_email is blank');
   e.ok(BOSS, 'api_screeningSave', me.person_id, { completed: '2027-01-10', expires: '2029-01-10' });
   assert.strictEqual(e.ok(BOSS, 'api_me').mentorViewOnly, false);
   assert.match(e.call(BOSS, 'api_rolesSet', 'new@example.com', 'mentor').error, /first and last name/);
