@@ -150,13 +150,15 @@ function mergeReactions(existing, roster, people, reactionsByUser, now, final, h
 }
 
 // Report for #attendance-report: a top line and a monospace table for the thread.
-// rows: [{name, rsvp, reactions, note, linked, checkedIn}]. When the kiosk was used for the event, anyone who
-// said yes but never checked in is flagged in the note column.
+// rows: [{name, rsvp, reactions, note, linked, checkedIn, place}]. When anyone checked in (tablet or phone),
+// anyone who said yes but never checked in is flagged in the note column, and so is a phone check-in made
+// away from the shop (place 'away') or without a location (place 'unknown').
 function attendanceReport(title, hours, rows) {
   var kioskUsed = rows.some(function (r) { return r.checkedIn; });
   rows = rows.map(function (r) {
     if (!kioskUsed) return r;
-    var flag = r.checkedIn ? 'checked in' : (r.rsvp === 'attending' ? 'RSVP yes, never checked in' : '');
+    var where = r.place === 'away' ? ', away from the shop' : r.place === 'unknown' ? ', no location' : '';
+    var flag = r.checkedIn ? 'checked in' + where : (r.rsvp === 'attending' ? 'RSVP yes, never checked in' : '');
     return Object.assign({}, r, { note: [flag, r.note].filter(Boolean).join('; ') });
   });
   var n = function (s) { return rows.filter(function (r) { return r.rsvp === s; }).length; };

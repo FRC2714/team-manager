@@ -25,8 +25,20 @@ Nothing here posts to Discord until both are true: `DISCORD_BOT_TOKEN` is in Scr
 ## Shop check-in (kiosk)
 - On the shop tablet, a mentor or manager signs in to the team app and opens **Shop check-in**. Leave it open.
 - It shows the team meeting happening now (from 2 hours before it starts until 2 hours after it ends). Each student and mentor taps their name when they arrive and again when they leave. Typing in the box filters the names.
-- At the cutoff a check-in wins over the RSVP: someone who reacted ❌ but checked in is counted as attended. If anyone used the kiosk for that meeting, the report notes "checked in" and flags "RSVP yes, never checked in".
+- At the cutoff a check-in wins over the RSVP: someone who reacted ❌ but checked in is counted as attended. If anyone checked in (tablet or phone) for that meeting, the report notes "checked in" and flags "RSVP yes, never checked in".
 - Only names are shown on the tablet. No contact details.
+
+## Phone check-in (QR code)
+Decided 2026-12-19 by Greg: students check in on their own phones, so the shop needs no tablet. The tablet page above stays as a backup (no phone, dead battery).
+- A QR code by the shop door opens **Check in** (`#checkin`). Print it from **Shop check-in > Phone check-in: QR code and shop location > Print QR poster**. It links to `app_url` (or the `/exec` address) plus `#checkin`; the code is made in `src/domain/qrCode.js`, nothing is sent to an outside service.
+- The student signs in with their team account (the page they were opening comes back after the Google sign-in) and taps **I'm here**. Students, leads, mentors, managers and admins with an active roster record can check in. Parents cannot.
+- **Check-in only, no check-out.** Kids forget to check out, so a check-in counts for the whole scheduled meeting: at the cutoff they get the event's hours, like a 👍. A second tap changes nothing.
+- It offers the same meetings as the tablet (2 hours before the start until 2 hours after the end).
+- **Location:** for a meeting at the shop (blank location, or a location containing one of the `shop_place_names` words), the phone is asked for its position once. The server compares it with `shop_location` and saves only a word in Attendance `checkin_place`: `shop`, `away` or `unknown` (not shared). The position itself is never saved or logged. Within `shop_radius_m` (150) counts as the shop, plus up to 150 m of the phone's own reported accuracy, since indoor fixes drift.
+- A check-in is saved even when away or unknown. The attendance report notes "checked in, away from the shop" or "checked in, no location" so a mentor can look. Nothing is refused, so a student with a bad GPS fix still gets counted.
+- **Set the shop location once:** an admin stands in the shop, opens Shop check-in on a phone or laptop, and taps **Set shop location to here**. It is stored in Settings as `shop_location` ("lat, lng"). Blank = no location check.
+- `checkin_via` says how someone checked in: `kiosk` or `phone`.
+- Families should be told in the handbook or consent form that phone check-in checks whether the phone is at the shop at that moment and saves only yes or no.
 
 ## No-response alert
 - Hourly job `noResponseAlert`, acts once after `no_response_alert_time` (Monday 9:00). It posts to #mentors the students and mentors whose last `no_response_threshold` (3) closed team meetings were all "no response" (no reaction, no web RSVP, no kiosk check-in). People with fewer tracked meetings are skipped.

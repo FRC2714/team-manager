@@ -1,0 +1,49 @@
+<script>
+  // Phone check-in (docs/attendance.md). The QR code by the shop door opens #checkin. One tap per meeting:
+  // a check-in counts for the whole scheduled meeting, so there is no check-out. At the shop, the phone's
+  // position goes to the server once, which saves only "at the shop", "away" or "no location".
+  var checkin = { events: [] };
+  function checkinPosition() {
+    return new Promise(function (resolve) {
+      if (!navigator.geolocation) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        function (p) { resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }); },
+        function () { resolve(null); },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    });
+  }
+  function checkinPlaceText(place) {
+    if (place === 'away') return 'Your phone says you are not at the shop, so a mentor will double-check this one.';
+    if (place === 'unknown') return 'Your location was not shared, so a mentor will double-check this one.';
+    return '';
+  }
+  function checkinGo(eventId, btn) {
+    var ev = checkin.events.filter(function (e) { return e.event_id === eventId; })[0];
+    btn.disabled = true;
+    btn.textContent = ev && ev.askLocation ? 'Checking location…' : 'Saving…';
+    (ev && ev.askLocation ? checkinPosition() : Promise.resolve(null)).then(function (pos) {
+      btn.textContent = 'Saving…';
+      return api('api_checkin', eventId, pos);
+    }).then(function (r) {
+      toast((r.already ? 'You were already checked in at ' + r.at + '.' : 'Checked in at ' + r.at + '.') + ' ' + checkinPlaceText(r.place), 'ok');
+      return refresh();
+    }).catch(function (e) { toastError(e); btn.disabled = false; btn.textContent = 'I’m here'; });
+  }
+  VIEWS.checkin = {
+    render: function () {
+      return api('api_checkinStatus').then(function (d) {
+        checkin.events = d.events;
+        var hi = '<header class="khead"><div><h1>Check in</h1><p class="muted">' + (d.name ? 'Hi ' + esc(d.name) + '. ' : '') + 'One tap when you arrive. It counts for the whole meeting.</p></div></header>';
+        if (!d.linked) return hi + uiEmpty('user', 'Your account is not on the roster', 'Ask a mentor to check you in on the shop tablet, and to link your account.');
+        if (!d.events.length) return hi + uiEmpty('clock', 'No team meeting right now', 'Check-in opens 2 hours before a meeting on the Team Meetings calendar and closes 2 hours after it ends.');
+        return hi + d.events.map(function (e) {
+          return '<section class="card checkin"><h2>' + esc(e.title) + '</h2><p class="muted">' + esc(e.when) + '</p>' +
+            (e.checkedIn ? '<p class="checked">' + icon('check') + '<span>You’re checked in<small>since ' + esc(e.checkedIn) + '</small></span></p>' + (checkinPlaceText(e.place) ? '<p class="muted small">' + esc(checkinPlaceText(e.place)) + '</p>' : '')
+              : '<button type="button" class="primary big" onclick="checkinGo(\'' + esc(e.event_id) + '\', this)">I’m here</button>' +
+                (e.askLocation ? '<p class="muted small">Your phone will ask to share your location. It is only used to check you are at the shop, and is not saved.</p>' : '')) +
+            '</section>';
+        }).join('');
+      });
+    }
+  };
+</script>

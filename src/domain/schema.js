@@ -16,7 +16,7 @@ var SCHEMA_TABLES = {
   Calendars: { idPrefix: null, cols: ['calendar_key', 'calendar_id', 'role', 'discord_channel_id'] },
   Events: { idPrefix: 'E', cols: ['event_id', 'calendar_role', 'gcal_event_id', 'gcal_link', 'title', 'description', 'location', 'start', 'end', 'meeting_type', 'parent_event_id', 'hours', 'required', 'meals', 'status', 'last_synced_snapshot', 'audience', 'help_post'] },
   CheckinPosts: { idPrefix: 'CP', cols: ['post_id', 'event_id', 'channel_id', 'message_id', 'posted_at', 'cutoff_at', 'status', 'last_error', 'shown_snapshot'] },
-  Attendance: { idPrefix: 'AT', cols: ['attendance_id', 'event_id', 'person_id', 'rsvp', 'rsvp_source', 'rsvp_at', 'reactions', 'has_clock', 'note', 'checked_in_at', 'checked_out_at', 'hours_credited', 'nudged_at'] },
+  Attendance: { idPrefix: 'AT', cols: ['attendance_id', 'event_id', 'person_id', 'rsvp', 'rsvp_source', 'rsvp_at', 'reactions', 'has_clock', 'note', 'checked_in_at', 'checked_out_at', 'hours_credited', 'nudged_at', 'checkin_via', 'checkin_place'] },
   Signups: { idPrefix: 'S', cols: ['slot_id', 'event_id', 'slot_type', 'label', 'person_id', 'household_id', 'notes', 'status', 'seats', 'riders'] },
   WeeklySummaries: { idPrefix: 'WS', cols: ['summary_id', 'kind', 'channel_id', 'message_id', 'window_start', 'window_end', 'shown_snapshot', 'thread_message_id'] },
   Purchases: { idPrefix: 'R', cols: ['req_id', 'requester_id', 'item', 'vendor', 'part_number', 'link', 'qty', 'unit_price', 'shipping', 'total', 'budget_line', 'priority', 'need_by', 'why', 'subteam', 'status', 'approver_id', 'approved_at', 'card_holder_id', 'order_number', 'order_date', 'tracking', 'received_date', 'receipt_link', 'comments', 'group_id'] },
