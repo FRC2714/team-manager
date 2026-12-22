@@ -207,7 +207,26 @@ function prov_createUser_(person) {
     db_update('People', person.person_id, { team_email: email }, 'provisioning');
     prov_setAccount_(person.person_id, 'workspace', email, 'active');
   });
-  return 'Created ' + email + '; recovery email set to the family address';
+  return 'Created ' + email + '; recovery email set to the family address' + prov_welcomeEmail_(person, email, house);
+}
+
+// Tells the student (guardians copied) how to set a password. The account already exists, so a failure here
+// is reported on the row but never undoes or fails the creation. Off when account_welcome_emails is not on.
+function prov_welcomeEmail_(person, email, house) {
+  if (String(cfg_get('account_welcome_emails', 'on')).toLowerCase() !== 'on') return '';
+  try {
+    var ids = house ? [house.primary_guardian_id, house.secondary_guardian_id].filter(Boolean) : [];
+    db_where('People', function (p) { return p.type === 'parent' && p.household_id === person.household_id && person.household_id; })
+      .forEach(function (p) { if (ids.indexOf(p.person_id) < 0) ids.push(p.person_id); });
+    var guardians = ids.map(function (id) { return db_get('People', id); }).filter(Boolean);
+    var m = newAccountEmail(person, email, guardians);
+    if (!m) return '; no one to email (add a personal or guardian email)';
+    mail_send_(m.to, m.subject, Object.assign({ cc: m.cc }, m.spec));
+    return '; emailed ' + m.to.concat(m.cc).join(', ');
+  } catch (e) {
+    console.error('welcome email: ' + e.message);
+    return '; the how-to-sign-in email failed, tell the family by hand';
+  }
 }
 
 function prov_setAccount_(personId, service, handle, status) {

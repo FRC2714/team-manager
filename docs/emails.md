@@ -40,6 +40,7 @@ Writes the emails the real server code would send, with made-up data, to `email-
 | --- | --- | --- |
 | Please register your family | New family | A manager invites them |
 | Registration received | Family | They submit registration |
+| Team account ready (how to sign in) | The student's personal address, guardians copied | When a manager runs a Create team account row on the Accounts queue, unless `account_welcome_emails` is off |
 | Items still needed | Families with gaps | Monday 8:00, only when `readiness_emails` is on |
 | Readiness summary | Managers | Monday 8:00 |
 | Screening ends soon | That adult | Monday 8:00, within 30 days of expiry |

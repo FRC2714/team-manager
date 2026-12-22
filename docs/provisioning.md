@@ -30,6 +30,8 @@ Rows queued by registration or the roster import show up here too. So do the Dri
 ## New student accounts
 Address is first.last@team2714.com (preferred name if set, accents removed, a number added if taken), in the org unit `_config` `workspace_student_ou` (default `/`). The password is random and is never stored, logged or shown to anyone. The account's recovery email is the student's personal email, or the primary guardian's, so the family sets the real password with "Forgot password" on the Google sign-in page. Tell families that is the first step. This only works if user password recovery is turned on in Google Admin (Security > Authentication > Password recovery; `docs/setup.md` step 18). If it is off, a manager resets the password in Google Admin and gives it to the family.
 
+**The family is emailed automatically** when the account is created: To the student's personal address, with the guardians (primary, secondary and any other parent on the household) copied. It gives the new team address and the Forgot password steps, and never a password. If the student has no personal address, the guardians are the recipients. The new mailbox itself cannot be read until a password is set, so it is not used. The row's result says who was emailed; a failed email is noted there but does not undo the account, so tell that family by hand. Turn it off with `account_welcome_emails` = `off` on the Settings page (default on).
+
 ## Onshape checklist
 Onshape Education has no usable API for this. The page lists active members with an Onshape email whose access is not confirmed. Add them in Onshape, then click "Added in Onshape".
 
