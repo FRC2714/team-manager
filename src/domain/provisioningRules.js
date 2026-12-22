@@ -164,6 +164,48 @@ function planReconcile(desired, actual, open, emailToPerson) {
   };
 }
 
+// The email a family gets when a student's team account is created. The new mailbox cannot be read until the
+// student sets a password, so it goes to the student's personal address (To) with the guardians copied (Cc);
+// with no personal address for the student, the guardians are the recipients. Never carries a password:
+// the starting one is random and unknown to everyone. guardians: People rows. Returns {to, cc, subject, spec},
+// or null when there is nobody to write to.
+function newAccountEmail(student, teamEmail, guardians) {
+  var seen = {};
+  var uniq = function (list) {
+    return list.map(function (e) { return String(e || '').trim(); }).filter(function (e) {
+      var k = e.toLowerCase();
+      if (!e || e.indexOf('@') < 0 || seen[k]) return false;
+      seen[k] = true; return true;
+    });
+  };
+  var to = uniq([student && student.personal_email]);
+  var cc = uniq((guardians || []).map(function (g) { return g.personal_email || g.team_email; }));
+  if (!to.length) { to = cc; cc = []; }
+  if (!to.length) return null;
+  var name = (String(student.preferred_name || '').trim() || student.first || '') + ' ' + (student.last || '');
+  var first = String(student.preferred_name || '').trim() || student.first || 'your student';
+  return {
+    to: to, cc: cc,
+    subject: 'BBQ Robotics (FRC 2714): ' + first + '\'s team account is ready',
+    spec: {
+      audience: 'family',
+      title: 'Your team account is ready',
+      intro: name.trim() + ' now has a BBQ Robotics Google account. It is used for the team calendar, Drive and the Team Manager app. Nobody has been given a password yet, so the first step is to set one.',
+      blocks: [
+        { heading: 'Account', rows: [['Student', name.trim()], ['Team email', teamEmail]] },
+        { heading: 'Set your password (about 2 minutes)', list: [
+          'Open the Google sign-in page (the button below) and enter ' + teamEmail + '.',
+          'Click Next, then Forgot password?',
+          'Google sends a verification code to a personal or family address on file. It is the address this message was sent to, so check there.',
+          'Enter the code and choose a new password.',
+          'Sign in at app.team2714.com with the team email to use the Team Manager.'] },
+        { callout: 'If Google does not offer a code, or the code never arrives, email contact@team2714.com and a manager will reset the password.', tone: 'info' }
+      ],
+      button: { label: 'Open Google sign-in', url: 'https://accounts.google.com/' }
+    }
+  };
+}
+
 // A new team account name: first.last@domain, made unique against taken (lowercase emails).
 function teamEmailFor(person, domain, taken) {
   var clean = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
@@ -184,4 +226,4 @@ function provJoinRoles(p, hasActiveStudent) {
   return [];
 }
 
-if (typeof module !== 'undefined') module.exports = { provJoinRoles, PROV_DISCORD_MANAGED, desiredAccess, planReconcile, teamEmailFor };
+if (typeof module !== 'undefined') module.exports = { newAccountEmail, provJoinRoles, PROV_DISCORD_MANAGED, desiredAccess, planReconcile, teamEmailFor };

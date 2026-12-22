@@ -425,6 +425,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | group_leads | Retired 2026-12-16: events no longer add groups as guests (calendars are shared instead) |
 | readiness_emails | on or off (default off). When on, families get the Monday email of missing items |
 | readiness_check_time | MON 08:00 |
+| account_welcome_emails | on or off (default on). When a team account is created from the Accounts queue, email the student's personal address (guardians copied) how to set the password |
 | offboard_suspend_days | 30. Days after leaving before the Accounts queue suggests suspending the account |
 | checkin_hourly_hours_before | 4 |
 | checkin_all_day_time | 16:00 |
