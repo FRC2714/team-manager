@@ -167,9 +167,10 @@ function planReconcile(desired, actual, open, emailToPerson) {
 // The email a family gets when a student's team account is created. The new mailbox cannot be read until the
 // student sets a password, so it goes to the student's personal address (To) with the guardians copied (Cc);
 // with no personal address for the student, the guardians are the recipients. Never carries a password:
-// the starting one is random and unknown to everyone. guardians: People rows. Returns {to, cc, subject, spec},
-// or null when there is nobody to write to.
-function newAccountEmail(student, teamEmail, guardians) {
+// the starting one is random and unknown to everyone. guardians: People rows. recovery: the one address Google
+// sends its code to, named in the steps so copied guardians know whose inbox to check.
+// Returns {to, cc, subject, spec}, or null when there is nobody to write to.
+function newAccountEmail(student, teamEmail, guardians, recovery) {
   var seen = {};
   var uniq = function (list) {
     return list.map(function (e) { return String(e || '').trim(); }).filter(function (e) {
@@ -196,7 +197,7 @@ function newAccountEmail(student, teamEmail, guardians) {
         { heading: 'Set your password (about 2 minutes)', list: [
           'Open the Google sign-in page (the button below) and enter ' + teamEmail + '.',
           'Click Next, then Forgot password?',
-          'Google sends a verification code to a personal or family address on file. It is the address this message was sent to, so check there.',
+          'Google sends a verification code to ' + recovery + ' only. Check that inbox, or ask the person who uses it.',
           'Enter the code and choose a new password.',
           'Sign in at app.team2714.com with the team email to use the Team Manager.'] },
         { callout: 'If Google does not offer a code, or the code never arrives, email contact@team2714.com and a manager will reset the password.', tone: 'info' }
@@ -204,6 +205,21 @@ function newAccountEmail(student, teamEmail, guardians) {
       button: { label: 'Open Google sign-in', url: 'https://accounts.google.com/' }
     }
   };
+}
+
+// The guardians to use for a student's new account: primary, secondary, then other parents in the household,
+// leaving out anyone marked inactive. house may be null; people: People rows.
+function accountGuardians(student, house, people) {
+  var ids = house ? [house.primary_guardian_id, house.secondary_guardian_id].filter(Boolean) : [];
+  people.forEach(function (p) { if (p.type === 'parent' && student.household_id && p.household_id === student.household_id) ids.push(p.person_id); });
+  return ids.filter(function (id, i) { return ids.indexOf(id) === i; })
+    .map(function (id) { return people.filter(function (p) { return p.person_id === id; })[0]; })
+    .filter(function (p) { return p && p.status !== 'inactive'; });
+}
+
+// The one address Google's Forgot password code goes to: the student's own, or the first guardian who has one.
+function accountRecoveryEmail(student, guardians) {
+  return [student].concat(guardians).map(function (p) { return String(p.personal_email || '').trim(); }).filter(Boolean)[0] || '';
 }
 
 // A new team account name: first.last@domain, made unique against taken (lowercase emails).
@@ -226,4 +242,4 @@ function provJoinRoles(p, hasActiveStudent) {
   return [];
 }
 
-if (typeof module !== 'undefined') module.exports = { newAccountEmail, provJoinRoles, PROV_DISCORD_MANAGED, desiredAccess, planReconcile, teamEmailFor };
+if (typeof module !== 'undefined') module.exports = { newAccountEmail, accountGuardians, accountRecoveryEmail, provJoinRoles, PROV_DISCORD_MANAGED, desiredAccess, planReconcile, teamEmailFor };

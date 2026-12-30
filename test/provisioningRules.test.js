@@ -109,7 +109,7 @@ test('GitHub: with no alumni team, people who left are removed from the org and 
 test('newAccountEmail: student personal address in To, guardians copied, duplicates dropped', () => {
   const kid = { first: 'Maya', last: 'Example', personal_email: 'Maya.Kid@gmail.com' };
   const guards = [{ personal_email: 'mom@gmail.com' }, { personal_email: 'maya.kid@gmail.com' }, { personal_email: 'dad@gmail.com' }, { personal_email: 'mom@gmail.com' }, { personal_email: '' }];
-  const m = D.newAccountEmail(kid, 'maya.example@team2714.com', guards);
+  const m = D.newAccountEmail(kid, 'maya.example@team2714.com', guards, 'Maya.Kid@gmail.com');
   assert.deepEqual(m.to, ['Maya.Kid@gmail.com']);
   assert.deepEqual(m.cc, ['mom@gmail.com', 'dad@gmail.com']);
   assert.match(m.subject, /Maya's team account is ready/);
@@ -119,7 +119,7 @@ test('newAccountEmail: student personal address in To, guardians copied, duplica
 
 test('newAccountEmail: with no student address the guardians are the recipients; nobody at all gives null', () => {
   const kid = { first: 'Maya', last: 'Example' };
-  const m = D.newAccountEmail(kid, 'm@team2714.com', [{ personal_email: 'mom@gmail.com' }, { personal_email: 'dad@gmail.com' }]);
+  const m = D.newAccountEmail(kid, 'm@team2714.com', [{ personal_email: 'mom@gmail.com' }, { personal_email: 'dad@gmail.com' }], 'mom@gmail.com');
   assert.deepEqual(m.to, ['mom@gmail.com', 'dad@gmail.com']);
   assert.deepEqual(m.cc, []);
   assert.equal(D.newAccountEmail(kid, 'm@team2714.com', []), null);

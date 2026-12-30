@@ -32,8 +32,21 @@ test('creating the account emails the student and copies both guardians', () => 
   assert.equal(e.mail[0].cc, 'mom@gmail.com,dad@gmail.com');
   assert.match(e.mail[0].body, /maya\.example@team2714\.com/);
   assert.match(e.mail[0].body, /Forgot password/);
+  assert.match(e.mail[0].body, /code to maya\.kid@gmail\.com only/);
+  assert.equal(e.created[0].recoveryEmail, 'maya.kid@gmail.com');
   assert.ok(!e.mail[0].body.includes('random'), 'the starting password is never in the email');
   assert.match(result, /emailed maya\.kid@gmail\.com, mom@gmail\.com, dad@gmail\.com/);
+});
+
+test('an inactive guardian is not emailed and is not the recovery address', () => {
+  const e = setup();
+  e.g.db_update('People', 'P-0001', { personal_email: '' }, 'test');
+  e.g.db_update('People', 'P-0002', { status: 'inactive' }, 'test');
+  run(e);
+  assert.equal(e.created[0].recoveryEmail, 'dad@gmail.com');
+  assert.equal(e.mail[0].to, 'dad@gmail.com');
+  assert.ok(!e.mail[0].cc);
+  assert.match(e.mail[0].body, /code to dad@gmail\.com only/);
 });
 
 test('account_welcome_emails off sends nothing but still creates the account', () => {

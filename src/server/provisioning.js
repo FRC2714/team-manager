@@ -187,8 +187,8 @@ function prov_createUser_(person) {
   if (person.team_email) return 'Already has ' + person.team_email;
   var domain = cfg_get('workspace_domain', 'team2714.com');
   var house = person.household_id ? db_get('Households', person.household_id) : null;
-  var guardian = house && house.primary_guardian_id ? db_get('People', house.primary_guardian_id) : null;
-  var recovery = person.personal_email || (guardian && guardian.personal_email) || '';
+  var guardians = accountGuardians(person, house, db_all('People'));
+  var recovery = accountRecoveryEmail(person, guardians);
   if (!recovery) throw new Error('No personal or guardian email to use for account recovery');
   var email = '';
   for (var i = 0; i < 10 && !email; i++) {
@@ -207,19 +207,15 @@ function prov_createUser_(person) {
     db_update('People', person.person_id, { team_email: email }, 'provisioning');
     prov_setAccount_(person.person_id, 'workspace', email, 'active');
   });
-  return 'Created ' + email + '; recovery email set to the family address' + prov_welcomeEmail_(person, email, house);
+  return 'Created ' + email + '; recovery email set to the family address' + prov_welcomeEmail_(person, email, guardians, recovery);
 }
 
 // Tells the student (guardians copied) how to set a password. The account already exists, so a failure here
 // is reported on the row but never undoes or fails the creation. Off when account_welcome_emails is not on.
-function prov_welcomeEmail_(person, email, house) {
+function prov_welcomeEmail_(person, email, guardians, recovery) {
   if (String(cfg_get('account_welcome_emails', 'on')).toLowerCase() !== 'on') return '';
   try {
-    var ids = house ? [house.primary_guardian_id, house.secondary_guardian_id].filter(Boolean) : [];
-    db_where('People', function (p) { return p.type === 'parent' && p.household_id === person.household_id && person.household_id; })
-      .forEach(function (p) { if (ids.indexOf(p.person_id) < 0) ids.push(p.person_id); });
-    var guardians = ids.map(function (id) { return db_get('People', id); }).filter(Boolean);
-    var m = newAccountEmail(person, email, guardians);
+    var m = newAccountEmail(person, email, guardians, recovery);
     if (!m) return '; no one to email (add a personal or guardian email)';
     mail_send_(m.to, m.subject, Object.assign({ cc: m.cc }, m.spec));
     return '; emailed ' + m.to.concat(m.cc).join(', ');
