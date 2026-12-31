@@ -6,7 +6,7 @@
 //   Until that trigger is installed copies live for 60 seconds only.
 // - Restricted tabs and the big logs are never copied. Only readiness yes/no results are kept for those.
 
-var CACHE_SKIP_ = { Audit: true, Jobs: true, SignIns: true };
+var CACHE_SKIP_ = { Audit: true, Jobs: true, SignIns: true, DiscordMedia: true };
 var CACHE_CHUNK_ = 90000;      // CacheService allows 100 KB per value
 var CACHE_MAX_CHUNKS_ = 12;
 var CACHE_ZIP_OVER_ = 30000;   // characters; smaller text is stored as is (safe under 100 KB even with accents)

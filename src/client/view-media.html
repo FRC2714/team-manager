@@ -1,0 +1,41 @@
+<script>
+  // Discord photos (managers): the archive that copies photos and videos from Discord into the Shared Drive.
+  var MEDIA_WHY = { too_large: 'Too big to copy', missing: 'Gone from Discord', failed: 'Would not download' };
+  function mediaStart() {
+    uiConfirm('Copy photos from Discord?', 'Every photo, video and sound file in every channel the bot can see is copied to the Shared Drive, where only managers can open it. That includes private channels the bot is in. Many show students, so check media releases before posting any of them.', 'Start')
+      .then(function (yes) { if (yes) act(api('api_mediaStart'), 'Started. The first files appear within 30 minutes.'); });
+  }
+  function mediaState(d) {
+    if (!d.on) return d.error ? ['Stopped by a problem', 'bad'] : ['Paused', 'warn'];
+    if (d.phase === 'idle') return ['Up to date', 'ok'];
+    return [d.phase === 'scan' ? 'Starting within 30 minutes' : 'Copying', ''];
+  }
+  function mediaChannelRow(c) {
+    var s = c.waiting ? ['Copying', ''] : c.noAccess ? ['Bot cannot open', 'warn'] : ['Up to date', 'ok'];
+    return '<tr><td>#' + esc(c.name) + (c.threads ? ' <small class="muted">and ' + c.threads + (c.threads === 1 ? ' thread' : ' threads') + '</small>' : '') + '</td><td>' + esc(c.saved) + '</td><td>' + esc(c.notSaved) + '</td><td>' + uiPill(s[0], s[1]) + '</td></tr>';
+  }
+
+  VIEWS.media = {
+    render: function () {
+      return api('api_media').then(function (d) {
+        var sub = 'Copies photos, videos and sound files from Discord into the Shared Drive, sorted by season and channel. Managers only.';
+        if (!d.started) {
+          return uiHead('Discord photos', sub) + '<section class="card">' + uiEmpty('camera', 'Nothing copied yet', 'The first copy works through every old message in small batches, so it can take days. After that, new files are added each night.') +
+            '<p style="text-align:center"><button type="button" class="primary" onclick="mediaStart()">Start copying</button></p></section>';
+        }
+        var s = mediaState(d), sum = function (k) { return d.channels.reduce(function (n, c) { return n + c[k]; }, 0); };
+        var buttons = (d.folderUrl ? '<a class="btn" href="' + esc(d.folderUrl) + '" target="_blank" rel="noopener">Open the folder</a>' : '') +
+          (!d.on ? '<button type="button" class="primary" onclick="act(api(\'api_mediaStart\'), \'Resumed. It continues within 30 minutes.\')">Resume</button>' :
+            (d.phase === 'idle' ? '<button type="button" onclick="act(api(\'api_mediaStart\'), \'It looks for new files within 30 minutes.\')">Look for new files</button>' : '') +
+            '<button type="button" onclick="act(api(\'api_mediaPause\'), \'Paused\')">Pause</button>');
+        return uiHead('Discord photos', sub, buttons) +
+          '<section class="card"><p>' + uiPill(s[0], s[1]) + '</p>' + (d.error ? '<p class="error">' + esc(d.error) + '</p>' : '') +
+          '<div class="stats">' + uiStat('Files saved', sum('saved')) + uiStat('Not saved', sum('notSaved')) + uiStat('Channels and threads left', sum('waiting')) + '</div></section>' +
+          '<section class="card"><h2>Channels</h2>' + (d.channels.length ? '<div class="scroll"><table><thead><tr><th>Channel</th><th>Saved</th><th>Not saved</th><th>Status</th></tr></thead><tbody>' + d.channels.map(mediaChannelRow).join('') + '</tbody></table></div>' : '<p class="note">The channel list appears after the first run.</p>') + '</section>' +
+          (d.problems.length ? '<section class="card"><h2>Not saved</h2><p>Open the message in Discord to save these by hand.</p><div class="scroll"><table><thead><tr><th>File</th><th>Channel</th><th>Why</th><th></th></tr></thead><tbody>' + d.problems.map(function (p) {
+            return '<tr><td>' + esc(p.name) + ' <small class="muted">' + esc(p.size) + ' MB</small></td><td>#' + esc(p.channel) + '</td><td>' + esc(MEDIA_WHY[p.status] || p.status) + '</td><td><a href="' + esc(p.link) + '" target="_blank" rel="noopener">Open message</a></td></tr>';
+          }).join('') + '</tbody></table></div></section>' : '');
+      });
+    }
+  };
+</script>

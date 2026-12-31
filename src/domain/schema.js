@@ -44,6 +44,8 @@ var SCHEMA_TABLES = {
   BatteryLog: { idPrefix: 'BL', cols: ['log_id', 'battery_id', 'at', 'action', 'match', 'voltage', 'resistance', 'note', 'person_id'] },
   PitLog: { idPrefix: 'PL', cols: ['pit_id', 'at', 'event_id', 'match', 'issue', 'fix', 'status', 'person_id', 'fixed_by', 'fixed_at'] },
   Deposits: { idPrefix: 'DP', cols: ['deposit_id', 'date', 'amount', 'description', 'source_key', 'status', 'dues_id', 'matched_by'] },
+  MediaChannels: { idPrefix: null, cols: ['channel_id', 'channel', 'thread', 'last_message_id', 'latest_message_id', 'saved', 'not_saved', 'status'] },
+  DiscordMedia: { idPrefix: null, log: true, cols: ['attachment_id', 'posted_at', 'channel', 'thread', 'author', 'person_id', 'file_name', 'type', 'size_mb', 'status', 'file_link', 'message_link', 'message_text', 'archived_at'] },
   _config: { idPrefix: null, hidden: true, cols: ['key', 'value'] },
 
   // ----- Restricted Sheet -----

@@ -81,7 +81,7 @@
   var prov = [['P-0003', 'discord', 'add_role', 'Student', 'Active student'], ['P-0004', 'workspace', 'create_user', 'jordan.lee@team2714.com', 'No team email yet'], ['P-0005', 'groups', 'add_group', 'students@team2714.com', 'Active student'], ['P-0100', 'groups', 'remove_group', 'business@team2714.com', 'Not on that subteam']].map(function (r, i) { return { prov_id: 'V-' + i, person: nameOf(r[0]), service: r[1], action: r[2], target: r[3], member: i === 2 ? 'ava@team2714.com' : '', reason: r[4], status: i === 2 ? 'approved' : 'pending', result: '', updated: ymd(-1) }; });
   var posts = [{ post_id: 'C-3', title: 'Build meeting', when: 'Today, 6 to 9 pm', status: 'open', cutoff: 'Tomorrow, 12:00 am', last_error: '', link: 'https://discord.com/' }, { post_id: 'C-2', title: 'Open shop', when: 'Yesterday, 10 am to 4 pm', status: 'failed', cutoff: 'Today, 12:00 am', last_error: '1 person who reacted is not on the roster.', link: 'https://discord.com/' }, { post_id: 'C-1', title: 'Build meeting', when: '3 days ago, 6 to 9 pm', status: 'closed', cutoff: '', last_error: '', link: 'https://discord.com/' }];
   var roles = [{ email: 'dana@team2714.com', roles: 'mentor, manager, admin', name: 'Dana Kessler' }, { email: 'raj@example.com', roles: 'mentor', name: 'Raj Pillai' }, { email: 'priya@team2714.com', roles: 'student, student_lead', name: 'Priya Patel' }, { email: 'someone.new@example.com', roles: 'mentor', name: '' }];
-  var phoneIn = false;
+  var phoneIn = false; var mediaOn = null;
   var kiosk = {};
   var config = { season: '2027', timezone: 'America/Chicago', discord_posting: 'on', summary_email_parents: 'off', checkin_hourly_hours_before: '4', weekly_summary_time: 'SUN 12:00', laser_approved_materials: 'Plywood, acrylic, MDF, cardboard, paper', registration_due: ymd(12), dues_amount: '350' };
   var find = function (list, k, v) { return list.filter(function (x) { return x[k] === v; })[0]; };
@@ -212,6 +212,12 @@
     api_screeningSave: function (id, v) { if (v.expires <= v.completed) return { errors: { expires: 'This must be after the completed date.' } }; Object.assign(find(adults, 'person_id', id), { completed: v.completed, expires: v.expires, current: v.expires >= ymd(0) }); return {}; },
     api_driverSave: function (id, u) { find(adults, 'person_id', id).driver_until = u; return {}; },
     api_compliance: function () { return { open: finds.filter(function (f) { return f.status === 'open'; }), acknowledged: finds.filter(function (f) { return f.status === 'acknowledged'; }), closed: finds.filter(function (f) { return /closed|resolved/.test(f.status); }), last: { at: at(0, 4), error: '' } }; },
+    api_media: function () {
+      return mediaOn === null ? { started: false } : { started: true, on: mediaOn, phase: 'read', day: ymd(0), error: '', folderUrl: 'https://example.com/folder',
+        channels: [{ name: 'build-photos', threads: 3, saved: 412, notSaved: 1, waiting: 0, noAccess: 0 }, { name: 'general', threads: 0, saved: 96, notSaved: 0, waiting: 1, noAccess: 0 }, { name: 'leads', threads: 0, saved: 0, notSaved: 0, waiting: 0, noAccess: 1 }],
+        problems: [{ at: Date.now() - 86400000 * 30, channel: 'build-photos', name: '2026-12-01 1802 Ava Chen 4821 drive test.mp4', size: 88.4, status: 'too_large', link: 'https://example.com/message' }] };
+    },
+    api_mediaStart: function () { mediaOn = true; return {}; }, api_mediaPause: function () { mediaOn = false; return {}; },
     api_activity: function (o) {
       var t = Date.now(), h = 3600000;
       if (o.kind === 'people') return { kind: 'people', people: [{ person_id: 'P-0003', name: 'Sam Rivera', type: 'parent', last: 0, count30: 0 }, { person_id: 'P-0001', name: 'Ava Chen', type: 'student', last: t - 30 * h, count30: 4 }, { person_id: 'P-0002', name: 'Jordan Lee', type: 'mentor', last: t - 2 * h, count30: 11 }] };
