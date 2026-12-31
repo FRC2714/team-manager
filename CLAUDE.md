@@ -40,6 +40,7 @@ Non-goals: replacing FIRST's own registration (FIRST dashboard stays the source 
 | Chat platform | Discord only (no Slack). The existing ChronicleBot is retired once our check-in posts are confirmed working. |
 | Discord interactivity | No slash commands or buttons (they need an always-on HTTPS endpoint with Ed25519 verification that Apps Script cannot serve reliably). Bot posts link to web app pages instead. A small hosted helper can be added later if wanted. |
 | Discord relay | Discord answers guild and channel calls from Google's servers with 403 40333, so every Discord call goes through a Cloudflare Worker (`relay/worker.mjs`, free plan, owned by manager@). It holds no secrets: Apps Script sends the token per request and the Worker only forwards our bot's calls to our guild. Decided 2026-12-13. Runbook: `docs/discord-relay.md`. |
+| Discord photo archive | Photos, videos and sound files from every channel the bot can see are copied to the Shared Drive (managers only). Decided 2026-12-31 by Greg. Runbook: `docs/discord-media.md`. |
 | Web address | The app lives at https://app.team2714.com: Cloudflare Pages (owned by manager@, built from `web/` on every push to main) serves the client pages, and a Pages Function forwards each server call to the Apps Script `doPost`. This replaced IONOS frame forwarding, which broke Google sign-in in browsers that block third-party cookies (400 errors). Because the calls now come from Cloudflare, the deployment's access is **"Anyone"** (no Google login gate); every endpoint still checks our own session and role. Decided 2026-12-14. Runbook: `docs/web-domain.md`. |
 | Calendar sharing | Events reach people's own Google Calendars because each team calendar is shared with students@, parents@ and mentors@ (Mentor-only: mentors@), not by adding groups as guests. Google capped outside guests per account and new events lost their guests. Decided 2026-12-16 by Greg, who approved the one-time add-this-calendar email to families. |
 | Youth protection | No bot can read Discord DMs. The adult-student messaging rule is policy (handbook and consent form); the system runs a nightly sweep of everything it can see. |
@@ -120,6 +121,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone"** (since 20
 │   │   ├── jobs.js            trigger entry points, chunking, Jobs log
 │   │   ├── home.js            home page: one call that gathers each module's summary
 │   │   ├── activity.js        sign-in log and the managers' Activity log page (docs/activity.md)
+│   │   ├── media.js           Discord photo archive (docs/discord-media.md)
 │   │   └── webapp.js          doGet, server endpoints called via google.script.run
 │   ├── domain/                PURE functions only: no Apps Script services, no I/O
 │   │   ├── attendanceRules.js reaction -> status, hours, cutoff time, nudge rule
@@ -135,6 +137,7 @@ Deploy the web app to execute as **manager@** with access **"Anyone"** (since 20
 │   │   ├── recordsRules.js, signupRules.js, tripRules.js, offboardRules.js, inventoryRules.js, reportRules.js
 │   │   ├── homeView.js        home page to-dos, readiness summary, next events
 │   │   ├── activityRules.js   activity log names, change sentences, filters, last sign-in
+│   │   ├── mediaRules.js      Discord photo archive: which files, names, channels to read, errors
 │   │   ├── qrCode.js          QR code SVG for the check-in poster
 │   │   └── tableCache.js      packing sheet tabs for the cache
 │   └── client/                HtmlService templates: index.html, css.html, js.html, ui.html (shared parts), per-view partials
@@ -233,6 +236,8 @@ All tabs: column A is the ID; header row 1; `created_at`, `updated_at`, `updated
 | Jobs | Job run | run_id, job, started, finished, rows_processed, cursor, status, error |
 | Audit | Write | timestamp, user, tab, row_id, field, old, new |
 | SignIns | Sign-in, sign-out or refused sign-in | timestamp, email, person_id, roles, event (sign_in, sign_out, refused), method (google, team_account), detail (refusal reason). Shown with Audit and AccessLog on the managers' Activity log page (docs/activity.md) |
+| MediaChannels | Discord channel or thread | channel_id, channel, thread, last_message_id, latest_message_id, saved, not_saved, status (waiting, done, no_access) |
+| DiscordMedia | Photo, video or sound file from Discord | attachment_id, posted_at, channel, thread, author, person_id, file_name, type, size_mb, status (saved, too_large, missing, failed), file_link, message_link, message_text, archived_at |
 | _config | Setting | key, value (see section 12) |
 
 ### Restricted Sheet
@@ -466,6 +471,7 @@ Findings post once to #compliance-alerts and email the managers; later sweeps up
 | readinessCheck | Monday | Per-family gap emails; summary to managers |
 | purchaseFollowUp | Daily | Nudge approvers after 2 days; flag shipped-not-received after 10 days |
 | fabNotifications | Every 15 min | Post status changes to #fab; machine-down alerts |
+| discordMedia | Every 30 min, once a manager starts it | Copy photos and videos from Discord to the Shared Drive; once caught up, only looks again each night |
 | tripPacket | Hourly, acts 3 days before travel | Build and share the emergency PDF; schedule expiry |
 | screeningExpiry | Weekly | Warn 30 days before expiry |
 | offboarding | Nightly | Stamp leave dates; queue the Drive move and account suspension; Monday email when private records are past 90 days |

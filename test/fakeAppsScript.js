@@ -76,8 +76,9 @@ module.exports = function fakeAppsScript(now) {
         const k = Object.keys(discord.get).sort((a, b) => b.length - a.length).find((x) => p.startsWith(x));
         if (!k) return { getResponseCode: () => 500, getHeaders: () => ({}), getContentText: () => '{"message":"down"}' };
         body = discord.get[k];
+        if (body && body.httpStatus) return { getResponseCode: () => body.httpStatus, getHeaders: () => ({}), getContentText: () => '{"message":"no"}' };
       }
-      return { getResponseCode: () => 200, getHeaders: () => ({}), getContentText: () => JSON.stringify(body) };
+      return { getResponseCode: () => 200, getHeaders: () => ({}), getContentText: () => JSON.stringify(body), getBlob: () => blob(body, 'image/jpeg', 'x') };
     } }
   };
   const g = vm.createContext(box);

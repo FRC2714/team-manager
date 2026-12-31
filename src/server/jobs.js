@@ -60,7 +60,7 @@ function job_alertAdmins_(name, error) {
 
 // Installs every scheduled trigger and the two that watch the sheets for hand edits (run once from the editor as manager@; safe to rerun).
 var JOB_TRIGGERS_ = [
-  ['calendarSync', 15], ['checkinPosts', 15], ['lateNudge', 10], ['attendanceCutoff', 60], ['weeklySummaries', 60], ['noResponseAlert', 60], ['fabNotifications', 15],
+  ['calendarSync', 15], ['checkinPosts', 15], ['lateNudge', 10], ['attendanceCutoff', 60], ['weeklySummaries', 60], ['noResponseAlert', 60], ['fabNotifications', 15], ['discordMedia', 30],
   ['purchaseFollowUp', 'daily', 8], ['accountReconcile', 'daily', 2], ['backup', 'daily', 3],
   ['morningReminders', 'daily', 8], ['tripPacket', 60], ['complianceSweep', 'daily', 4], ['offboarding', 'daily', 5]
 ];
